@@ -1,0 +1,30 @@
+{
+  "name": "sjtu-mcp",
+  "version": "0.1.0",
+  "description": "上海交通大学校园服务入口查询 · Unofficial SJTU service directory for MCP and the command line",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "sjtu-mcp": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist/index.js"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/cli.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.npmrc
+.npm-session/
+node_modules/
+dist/
+coverage/
+*.tgz
+*.log
+.DS_Store
