@@ -194,6 +194,45 @@ test('date queries confirm the target against the returned school calendar, incl
     assert.equal(timetableInput.safeParse(invalid).success, false);
 });
 
+test('current and next teaching week use Shanghai time and keep the requested weekday filter', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-09-20T16:30:00Z'));
+  const start = { kbList: [], zs: 1, rqazcList: [{ xqj: 1, rq: '2026-09-14' }] };
+  const rows = [lesson, { ...lesson, xqj: '1' }];
+  const calls = script(
+    t,
+    response(200, start),
+    response(200, {
+      zs: 2,
+      kbList: rows,
+      rqazcList: [
+        { xqj: 1, rq: '2026-09-21' },
+        { xqj: 3, rq: '2026-09-23' },
+      ],
+    }),
+    response(200, start),
+    response(200, {
+      zs: 3,
+      kbList: rows,
+      rqazcList: [
+        { xqj: 1, rq: '2026-09-28' },
+        { xqj: 3, rq: '2026-09-30' },
+      ],
+    }),
+  );
+  const current = await fetchTimetable(new CookieJar(), timetableInput.parse({ week: 'current' }));
+  assert.equal(current.week, 2);
+  assert.equal(current.items.length, 2);
+  assert.equal(current.items[0].weekday, 1);
+  const next = await fetchTimetable(
+    new CookieJar(),
+    timetableInput.parse({ week: 'next', weekday: 3 }),
+  );
+  assert.equal(next.week, 3);
+  assert.equal(next.items.length, 1);
+  assert.equal(next.items[0].date, '2026-09-30');
+  assert.equal(calls.length, 4);
+});
+
 test('SSO never follows untrusted origins, nonstandard ports, embedded user info or endless redirects', async (t) => {
   const destinations = [
     'https://other.test/',

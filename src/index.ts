@@ -15,12 +15,13 @@ const help = `sjtu-mcp ${version}  上海交通大学校园服务 · 非官方
 
 查课示例
   ${run} timetable --today
+  ${run} timetable --week next
   ${run} timetable --date 2026-12-31
   ${run} timetable --week 3 --weekday 2
   ${run} timetable --semester 2026-2027-1
 
-  --semester 学期    学年末位 1 秋、2 春、3 夏
-  --week 教学周      1 到 30，按学校周课表查询
+  --semester 学期    最后一位 1 秋、2 春、3 夏
+  --week 教学周      1 到 30、current 本周或 next 下周
   --weekday 星期     1 到 7，周一到周日
   --date 日期        YYYY-MM-DD，按上海时间
   --today / --tomorrow  今天或明天
@@ -156,7 +157,10 @@ async function main(args: string[]) {
       const { timetableInput, fetchTimetable, formatTimetable } = await import('./timetable.js');
       const parsed = timetableInput.safeParse({
         semester: values.semester,
-        week: numberFlag(values.week),
+        week:
+          values.week === 'current' || values.week === 'next'
+            ? values.week
+            : numberFlag(values.week),
         weekday: numberFlag(values.weekday),
         date: values.today ? 'today' : values.tomorrow ? 'tomorrow' : values.date,
       });

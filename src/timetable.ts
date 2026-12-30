@@ -39,7 +39,10 @@ export const timetableInput = z
     semester: semester
       .optional()
       .describe('例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按上海月份推算。'),
-    week: week.optional().describe('教学周，1 到 30。留空查询全学期。'),
+    week: z
+      .union([week, z.enum(['current', 'next'])])
+      .optional()
+      .describe('教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。'),
     weekday: weekday.optional().describe('只看指定星期的课程。1 是周一，7 是周日。'),
     date: z
       .union([z.iso.date(), z.enum(['today', 'tomorrow'])])
@@ -173,21 +176,27 @@ export async function fetchTimetable(
   input: Query,
   signal?: AbortSignal,
 ): Promise<Timetable> {
-  let { week, weekday, date } = input;
+  let { weekday, date } = input;
+  let week = typeof input.week === 'number' ? input.week : undefined;
   if (date === 'today' || date === 'tomorrow')
     date = shanghaiDay(new Date(Date.now() + (date === 'tomorrow' ? dayMs : 0)));
-  const semester = input.semester ?? currentSemester(date ? new Date(date) : new Date());
-  let data = await schedule(jar, semester, date ? 1 : week, signal);
-  if (date) {
+  const anchor =
+    typeof input.week === 'string'
+      ? shanghaiDay(new Date(Date.now() + (input.week === 'next' ? 7 * dayMs : 0)))
+      : date;
+  const semester = input.semester ?? currentSemester(anchor ? new Date(anchor) : new Date());
+  let data = await schedule(jar, semester, anchor ? 1 : week, signal);
+  if (anchor) {
     const monday = data.rqazcList?.find((day) => Number(day.xqj) === 1)?.rq;
     if (!monday || !z.iso.date().safeParse(monday).success || new Date(monday).getUTCDay() !== 1)
       throw new Failure('wrong_date');
-    week = Math.floor((Date.parse(date) - Date.parse(monday)) / (7 * dayMs)) + 1;
+    week = Math.floor((Date.parse(anchor) - Date.parse(monday)) / (7 * dayMs)) + 1;
     if (week < 1 || week > 30) throw new Failure('wrong_date');
     if (week !== 1) data = await schedule(jar, semester, week, signal);
-    weekday = new Date(date).getUTCDay() || 7;
-    if (!data.rqazcList?.some((day) => day.rq === date && Number(day.xqj) === weekday))
+    const anchorWeekday = new Date(anchor).getUTCDay() || 7;
+    if (!data.rqazcList?.some((day) => day.rq === anchor && Number(day.xqj) === anchorWeekday))
       throw new Failure('wrong_date');
+    if (date) weekday = anchorWeekday;
   }
   const { kbList, rqazcList, sjkList } = data;
   const items = kbList
@@ -230,7 +239,7 @@ export function formatTimetable(data: Timetable) {
     [
       semester,
       week ? `第 ${week} 周` : '全学期',
-      data.date,
+      data.date ?? (weekday && items[0]?.date),
       weekday && dayLabel(weekday),
       `本科课表 · ${items.length} 条`,
     ]
