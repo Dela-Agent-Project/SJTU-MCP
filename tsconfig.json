@@ -5,6 +5,10 @@
     "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "newLine": "lf",
     "noEmitOnError": true,
     "rootDir": "src",
     "outDir": "dist"

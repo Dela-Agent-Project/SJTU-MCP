@@ -18,20 +18,27 @@ test('CLI supports Chinese and English searches and rejects unsupported commands
   assert.equal(invalid.stdout, '');
 });
 
-test('stdio exposes one read-only directory tool with structured results', { timeout: 15000 }, async () => {
+test('stdio exposes one read-only directory tool with structured results', {
+  timeout: 15000,
+}, async () => {
   const client = new Client({ name: 'sjtu-mcp-test', version: '1.0.0' });
   try {
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry] }));
     const { tools } = await client.listTools();
     const name = 'search_sjtu_services';
-    assert.deepEqual(tools.map(tool => tool.name), [name]);
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      [name],
+    );
     assert.equal(tools[0].annotations.readOnlyHint, true);
     const all = await client.callTool({ name, arguments: {} });
     const { services } = all.structuredContent;
-    assert.equal(new Set(services.map(service => service.url)).size, 10);
+    assert.equal(new Set(services.map((service) => service.url)).size, 10);
     for (const { url } of services) assert.match(url, /^https:\/\/[a-z.]+\.sjtu\.edu\.cn\/$/);
     const mail = await client.callTool({ name, arguments: { query: '邮箱' } });
-    assert.deepEqual(mail.structuredContent.services, [{ name: '交大邮箱', url: 'https://mail.sjtu.edu.cn/' }]);
+    assert.deepEqual(mail.structuredContent.services, [
+      { name: '交大邮箱', url: 'https://mail.sjtu.edu.cn/' },
+    ]);
     const empty = await client.callTool({ name, arguments: { query: 'no-such-service' } });
     assert.deepEqual(empty.structuredContent.services, []);
   } finally {
