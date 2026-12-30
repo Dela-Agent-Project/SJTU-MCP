@@ -120,7 +120,10 @@ export async function login(choice: Choice | undefined, progress: (step: string)
     page.on('framenavigated', (frame) => {
       if (frame !== page.mainFrame()) return;
       const url = new URL(frame.url());
-      if (url.origin !== teaching && url.origin !== jaccount && url.href !== 'about:blank')
+      if (
+        url.href !== 'about:blank' &&
+        (url.protocol !== 'https:' || (url.origin !== teaching && url.origin !== jaccount))
+      )
         controller.abort(new Failure('network'));
     });
     progress(`请在 ${opened.name} 的学校页面完成认证。关闭窗口或按 Ctrl+C 可取消。`);

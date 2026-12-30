@@ -239,6 +239,7 @@ test('SSO never follows untrusted origins, nonstandard ports, embedded user info
     'https://i.sjtu.edu.cn.example.org/',
     'https://i.sjtu.edu.cn:444/login',
     'http://jaccount.sjtu.edu.cn/login',
+    'blob:https://i.sjtu.edu.cn/invalid',
     'https://user@i.sjtu.edu.cn/',
   ];
   const calls = script(
@@ -269,4 +270,40 @@ test('transient failures do not loop or reveal a ticket or the upstream error', 
       (e) => e.code === 'network' && !String(e).includes('leak'),
     );
   assert.equal(calls.length, 4);
+});
+
+test('cancellation reaches the pending request and a pre-cancelled request never starts', async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++;
+    return new Promise((_resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(new Error('ticket=discard')));
+    });
+  });
+  const controller = new AbortController();
+  const pending = fetchTimetable(new CookieJar(), query, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { code: 'cancelled' });
+  await assert.rejects(fetchTimetable(new CookieJar(), query, controller.signal), {
+    code: 'cancelled',
+  });
+  assert.equal(calls, 1);
+});
+
+test('response size limits, interrupted downloads and terminal control characters are handled safely', async (t) => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.error(new Error('private-connection-data'));
+    },
+  });
+  script(
+    t,
+    response(200, 'x'.repeat(4 * 1024 * 1024 + 1)),
+    new Response(stream),
+    response(200, { kbList: [{ ...lesson, kcmc: '\u001b[31m示例\u001b[0m\n课程' }] }),
+  );
+  await assert.rejects(fetchTimetable(new CookieJar(), query), { code: 'invalid_data' });
+  await assert.rejects(fetchTimetable(new CookieJar(), query), { code: 'network' });
+  const data = await fetchTimetable(new CookieJar(), query);
+  assert.equal(data.items[0].courseName, '示例 课程');
 });

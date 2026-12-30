@@ -13,7 +13,12 @@ export function schoolUrl(value: string, base?: string): URL {
     throw new Failure('expired');
   }
   if (url.origin === 'http://i.sjtu.edu.cn') url.protocol = 'https:';
-  if ((url.origin !== teaching && url.origin !== jaccount) || url.username || url.password)
+  if (
+    url.protocol !== 'https:' ||
+    (url.origin !== teaching && url.origin !== jaccount) ||
+    url.username ||
+    url.password
+  )
     throw new Failure('expired');
   return url;
 }
