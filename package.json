@@ -1,6 +1,6 @@
 {
   "name": "sjtu-mcp",
-  "version": "0.1.0",
+  "version": "0.99.99",
   "description": "上海交大校园入口搜索与实时本科课表 · Unofficial SJTU timetable and campus directory for CLI and MCP",
   "license": "UNLICENSED",
   "type": "module",
@@ -11,13 +11,22 @@
     "node": ">=20"
   },
   "files": [
-    "dist/*.js"
+    "dist/browser.js",
+    "dist/common.js",
+    "dist/directory.js",
+    "dist/index.js",
+    "dist/server.js",
+    "dist/session.js",
+    "dist/teaching.js",
+    "dist/timetable.js"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "check": "biome check --error-on-warnings src test package.json tsconfig.json biome.json",
-    "prepack": "npm run build",
-    "test": "npm run check && npm run build && node --test"
+    "check": "biome check --error-on-warnings src test scripts package.json tsconfig.json biome.json",
+    "prepack": "npm test 1>&2",
+    "test": "npm run check && npm run build && node --test",
+    "verify:package": "node scripts/verify-package.js",
+    "verify:live": "node scripts/verify-package.js --live"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",

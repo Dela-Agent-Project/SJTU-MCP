@@ -1,0 +1,36 @@
+name: Check sjtu-mcp
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 20
+            command: npm test
+          - os: windows-latest
+            node: 22
+            command: npm test
+          - os: windows-latest
+            node: 24
+            command: npm run verify:package
+          - os: macos-latest
+            node: 26
+            command: npm test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: ${{ matrix.command }}
