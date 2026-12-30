@@ -43,15 +43,19 @@ async function keyEntry(dir: string) {
 async function keyFor(dir: string, create = false) {
   try {
     const entry = await keyEntry(dir);
-    let secret = await entry.getSecret();
-    if (!secret && create) {
-      const key = randomBytes(32);
-      await entry.setSecret(key);
-      secret = await entry.getSecret();
-      if (!secret || !key.equals(Buffer.from(secret))) throw new Failure('keychain');
+    const secret = await entry.getSecret();
+    if (secret?.length === 32) return { key: Buffer.from(secret), fresh: undefined };
+    if (secret || !create) throw new Failure('unreadable');
+    const key = randomBytes(32);
+    await entry.setSecret(key);
+    try {
+      const saved = await entry.getSecret();
+      if (!saved || !key.equals(Buffer.from(saved))) throw new Failure('keychain');
+      return { key, fresh: entry };
+    } catch (error) {
+      await entry.deleteCredential();
+      throw error;
     }
-    if (secret?.length !== 32) throw new Failure('unreadable');
-    return Buffer.from(secret);
   } catch (error) {
     if (error instanceof Failure) throw error;
     throw new Failure('keychain');
@@ -60,15 +64,8 @@ async function keyFor(dir: string, create = false) {
 
 export async function checkKeychain() {
   try {
-    const entry = await keyEntry(`probe-${randomUUID()}`);
-    const key = randomBytes(32);
-    await entry.setSecret(key);
-    try {
-      const result = await entry.getSecret();
-      if (!result || !key.equals(Buffer.from(result))) throw new Failure('keychain');
-    } finally {
-      await entry.deleteCredential();
-    }
+    const { fresh } = await keyFor(`probe-${randomUUID()}`, true);
+    if (!fresh || !(await fresh.deleteCredential())) throw new Failure('keychain');
   } catch {
     throw new Failure('keychain');
   }
@@ -115,8 +112,11 @@ async function exclusive<T>(dir: string, action: () => Promise<T>) {
 }
 
 const purpose = Buffer.from('sjtu-mcp/teaching/v1');
+const maxSessionBytes = 1024 * 1024;
 function serialize(id: string, jar: CookieJar) {
-  return JSON.stringify({ id, jar }, (k, v) => (k === 'lastAccessed' ? undefined : v));
+  const payload = JSON.stringify({ id, jar }, (k, v) => (k === 'lastAccessed' ? undefined : v));
+  if (Buffer.byteLength(payload) + 29 > maxSessionBytes) throw new Failure('invalid_data');
+  return payload;
 }
 
 function seal(payload: string, key: Buffer) {
@@ -131,8 +131,8 @@ async function load(dir: string) {
   const path = file(dir);
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (!stat) throw new Failure('signed_out');
-  if (!stat.isFile() || stat.size > 1024 * 1024) throw new Failure('unreadable');
-  const key = await keyFor(dir);
+  if (!stat.isFile() || stat.size > maxSessionBytes) throw new Failure('unreadable');
+  const { key } = await keyFor(dir);
   const bytes = readFileSync(path);
   try {
     if (bytes[0] !== 1 || bytes.length <= 29) throw new Failure('unreadable');
@@ -153,11 +153,18 @@ async function load(dir: string) {
 }
 
 export async function saveLogin(jar: CookieJar, signal?: AbortSignal) {
+  const payload = serialize(randomUUID(), jar);
   const dir = directory(true);
   await exclusive(dir, async () => {
-    const key = await keyFor(dir, true);
     if (signal?.aborted) throw new Failure('cancelled');
-    atomicWrite(file(dir), seal(serialize(randomUUID(), jar), key));
+    const { key, fresh } = await keyFor(dir, true);
+    try {
+      if (signal?.aborted) throw new Failure('cancelled');
+      atomicWrite(file(dir), seal(payload, key));
+    } catch (error) {
+      await fresh?.deleteCredential();
+      throw error;
+    }
   });
 }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -140,4 +140,32 @@ test('logout removes the local file even when the system key cannot be deleted',
   await assert.rejects(logout(), { code: 'cleanup' });
   assert.throws(() => readFileSync(file), { code: 'ENOENT' });
   await assert.rejects(read(), { code: 'signed_out' });
+});
+
+test('cancelling while saving or failing to replace a file rolls back a newly created key', async (t) => {
+  const { home, keys, file } = setup(t);
+  const controller = new AbortController();
+  const set = t.mock.method(keys, 'setSecret', async (key) => {
+    keys.current = Buffer.from(key);
+    controller.abort();
+  });
+  await assert.rejects(saveLogin(cookies('discard'), controller.signal), { code: 'cancelled' });
+  assert.equal(keys.current, null);
+  assert.deepEqual(readdirSync(join(home, 'credentials')), []);
+  set.mock.restore();
+  mkdirSync(file);
+  await assert.rejects(saveLogin(cookies('discard')), { code: 'storage' });
+  assert.equal(keys.current, null);
+  assert.deepEqual(readdirSync(join(home, 'credentials')), ['teaching.bin']);
+});
+
+test('oversized sessions cannot make an existing account unreadable', async (t) => {
+  const { file } = setup(t);
+  await saveLogin(cookies('existing'));
+  const before = readFileSync(file);
+  const large = cookies('next');
+  large.setCookieSync(`tooBig=${'x'.repeat(1024 * 1024)}`, site);
+  await assert.rejects(saveLogin(large), { code: 'invalid_data' });
+  assert.deepEqual(readFileSync(file), before);
+  assert.equal(await read(), 'sid=existing');
 });
