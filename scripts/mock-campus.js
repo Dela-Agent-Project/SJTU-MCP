@@ -1,12 +1,21 @@
-// 由验收脚本用 Node --import 预加载。只替换学校网络，浏览器、钥匙串和进程都是真实的。
+// 由验收脚本用 Node --import 预加载。常规流程只模拟学校响应，另有缺少浏览器及钥匙串锁定的用例。
 import { createRequire } from 'node:module';
 
-const { chromium } = createRequire(process.argv[1])('playwright-core');
+const installed = createRequire(process.argv[1]);
+const { chromium } = installed('playwright-core');
 const site = 'https://i.sjtu.edu.cn';
 const auth = 'https://jaccount.sjtu.edu.cn';
 const scenario = process.env.FIXTURE;
 const marker = 'fixture-private-';
 const account = scenario === 'second' ? 'B' : 'A';
+
+if (scenario === 'locked') {
+  installed('@napi-rs/keyring').AsyncEntry = class LockedEntry {
+    constructor() {
+      throw new Error(`${marker}keychain`);
+    }
+  };
+}
 
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async (options) => {

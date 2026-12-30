@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
@@ -147,6 +149,7 @@ function checkFailures() {
   for (const [scenario, code] of [
     ['cancel', 'cancelled'],
     ['no-browser', 'browser'],
+    ['locked', 'keychain'],
     ['invalid', 'invalid_data'],
   ]) {
     assert.equal(cli(['login'], 1, scenario).error.code, code);
@@ -163,7 +166,9 @@ function checkFailures() {
   const date = cli(['timetable', '--date', '2026-09-23'], 0, 'persisted');
   assert.equal(date.week, 2);
   assert.equal(date.items[0].date, date.date);
-  console.log('PASS  cancel · missing browser · malformed data · expired SSO · network · calendar');
+  console.log(
+    'PASS  cancel · locked keychain · missing browser · malformed data · expired SSO · network · calendar',
+  );
 }
 
 try {
@@ -179,6 +184,12 @@ try {
   await signedOut(initial);
   await initial.close();
   console.log('PASS  doctor · generated npx config · anonymous CLI, search and protected tool');
+  if (live) {
+    const { CookieJar } = createRequire(entry)('tough-cookie');
+    const { fetchTimetable } = await import(new URL('./timetable.js', pathToFileURL(entry)).href);
+    await assert.rejects(fetchTimetable(new CookieJar(), {}), { code: 'expired' });
+    console.log('PASS  anonymous timetable request was refused by the school');
+  }
   signIn('first');
   if (!live) checkFailures();
   let a = await connect();
@@ -198,7 +209,7 @@ try {
   await read(b);
   a = await connect();
   await read(a);
-  console.log('PASS  online result shape · two independent MCP clients · restart · CLI parity');
+  console.log('PASS  timetable validation · two independent MCP clients · restart · CLI parity');
   cli(['logout']);
   assert.equal(cli(['status']).state, 'signed_out');
   await Promise.all([signedOut(a), signedOut(b), signedOut(await connect())]);
