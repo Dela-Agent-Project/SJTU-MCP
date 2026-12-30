@@ -111,6 +111,25 @@ Agent ←── stdio ──→ sjtu-mcp ←── 请求与响应 ──→ 校
 | macOS，所有步骤 | 未验证 | 本机无 macOS 运行环境。待在 macOS 真机验证浏览器、钥匙串及独立登录。 |
 | Edge 成功登录 | 未验证 | 本机没有安装 Edge。 |
 | 发布包范围 | 通过 | `npm pack` 清单共 10 个文件，只有 8 个运行文件、`package.json` 和 README。命令行及 MCP 的公开目录均可免登录使用。 |
+| 跨系统安装 | 通过 | 把 Windows 生成的同一份压缩包复制到 Ubuntu 的空目录，离线安装后用 `npx` 验证版本、公开搜索、未登录状态、受保护查询和客户端配置。 |
+| Windows，含中文和空格的目录 | 通过 | 从 npm 下载的压缩包与本地逐字节相同。安装路径和会话目录都含中文及空格，真实 Chrome 和 Windows 凭据管理器配合模拟学校响应，完成登录、跨进程按日查询和退出。 |
+| Windows，公开 npm 和空缓存 | 通过 | 在没有 npm 账号配置的空目录运行 `npx -y sjtu-mcp@0.99.99`，检查版本、诊断、状态、搜索、参数错误和未登录查询。按生成的配置启动两个独立 MCP 客户端，均能发现两个只读工具、查询公开服务并收到登录提示。`@next` 也返回 `0.99.99`。 |
+
+#### 核对 npm 候选包
+
+中国标准时间 2026-12-31 00:40，npm 已收录 [sjtu-mcp@0.99.99](https://www.npmjs.com/package/sjtu-mcp/v/0.99.99)。此次以 `next` 发布，保留 `latest` 为 `0.1.0`。复测时应写完整版本号，避免标签后续变化。可在任意目录运行下面的命令，对照 npm 的文件校验值。
+
+```sh
+npm view sjtu-mcp@0.99.99 dist.integrity --registry=https://registry.npmjs.org/
+```
+
+```text
+sha512-id0nS/Oqb+M95cN7WwCTz3c/kLwLfw+bhkgH0dGiwdgTDVLXgf4u1H53Aq0+1A0KguH7rUVS82/ZL4568KWmng==
+```
+
+候选包对应的源码提交为 `6fd34f1`。该提交的 `npm test`、`git diff --check` 和依赖审计均通过。`npm audit` 报告 0 个已知漏洞，`npm audit signatures` 验证了 33 个依赖的注册表签名及 19 份来源证明。签名可用于检查下载来源，无法判断程序如何使用校园权限。
+
+另在空目录通过 `npm install --save-exact sjtu-mcp@0.99.99` 下载公开版本，校验值与上述记录一致。实际安装的 15 个包都通过注册表签名验证，其中 11 个有已验证的来源证明。该安装环境的 `npm audit` 同样报告 0 个已知漏洞。
 
 ### 2026-12-30 预检
 
