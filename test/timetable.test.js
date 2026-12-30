@@ -158,6 +158,42 @@ test('an expired SSO login page or a second rejection stops with a login instruc
   assert.equal(calls.length, 8);
 });
 
+test('date queries confirm the target against the returned school calendar, including across New Year', async (t) => {
+  const first = { kbList: [], zs: 1, rqazcList: [{ xqj: 1, rq: '2026-09-14' }] };
+  const selected = {
+    kbList: [lesson, { ...lesson, xqj: '5' }],
+    zs: 16,
+    rqazcList: [{ xqj: 5, rq: '2027-01-01' }],
+  };
+  const calls = script(
+    t,
+    response(200, first),
+    response(200, selected),
+    response(200, first),
+    response(200, { ...selected, rqazcList: [] }),
+    response(200, first),
+  );
+  const day = await fetchTimetable(new CookieJar(), { date: '2027-01-01' });
+  assert.equal(day.semester, query.semester);
+  assert.equal(day.week, 16);
+  assert.equal(day.weekday, 5);
+  assert.equal(day.items.length, 1);
+  assert.equal(day.items[0].date, '2027-01-01');
+  assert.equal(new URLSearchParams(calls[1].body).get('zs'), '16');
+  await assert.rejects(fetchTimetable(new CookieJar(), { date: '2027-01-01' }), {
+    code: 'wrong_date',
+  });
+  await assert.rejects(fetchTimetable(new CookieJar(), { date: '2026-09-01' }), {
+    code: 'wrong_date',
+  });
+  for (const invalid of [
+    { date: '2027-02-29' },
+    { date: 'today', week: 1 },
+    { date: 'tomorrow', weekday: 1 },
+  ])
+    assert.equal(timetableInput.safeParse(invalid).success, false);
+});
+
 test('SSO never follows untrusted origins, nonstandard ports, embedded user info or endless redirects', async (t) => {
   const destinations = [
     'https://other.test/',

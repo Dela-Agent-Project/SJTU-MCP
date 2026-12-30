@@ -4,14 +4,22 @@ import { z } from 'zod';
 import { Failure } from './common.js';
 import { teachingPost } from './teaching.js';
 
-export function currentSemester(now = new Date()) {
+function shanghaiDay(now: Date) {
   const local = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
-    month: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     timeZone: 'Asia/Shanghai',
   }).formatToParts(now);
-  const year = Number(local.find((part) => part.type === 'year')?.value);
-  const month = Number(local.find((part) => part.type === 'month')?.value);
+  return ['year', 'month', 'day']
+    .map((key) => local.find((part) => part.type === key)?.value)
+    .join('-');
+}
+
+export function currentSemester(now = new Date()) {
+  const day = shanghaiDay(now);
+  const year = Number(day.slice(0, 4));
+  const month = Number(day.slice(5, 7));
   const start = month >= 9 ? year : year - 1;
   const term = month === 8 ? 3 : month >= 3 && month <= 7 ? 2 : 1;
   return `${start}-${start + 1}-${term}`;
@@ -26,13 +34,19 @@ const semester = z
   );
 const weekday = z.int().min(1).max(7);
 const week = z.int().min(1).max(30);
-export const timetableInput = z.strictObject({
-  semester: semester
-    .optional()
-    .describe('例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按上海月份推算。'),
-  week: week.optional().describe('教学周，1 到 30。留空查询全学期。'),
-  weekday: weekday.optional().describe('只看指定星期的课程。1 是周一，7 是周日。'),
-});
+export const timetableInput = z
+  .strictObject({
+    semester: semester
+      .optional()
+      .describe('例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按上海月份推算。'),
+    week: week.optional().describe('教学周，1 到 30。留空查询全学期。'),
+    weekday: weekday.optional().describe('只看指定星期的课程。1 是周一，7 是周日。'),
+    date: z
+      .union([z.iso.date(), z.enum(['today', 'tomorrow'])])
+      .optional()
+      .describe('上海日期 YYYY-MM-DD、today 或 tomorrow。不能同时给 week 或 weekday。'),
+  })
+  .refine((q) => !q.date || (!q.week && !q.weekday), 'date 和 week、weekday 不能同时使用');
 type Query = z.infer<typeof timetableInput>;
 
 const field = z.string().transform((value) =>
@@ -90,6 +104,7 @@ const response = z.object({
 const text = z.string().optional();
 export const timetableOutput = z.object({
   semester,
+  date: z.iso.date().optional(),
   week: week.optional(),
   weekday: weekday.optional(),
   fetchedAt: z.string(),
@@ -121,11 +136,12 @@ export const timetableOutput = z.object({
 });
 type Timetable = z.infer<typeof timetableOutput>;
 
-export async function fetchTimetable(
+async function schedule(
   jar: CookieJar,
-  { semester = currentSemester(), week, weekday }: Query,
+  semester: string,
+  week: number | undefined,
   signal?: AbortSignal,
-): Promise<Timetable> {
+) {
   const xqm = ['3', '12', '16'][Number(semester.at(-1)) - 1];
   if (!xqm) throw new Failure('usage');
   const term = { xnm: semester.slice(0, 4), xqm };
@@ -147,8 +163,33 @@ export async function fetchTimetable(
         );
   const parsed = response.safeParse(raw);
   if (!parsed.success) throw new Failure('invalid_data');
-  const { kbList, zs, rqazcList, sjkList } = parsed.data;
-  if (week !== undefined && Number(zs) !== week) throw new Failure('wrong_week');
+  if (week !== undefined && Number(parsed.data.zs) !== week) throw new Failure('wrong_week');
+  return parsed.data;
+}
+
+const dayMs = 86400000;
+export async function fetchTimetable(
+  jar: CookieJar,
+  input: Query,
+  signal?: AbortSignal,
+): Promise<Timetable> {
+  let { week, weekday, date } = input;
+  if (date === 'today' || date === 'tomorrow')
+    date = shanghaiDay(new Date(Date.now() + (date === 'tomorrow' ? dayMs : 0)));
+  const semester = input.semester ?? currentSemester(date ? new Date(date) : new Date());
+  let data = await schedule(jar, semester, date ? 1 : week, signal);
+  if (date) {
+    const monday = data.rqazcList?.find((day) => Number(day.xqj) === 1)?.rq;
+    if (!monday || !z.iso.date().safeParse(monday).success || new Date(monday).getUTCDay() !== 1)
+      throw new Failure('wrong_date');
+    week = Math.floor((Date.parse(date) - Date.parse(monday)) / (7 * dayMs)) + 1;
+    if (week < 1 || week > 30) throw new Failure('wrong_date');
+    if (week !== 1) data = await schedule(jar, semester, week, signal);
+    weekday = new Date(date).getUTCDay() || 7;
+    if (!data.rqazcList?.some((day) => day.rq === date && Number(day.xqj) === weekday))
+      throw new Failure('wrong_date');
+  }
+  const { kbList, rqazcList, sjkList } = data;
   const items = kbList
     .filter((row) => !weekday || row.xqj === weekday)
     .map((row) => ({
@@ -176,7 +217,7 @@ export async function fetchTimetable(
         weeks: row.qsjsz,
         credits: row.xf,
       }));
-  return { semester, week, weekday, fetchedAt: new Date().toISOString(), items, practice };
+  return { semester, week, weekday, date, fetchedAt: new Date().toISOString(), items, practice };
 }
 
 function dayLabel(day: number) {
@@ -189,6 +230,7 @@ export function formatTimetable(data: Timetable) {
     [
       semester,
       week ? `第 ${week} 周` : '全学期',
+      data.date,
       weekday && dayLabel(weekday),
       `本科课表 · ${items.length} 条`,
     ]
@@ -197,7 +239,7 @@ export function formatTimetable(data: Timetable) {
   ];
   let day = 0;
   for (const item of items) {
-    if (item.weekday !== day) {
+    if (!weekday && item.weekday !== day) {
       day = item.weekday;
       lines.push('', [dayLabel(day), item.date].filter(Boolean).join('  '));
     }

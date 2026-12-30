@@ -12,6 +12,7 @@ const messages = {
   network: '暂时无法连接教学信息服务网或学校服务异常。请检查网络，稍后重试。',
   invalid_data: '教务网返回的内容无法识别。请稍后重试，或到 https://i.sjtu.edu.cn/ 核对课表。',
   wrong_week: '教务网没有返回指定的教学周，请核对学期和周次。',
+  wrong_date: '教务网校历无法确认这一天。请用 --semester 指定学期，或改按教学周查询。',
   browser: '无法启动浏览器。请安装或更新 Chrome 或 Edge，再运行 doctor 检查。',
   cancelled: '已取消登录。需要时请重新运行 login。',
   timeout: '登录超时。请重新运行 login，在 5 分钟内完成学校认证。',
