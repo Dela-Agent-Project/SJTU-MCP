@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { AsyncEntry } from '@napi-rs/keyring';
+import keyring from '@napi-rs/keyring';
 import { CookieJar } from 'tough-cookie';
 import { logout, saveLogin, withSession } from '../dist/session.js';
 
@@ -24,15 +24,23 @@ function setup(t) {
     else process.env.SJTU_MCP_HOME = previous;
     rmSync(home, { recursive: true, force: true });
   });
-  const keys = { current: null };
-  t.mock.method(AsyncEntry.prototype, 'setSecret', async (value) => {
-    keys.current = Buffer.from(value);
-  });
-  t.mock.method(AsyncEntry.prototype, 'getSecret', async () => keys.current);
-  t.mock.method(AsyncEntry.prototype, 'deleteCredential', async () => {
-    keys.current = null;
-    return true;
-  });
+  const keys = {
+    current: null,
+    async setSecret(value) {
+      keys.current = Buffer.from(value);
+    },
+    async getSecret() {
+      return keys.current;
+    },
+    async deleteCredential() {
+      keys.current = null;
+      return true;
+    },
+  };
+  function TestEntry() {
+    return keys;
+  }
+  t.mock.method(keyring, 'AsyncEntry', TestEntry);
   return { home, keys, file: join(home, 'credentials', 'teaching.bin') };
 }
 
@@ -63,7 +71,7 @@ test('a copied or damaged session is unusable without the matching system key', 
 });
 
 test('renewal is committed only after successful validation, failures leave the original bytes intact', async (t) => {
-  const { file } = setup(t);
+  const { file, keys } = setup(t);
   await saveLogin(cookies('a'));
   const before = readFileSync(file);
   await assert.rejects(
@@ -78,7 +86,7 @@ test('renewal is committed only after successful validation, failures leave the 
   });
   assert.equal(await read(), 'sid=renewed');
   const renewed = readFileSync(file);
-  t.mock.method(AsyncEntry.prototype, 'getSecret', async () => {
+  t.mock.method(keys, 'getSecret', async () => {
     throw new Error('keychain-private-marker');
   });
   await assert.rejects(saveLogin(cookies('b')), { code: 'keychain' });
@@ -124,9 +132,9 @@ test('overlapping reads can both return but a late response cannot replace a new
 });
 
 test('logout removes the local file even when the system key cannot be deleted', async (t) => {
-  const { file } = setup(t);
+  const { file, keys } = setup(t);
   await saveLogin(cookies('a'));
-  t.mock.method(AsyncEntry.prototype, 'deleteCredential', async () => {
+  t.mock.method(keys, 'deleteCredential', async () => {
     throw new Error('denied');
   });
   await assert.rejects(logout(), { code: 'cleanup' });

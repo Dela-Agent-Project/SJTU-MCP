@@ -33,9 +33,11 @@ function directory(create = false) {
 const file = (dir: string) => join(dir, 'teaching.bin');
 
 async function keyEntry(dir: string) {
-  const { AsyncEntry } = await import('@napi-rs/keyring');
+  const { default: keyring } = await import('@napi-rs/keyring');
   const profile = createHash('sha256').update(dir).digest('hex');
-  return new AsyncEntry(`sjtu-mcp.${profile}`, 'teaching', { linux: { store: 'secret-service' } });
+  return new keyring.AsyncEntry(`sjtu-mcp.${profile}`, 'teaching', {
+    linux: { store: 'secret-service' },
+  });
 }
 
 async function keyFor(dir: string, create = false) {
