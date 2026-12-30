@@ -2,7 +2,7 @@ import type { Browser, Cookie as BrowserCookie, Page } from 'playwright-core';
 import { Cookie, CookieJar } from 'tough-cookie';
 import { Failure, safeFailure } from './common.js';
 import { checkDirectory, checkKeychain, saveLogin } from './session.js';
-import { jaccount, loginUrl, teaching } from './teaching.js';
+import { jaccount, loginUrl, schoolUrl, teaching } from './teaching.js';
 import { fetchTimetable } from './timetable.js';
 
 type Choice = 'chrome' | 'edge';
@@ -56,6 +56,31 @@ export function browserCookies(cookies: BrowserCookie[]) {
   return jar;
 }
 
+// 学校会返回 HTTP 回跳地址。常规 page.route 只拦截重定向链的第一跳。
+async function protectRedirects(page: Page, controller: AbortController) {
+  const cdp = await page.context().newCDPSession(page);
+  cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
+    let action: Promise<unknown>;
+    try {
+      const target = schoolUrl(request.url);
+      action = cdp.send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: 307,
+        responseHeaders: [
+          { name: 'Location', value: target.href },
+          { name: 'Cache-Control', value: 'no-store' },
+        ],
+      });
+    } catch {
+      action = cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+    }
+    action.catch(() => controller.abort(new Failure('network')));
+  });
+  await cdp.send('Fetch.enable', {
+    patterns: [{ urlPattern: 'http://*', requestStage: 'Request' }],
+  });
+}
+
 async function waitForLogin(page: Page) {
   const first = await page.goto(loginUrl, { waitUntil: 'commit', timeout: 20000 });
   if (!first?.ok()) throw new Failure('network');
@@ -91,6 +116,7 @@ export async function login(choice: Choice | undefined, progress: (step: string)
     });
     const page = await context.newPage();
     page.once('close', cancel);
+    await protectRedirects(page, controller);
     page.on('framenavigated', (frame) => {
       if (frame !== page.mainFrame()) return;
       const url = new URL(frame.url());
