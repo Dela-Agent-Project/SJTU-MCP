@@ -192,6 +192,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "templates",
+				Group: "教学与资讯",
+				Name:  "交大模板",
+				Tags:  "通用 PPT 与 Word · 毕设 · 学位论文",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_templates", Description: "查校方公布的常用模板和写作资料，另列 SJTUG 社区 LaTeX 示例。"},
+				},
+			},
+			{
 				ID:    "lectures",
 				Group: "教学与资讯",
 				Name:  "学术讲座",

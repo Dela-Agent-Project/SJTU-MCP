@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 85 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 86 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -111,6 +111,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **交我算**。参考 [Dela Wiki 计算与网络](https://github.com/Chang-Yo/Dela/wiki/Compute) 与 [Sphinx 索引实现](https://github.com/sphinx-doc/sphinx/blob/master/sphinx/search/__init__.py)。按[交我算平台手册](https://docs.hpc.sjtu.edu.cn/)实际发布的目录解析 `Search.setIndex(...)` 内的 JSON。校验篇名、相对网址、章节引用和页内定位符，不执行脚本。查询词在本机匹配。篇名命中时优先展示文章，其他匹配可直接定位到小节。仅提供文档入口，不查询个人资源或提交计算任务。
 
 **体育场馆**。按[交大体育场馆平台](https://sports.sjtu.edu.cn/pc/)公开目录的请求格式查询。仅向 `campus/list`、`motionType/typeListByCampus`、`venue/list` 三个目录接口提交查询表单。项目名称须匹配平台选项，馆名在本机筛选。个人预约页对应 `flag=0`，专场活动页对应 `flag=1`。每次核对返回条数与总数，最多 50 处。平台的项目筛选和馆名搜索可能返回不同结果。`openTime` 仅为目录时段，不查询订单或发起预约。
+
+**交大模板**。参考 [openclaw-sjtu](https://github.com/xhh678876/openclaw-sjtu) 的答辩场景。通用模板链接定位到[学校视觉形象识别系统](https://vi.sjtu.edu.cn/index.php/articles/bulletin/13)的对应标题，不访问下载地址。按调用时的[本科毕设材料](https://jwc.sjtu.edu.cn/info/1041/129191.htm)和[研究生学位论文模板](https://www.gs.sjtu.edu.cn/post/detail/Z3M2MjU)两则指定公告列附件，保留文件名，公告日期只代表原文发布日期。另列[硕博撰写指南](https://www.gs.sjtu.edu.cn/post/detail/Z3MzNDA0)和三个社区项目 [SJTUThesis](https://github.com/sjtug/SJTUThesis)、[SJTUBeamer](https://github.com/sjtug/SJTUBeamer)、[SJTUTeX](https://github.com/sjtug/SJTUTeX)。新发公告需要维护来源编号。只查社区示例时无需联网。
 
 **研究生院**。按[通知公告](https://www.gs.sjtu.edu.cn/announcement)原站的页码、总数和页大小翻页，关键词仅在本机筛选。只返回站内文章，外链及直连文件计入原站分页。读取[选课通知](https://www.gs.sjtu.edu.cn/post/detail/Z3MzODU5)等正文时仅列校内固定路径的附件链接。普通表格逐行保留空单元格，遇到跨行、跨列或嵌套表格提示查看原文。公共课程期末通知不含个人考场安排。
 
