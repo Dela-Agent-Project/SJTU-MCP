@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 60 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 61 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -85,8 +85,8 @@ SJTU-MCP 提供 60 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.16 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.16 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.17 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.17 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -142,6 +142,7 @@ sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也
 sjtu-mcp timetable --semester 2026-2027-1 --week all --export-ics  # 按周次展开常规课表
 sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
+sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，含已提交项
 sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
@@ -160,7 +161,7 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 
 - **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
-- **课表日历**。`export_sjtu_timetable_calendar` 要求客户端先告知并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件会明文保存课名、时间和教室到 `~/.sjtu-mcp/downloads/`，请勿导入共享日历。导入后不会自动同步调课，考试和单列的实践课需自行核对。
+- **个人日历**。`export_sjtu_timetable_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **只接入可信客户端**，因为 Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -180,7 +181,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 60 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 61 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

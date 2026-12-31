@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -65,7 +66,7 @@ func TestCanvasDeadlinesAcrossCourses(t *testing.T) {
 			return jsonResp(200, `[{"id":1,"name":"重复记录","due_at":"2027-01-07T15:59:59Z"},
 				{"id":4,"name":"线下","due_at":"2026-12-31T16:00:00Z","submission_types":["on_paper"],"description":"secret","html_url":"secret"}]`), nil
 		case "/api/v1/courses/9/assignments":
-			return jsonResp(200, `[{"id":1,"name":"报告","due_at":"2027-01-02T10:00:00+08:00","submission":{"workflow_state":"submitted"}}]`), nil
+			return jsonResp(200, `[{"id":1,"name":"报告 https://example.org/a?signature=secret","due_at":"2027-01-02T10:00:00+08:00","submission":{"workflow_state":"submitted"}}]`), nil
 		case "/api/v1/courses/10/assignments":
 			if q.Get("page") == "" {
 				return next(`[{"id":7,"name":"撤销","due_at":"2026-12-31T16:00:00Z"},{"id":8}]`), nil
@@ -80,6 +81,21 @@ func TestCanvasDeadlinesAcrossCourses(t *testing.T) {
 			return nil, nil
 		}
 	})
+	export, summary, err := c.ExportCanvasCalendar(t.Context(), CanvasCalendarQuery{ConfirmSave: true})
+	if err != nil || export.Events != 3 || !strings.Contains(summary, "结果不完整") || !strings.Contains(export.Note, "[10 11]") || !strings.Contains(export.Note, "1 项未设截止时间") {
+		t.Fatal(export, summary, err)
+	}
+	_, file := readCalendarFile(t, export)
+	for _, s := range []string{"secret", "未设时间", "撤销", "重复记录", "刚过范围", "fixture-canvas", "DTEND:", "URL:", "已提交"} {
+		if strings.Contains(file, s) {
+			t.Fatalf("unexpected %s in calendar", s)
+		}
+	}
+	for _, s := range []string{"最后一秒", "算法", "报告", "DTSTART:20261231T160000Z", "DTSTART:20270107T155959Z", "TRANSP:TRANSPARENT", "CLASS:PRIVATE"} {
+		if !strings.Contains(file, s) {
+			t.Fatalf("missing %s in calendar", s)
+		}
+	}
 	q := CanvasDeadlinesQuery{CanvasListQuery: CanvasListQuery{Limit: 2}}
 	p, text, err := c.ListCanvasDeadlines(t.Context(), q)
 	if err != nil || p.Start != "2027-01-01" || p.End != "2027-01-07" || p.Total != 3 || p.Checked != 2 || p.Undated != 1 ||
@@ -101,12 +117,59 @@ func TestCanvasDeadlinesAcrossCourses(t *testing.T) {
 		t.Fatal(p, err)
 	}
 	q.Course = 9
-	if p, _, err := c.ListCanvasDeadlines(t.Context(), q); err != nil || p.Total != 1 || p.Items[0].Name != "报告" || p.Items[0].Course != "算法" {
+	if p, _, err := c.ListCanvasDeadlines(t.Context(), q); err != nil || p.Total != 1 || p.Items[0].Name != "报告 [含参数的链接已省略]" || p.Items[0].Course != "算法" {
 		t.Fatal(p, err)
 	}
 	q.Course = 10
 	if _, _, err := c.ListCanvasDeadlines(t.Context(), q); !core.IsFailureCode(err, core.ErrDenied) {
 		t.Fatal(err)
+	}
+}
+
+func TestCanvasCalendarExportsFullRangeOnlyAfterConfirmation(t *testing.T) {
+	calls := 0
+	c := canvasFixture(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		switch r.URL.Path {
+		case "/api/v1/courses/9":
+			return jsonResp(200, `{"id":9,"name":"课程"}`), nil
+		case "/api/v1/courses/9/assignments":
+			if r.URL.Query().Get("page") != "" {
+				return jsonResp(200, `[{"id":51,"name":"期末报告","due_at":"2027-01-01T13:00:00+08:00"}]`), nil
+			}
+			var rows []string
+			for i := 1; i <= 50; i++ {
+				rows = append(rows, fmt.Sprintf(`{"id":%d,"name":"常规作业","due_at":"2027-01-01T11:00:00+08:00"}`, i))
+			}
+			resp := jsonResp(200, "["+strings.Join(rows, ",")+"]")
+			resp.Header.Set("Link", "<"+r.URL.String()+`&page=2>; rel="next"`)
+			return resp, nil
+		default:
+			t.Fatal(r.URL)
+			return nil, nil
+		}
+	})
+	q := CanvasCalendarQuery{Course: 9, Start: "2027-01-01", Days: 1}
+	if _, _, err := c.ExportCanvasCalendar(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+		t.Fatal(err, calls)
+	}
+	q.ConfirmSave = true
+	p, _, err := c.ExportCanvasCalendar(t.Context(), q)
+	if err != nil || p.Events != 51 || calls != 3 {
+		t.Fatal(p, err, calls)
+	}
+	q.Query = "期末"
+	single, _, err := c.ExportCanvasCalendar(t.Context(), q)
+	if err != nil || single.Events != 1 || single.Path == p.Path {
+		t.Fatal(single, err)
+	}
+	cal, _ := readCalendarFile(t, single)
+	if cal.Events()[0].Id() != "canvas-9-51@sjtu-mcp.local" {
+		t.Fatal(cal.Events()[0].Id())
+	}
+	q.Start = "2027-01-02"
+	if p, _, err := c.ExportCanvasCalendar(t.Context(), q); !core.IsFailureCode(err, core.ErrNotFound) || p != nil {
+		t.Fatal(p, err)
 	}
 }
 

@@ -295,6 +295,7 @@ func (a *API) Meta() AppMeta {
 				Tools: []ToolMeta{
 					{Name: "list_canvas_courses", Description: "查看可访问的课程，按课程名、课程代码或学期筛选。"},
 					{Name: "list_canvas_deadlines", Description: "按上海日期逐课查截止时间和提交状态，单列未查到的课程。"},
+					{Name: "export_canvas_deadline_calendar", Description: "确认后把有截止时间的作业导出到本机明文 .ics 文件。"},
 					{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},
 					{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
 					{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},

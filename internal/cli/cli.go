@@ -682,6 +682,7 @@ func serviceHelpText(svcName string) string {
     列出本人可见的 Canvas 课程
   canvas deadlines [--start YYYY-MM-DD] [--days 天数] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
     逐课查作业截止时间，默认从上海今天起 7 天，可选 1 至 90 天。留意跳过的课程编号
+    用 --export-ics 明文保存匹配的全部截止时间，含已提交作业。导出时不支持 --page 或 --limit
   canvas missing [--submittable] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
     查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
@@ -1012,7 +1013,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if action == "deadlines" {
 			values["start"], values["days"] = true, true
 		}
-		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "submittable": action == "missing"})
+		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "submittable": action == "missing", "export-ics": action == "deadlines"})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1053,7 +1054,19 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			if errDays != nil {
 				return errDays
 			}
-			data, text, err = svc.ListCanvasDeadlines(ctx, services.CanvasDeadlinesQuery{CanvasListQuery: q, Start: pf.values["start"], Days: days})
+			if pf.bools["export-ics"] {
+				if page != 0 || limit != 0 {
+					return core.NewFailure(core.ErrUsage)
+				}
+				for _, value := range pf.values {
+					if value == "" {
+						return core.NewFailure(core.ErrUsage)
+					}
+				}
+				data, text, err = svc.ExportCanvasCalendar(ctx, services.CanvasCalendarQuery{Course: course, Query: q.Query, Start: pf.values["start"], Days: days, ConfirmSave: true})
+			} else {
+				data, text, err = svc.ListCanvasDeadlines(ctx, services.CanvasDeadlinesQuery{CanvasListQuery: q, Start: pf.values["start"], Days: days})
+			}
 		case "missing":
 			data, text, err = svc.ListCanvasMissing(ctx, services.CanvasMissingQuery{CanvasListQuery: q, Submittable: pf.bools["submittable"]})
 		}

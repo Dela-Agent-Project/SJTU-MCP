@@ -56,7 +56,7 @@ func (it CanvasDeadline) text() string {
 }
 
 func canvasDeadline(courseID, id int, course, name, due, status string) (CanvasDeadline, bool) {
-	item := CanvasDeadline{ID: id, CourseID: courseID, Course: CleanField(course), Name: CleanField(name), Status: status,
+	item := CanvasDeadline{ID: id, CourseID: courseID, Course: canvasContentText(CleanField(course)), Name: canvasContentText(CleanField(name)), Status: status,
 		URL: fmt.Sprintf("%s/courses/%d/assignments/%d", canvasOrigin, courseID, id)}
 	if courseID <= 0 || id <= 0 || item.Name == "" {
 		return CanvasDeadline{}, false
@@ -73,25 +73,21 @@ func canvasDeadline(courseID, id int, course, name, due, status string) (CanvasD
 
 // Use assignment due_at, not Planner. At SJTU the latter may be empty even for
 // courses with deadlines. Keep one login snapshot for the entire aggregation.
-func (c *Client) ListCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQuery) (*CanvasDeadlinesResult, string, error) {
+func (c *Client) collectCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQuery) (*CanvasDeadlinesResult, error) {
 	if q.Start == "" {
 		q.Start = c.now().In(shanghaiLoc).Format(time.DateOnly)
 	}
 	start, err := time.ParseInLocation(time.DateOnly, q.Start, shanghaiLoc)
 	days, daysErr := ValidateLimit(q.Days, 7, 90)
 	if err != nil || daysErr != nil || q.Course < 0 || start.Year() < 1 || start.AddDate(0, 0, days).Year() > 9999 {
-		return nil, "", core.NewFailure(core.ErrUsage)
+		return nil, core.NewFailure(core.ErrUsage)
 	}
-	page, needle, err := pageFilter(q.Query, q.Page)
+	_, needle, err := pageFilter(q.Query, 0)
 	if err != nil {
-		return nil, "", err
-	}
-	limit, err := ValidateLimit(q.Limit, 15, 50)
-	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	end := start.AddDate(0, 0, days)
-	out, err := core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (*CanvasDeadlinesResult, error) {
+	return core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (*CanvasDeadlinesResult, error) {
 		var courses []rawCanvasCourse
 		if q.Course > 0 {
 			target, _ := url.Parse(canvasAPI + "courses/" + strconv.Itoa(q.Course))
@@ -162,17 +158,29 @@ func (c *Client) ListCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQuery
 		}
 		slices.SortStableFunc(out.Items, func(a, b CanvasDeadline) int { return strings.Compare(a.DueAt, b.DueAt) })
 		out.Total = len(out.Items)
-		first := min((page-1)*limit, out.Total)
-		last := min(first+limit, out.Total)
-		if last < out.Total {
-			out.NextPage = new(page + 1)
-		}
-		out.Items = out.Items[first:last]
 		return out, nil
 	})
+}
+
+func (c *Client) ListCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQuery) (*CanvasDeadlinesResult, string, error) {
+	page, err := ValidatePage(q.Page)
 	if err != nil {
 		return nil, "", err
 	}
+	limit, err := ValidateLimit(q.Limit, 15, 50)
+	if err != nil {
+		return nil, "", err
+	}
+	out, err := c.collectCanvasDeadlines(ctx, q)
+	if err != nil {
+		return nil, "", err
+	}
+	first := min((page-1)*limit, out.Total)
+	last := min(first+limit, out.Total)
+	if last < out.Total {
+		out.NextPage = new(page + 1)
+	}
+	out.Items = out.Items[first:last]
 	header := fmt.Sprintf("截止日期 %s 至 %s（上海）  已查 %d 门，匹配 %d 项。已查课程共 %d 项未设截止时间（筛选前）。\n", out.Start, out.End, out.Checked, out.Total, out.Undated)
 	if len(out.Skipped) > 0 {
 		header += fmt.Sprintf("结果不完整。以下课程无权查看或不存在，已跳过 %v。\n", out.Skipped)

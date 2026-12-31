@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -30,6 +31,33 @@ func addReadTool[In, Out any](server *mcp.Server, name, title, description strin
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		data, text, err := run(ctx, in)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
+		return textResult(text), data, nil
+	})
+}
+
+func addCalendarTool[In any](server *mcp.Server, name, title, description string, run func(context.Context, In) (*services.CalendarExport, string, error)) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name: name, Title: title, Description: description,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
+	}, func(ctx context.Context, req *mcp.CallToolRequest, q In) (*mcp.CallToolResult, *services.CalendarExport, error) {
+		// Typed decoding alone cannot distinguish a missing filter from
+		// course=0, which would otherwise export every active course.
+		var supplied map[string]any
+		if err := json.Unmarshal(req.Params.Arguments, &supplied); err != nil {
+			res, _ := errResult(core.NewFailure(core.ErrUsage))
+			return res, nil, nil
+		}
+		for _, value := range supplied {
+			if value == nil || value == "" || value == float64(0) {
+				res, _ := errResult(core.NewFailure(core.ErrUsage))
+				return res, nil, nil
+			}
+		}
+		data, text, err := run(ctx, q)
 		if err != nil {
 			res, _ := errResult(err)
 			return res, nil, nil
@@ -100,18 +128,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",
 		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次，不返回课程名称或教室。考试、实践课、调课等需另查，未排课不代表本人有空。", svc.FreePeriods)
 
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "export_sjtu_timetable_calendar", Title: "交大本科课表 · 导出日历",
-		Description: "仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, q services.TimetableCalendarQuery) (*mcp.CallToolResult, *services.CalendarExport, error) {
-		data, text, err := svc.ExportTimetableCalendar(ctx, q)
-		if err != nil {
-			res, _ := errResult(err)
-			return res, nil, nil
-		}
-		return textResult(text), data, nil
-	})
+	addCalendarTool(server, "export_sjtu_timetable_calendar", "交大本科课表 · 导出日历",
+		"仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。", svc.ExportTimetableCalendar)
 
 	// Canvas tools
 	type canvasListIn struct {
@@ -176,6 +194,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addCalendarTool(server, "export_canvas_deadline_calendar", "Canvas · 导出作业日历",
+		"仅在用户明确要求保存作业日历后调用。告知 .ics 会在本机明文保存课程名、作业名、截止时间并取得本次确认，再传 confirmSave=true。包含指定范围内的已提交作业。请转述 note 中未查到的课程和缺少截止时间的情况。导入后不会自动更新。", svc.ExportCanvasCalendar)
 	addReadTool(server, "list_canvas_deadlines", "Canvas · 跨课程作业截止时间",
 		"按上海日期逐门查作业 due_at 和提交状态，默认从今天起 7 天。省略 course 时查询所有当前学生身份有效的课程，含已提交作业。skippedCourseIds 非空时须告知有课程未查到。未设截止时间的作业按已查课程统计，不受关键词筛选影响。", svc.ListCanvasDeadlines)
 	addReadTool(server, "list_canvas_missing_assignments", "Canvas · 缺交作业",
