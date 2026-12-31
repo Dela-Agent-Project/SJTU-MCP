@@ -352,17 +352,10 @@ func NewServer(svc *services.Client) *mcp.Server {
 	})
 
 	// SJTU Mail tools
-	type mailSearchIn struct {
-		Folder  string `json:"folder,omitempty" jsonschema:"完整文件夹路径，默认 INBOX"`
-		Query   string `json:"query,omitempty" jsonschema:"在邮件头和正文中搜索"`
-		Subject string `json:"subject,omitempty" jsonschema:"按主题搜索"`
-		From    string `json:"from,omitempty" jsonschema:"按发件人搜索"`
-		Unread  bool   `json:"unread,omitempty" jsonschema:"仅看未读邮件"`
-		Since   string `json:"since,omitempty" jsonschema:"收件日期起点 YYYY-MM-DD，含当天"`
-		Before  string `json:"before,omitempty" jsonschema:"收件日期终点 YYYY-MM-DD，不含当天"`
-		Page    int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
-		Limit   int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
-	}
+	addReadTool(server, "count_sjtu_mail", "交大邮箱 · 按条件计数",
+		"只问数量时优先使用。按文件夹、收件日期、发件人、关键词、未读及星标条件交集计数。只返回总数，不取回主题、发件人或正文。", svc.CountMail)
+	addReadTool(server, "search_sjtu_mail", "交大邮箱 · 查信",
+		"在线搜索指定文件夹的邮件，支持未读与星标筛选，返回编号、主题、发件人、日期和附件清单。默认查收件箱最新 10 封。不取正文。", svc.SearchMail)
 	type mailReadIn struct {
 		Folder string `json:"folder,omitempty" jsonschema:"完整文件夹路径，默认 INBOX"`
 		ID     string `json:"id" jsonschema:"search_sjtu_mail 返回的邮件 id"`
@@ -380,23 +373,6 @@ func NewServer(svc *services.Client) *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, any, error) {
 		data, text, err := svc.ListMailFolders(ctx)
-		if err != nil {
-			res, _ := errResult(err)
-			return res, nil, nil
-		}
-		return textResult(text), data, nil
-	})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "search_sjtu_mail",
-		Title:       "交大邮箱 · 查信",
-		Description: "在线搜索指定文件夹的邮件，返回编号、主题、发件人、日期和附件清单。默认查收件箱最新 10 封。不取正文。",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mailSearchIn) (*mcp.CallToolResult, any, error) {
-		data, text, err := svc.SearchMail(ctx, services.MailSearchQuery{
-			Folder: in.Folder, Query: in.Query, Subject: in.Subject, From: in.From,
-			Unread: in.Unread, Since: in.Since, Before: in.Before, Page: in.Page, Limit: in.Limit,
-		})
 		if err != nil {
 			res, _ := errResult(err)
 			return res, nil, nil

@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 89 {
-		t.Fatalf("expected 89 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 90 {
+		t.Fatalf("expected 90 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -170,6 +170,9 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"get_jcourse_review", map[string]any{"id": 72}, "login jcourse"},
 		{"list_shuiyuan_categories", map[string]any{}, "login shuiyuan"},
 		{"list_sjtu_mail_folders", map[string]any{}, "login mail"},
+		{"count_sjtu_mail", map[string]any{"flagged": true, "unread": true, "subject": "通知"}, "login mail"},
+		{"count_sjtu_mail", map[string]any{"before": "2026-02-30"}, "参数无效"},
+		{"search_sjtu_mail", map[string]any{"flagged": true, "from": "test", "limit": 3}, "login mail"},
 	} {
 		res, err := clientSess.CallTool(ctx, &mcp.CallToolParams{Name: call.name, Arguments: call.args})
 		if err != nil {

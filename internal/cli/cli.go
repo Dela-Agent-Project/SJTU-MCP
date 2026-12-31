@@ -883,7 +883,9 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp login mail  连接服务
   mail folders
     列出邮箱文件夹
-  mail search [--folder <值>] [--query <值>] [--subject <值>] [--from <值>] [--unread] [--since <值>] [--before <值>] [--page <值>] [--limit <值>]
+  mail count [--folder <值>] [--query <值>] [--subject <值>] [--from <值>] [--unread] [--flagged] [--since <值>] [--before <值>]
+    只返回符合所有条件的邮件数量。收件日期包含 since 当天，不含 before 当天。
+  mail search [--folder <值>] [--query <值>] [--subject <值>] [--from <值>] [--unread] [--flagged] [--since <值>] [--before <值>] [--page <值>] [--limit <值>]
     在线搜索邮件摘要与附件清单
   mail read --id <值> [--folder <值>]
     阅读纯文本正文（不改变已读状态）
@@ -1672,14 +1674,26 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "mail search":
+	case "mail count", "mail search":
 		pf, err := parseStrictFlags(
 			rest,
-			map[string]bool{"folder": true, "query": true, "subject": true, "from": true, "since": true, "before": true, "page": true, "limit": true},
-			map[string]bool{"json": true, "unread": true},
+			map[string]bool{"folder": true, "query": true, "subject": true, "from": true, "since": true, "before": true, "page": action == "search", "limit": action == "search"},
+			map[string]bool{"json": true, "unread": true, "flagged": true},
 		)
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
+		}
+		filters := services.MailCountQuery{
+			Folder: pf.values["folder"], Query: pf.values["query"], Subject: pf.values["subject"],
+			From: pf.values["from"], Unread: pf.bools["unread"], Flagged: pf.bools["flagged"],
+			Since: pf.values["since"], Before: pf.values["before"],
+		}
+		if action == "count" {
+			data, text, err := svc.CountMail(ctx, filters)
+			if err != nil {
+				return err
+			}
+			return writeOut(streams.Stdout, pf.bools["json"], data, text)
 		}
 		page, err := intFlag(pf.values, "page")
 		if err != nil {
@@ -1690,9 +1704,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.SearchMail(ctx, services.MailSearchQuery{
-			Folder: pf.values["folder"], Query: pf.values["query"], Subject: pf.values["subject"],
-			From: pf.values["from"], Unread: pf.bools["unread"], Since: pf.values["since"],
-			Before: pf.values["before"], Page: page, Limit: limit,
+			MailCountQuery: filters, Page: page, Limit: limit,
 		})
 		if err != nil {
 			return err

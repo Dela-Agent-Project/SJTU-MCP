@@ -100,6 +100,7 @@ type MailSearchFilter struct {
 	Subject string
 	From    string
 	Unread  bool
+	Flagged bool
 	Since   *time.Time
 	Before  *time.Time
 }
@@ -255,15 +256,15 @@ func (s *imapMailSession) OpenReadOnly(ctx context.Context, folder string) (Mail
 	}, nil
 }
 
-func (s *imapMailSession) SearchUIDs(ctx context.Context, filter MailSearchFilter) ([]uint32, error) {
-	if ctx.Err() != nil {
-		return nil, core.NewFailure(core.ErrInterrupted)
-	}
+func mailSearchCriteria(filter MailSearchFilter) *imap.SearchCriteria {
 	criteria := &imap.SearchCriteria{
 		NotFlag: []imap.Flag{imap.FlagDeleted},
 	}
 	if filter.Unread {
 		criteria.NotFlag = append(criteria.NotFlag, imap.FlagSeen)
+	}
+	if filter.Flagged {
+		criteria.Flag = []imap.Flag{imap.FlagFlagged}
 	}
 	if filter.Query != "" {
 		criteria.Text = []string{filter.Query}
@@ -280,7 +281,14 @@ func (s *imapMailSession) SearchUIDs(ctx context.Context, filter MailSearchFilte
 	if filter.Before != nil {
 		criteria.Before = *filter.Before
 	}
-	data, err := s.client.UIDSearch(criteria, nil).Wait()
+	return criteria
+}
+
+func (s *imapMailSession) SearchUIDs(ctx context.Context, filter MailSearchFilter) ([]uint32, error) {
+	if ctx.Err() != nil {
+		return nil, core.NewFailure(core.ErrInterrupted)
+	}
+	data, err := s.client.UIDSearch(mailSearchCriteria(filter), nil).Wait()
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, core.NewFailure(core.ErrInterrupted)
@@ -620,17 +628,26 @@ func (c *Client) ListMailFolders(ctx context.Context) (MailFoldersResult, string
 	return res, text, nil
 }
 
-// MailSearchQuery holds validated search_sjtu_mail arguments.
+// MailCountQuery holds the filters shared by counting and listing mail.
+type MailCountQuery struct {
+	Folder  string `json:"folder,omitempty" jsonschema:"完整文件夹路径，默认 INBOX"`
+	Query   string `json:"query,omitempty" jsonschema:"由邮箱服务器在邮件头和正文中搜索"`
+	Subject string `json:"subject,omitempty" jsonschema:"按主题搜索"`
+	From    string `json:"from,omitempty" jsonschema:"按发件人搜索"`
+	Unread  bool   `json:"unread,omitempty" jsonschema:"仅查未读邮件"`
+	Flagged bool   `json:"flagged,omitempty" jsonschema:"仅查星标邮件（IMAP Flagged）"`
+	Since   string `json:"since,omitempty" jsonschema:"收件日期起点 YYYY-MM-DD，含当天"`
+	Before  string `json:"before,omitempty" jsonschema:"收件日期终点 YYYY-MM-DD，不含当天"`
+}
+
+type MailCountResult struct {
+	Total int `json:"total"`
+}
+
 type MailSearchQuery struct {
-	Folder  string `json:"folder,omitempty"`
-	Query   string `json:"query,omitempty"`
-	Subject string `json:"subject,omitempty"`
-	From    string `json:"from,omitempty"`
-	Unread  bool   `json:"unread,omitempty"`
-	Since   string `json:"since,omitempty"`
-	Before  string `json:"before,omitempty"`
-	Page    int    `json:"page,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
+	MailCountQuery
+	Page  int `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
+	Limit int `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
 }
 
 // MailSummary is a single email summary returned by search_sjtu_mail.
@@ -695,12 +712,17 @@ func formatMailLine(m MailSummary) string {
 	return line
 }
 
+// CountMail counts matching UIDs without fetching headers or MIME parts.
+func (c *Client) CountMail(ctx context.Context, q MailCountQuery) (MailCountResult, string, error) {
+	res, err := c.searchMail(ctx, q, 0, 0)
+	if err != nil {
+		return MailCountResult{}, "", err
+	}
+	return MailCountResult{Total: res.Total}, fmt.Sprintf("共 %d 封", res.Total), nil
+}
+
 // SearchMail searches a SJTU mailbox folder online without fetching message bodies.
 func (c *Client) SearchMail(ctx context.Context, q MailSearchQuery) (MailSearchResult, string, error) {
-	folder, err := validateMailFolder(q.Folder)
-	if err != nil {
-		return MailSearchResult{}, "", err
-	}
 	page, err := ValidatePage(q.Page)
 	if err != nil {
 		return MailSearchResult{}, "", err
@@ -709,47 +731,61 @@ func (c *Client) SearchMail(ctx context.Context, q MailSearchQuery) (MailSearchR
 	if err != nil {
 		return MailSearchResult{}, "", err
 	}
-	filter := MailSearchFilter{Unread: q.Unread}
+	res, err := c.searchMail(ctx, q.MailCountQuery, page, limit)
+	if err != nil {
+		return res, "", err
+	}
+	bodyText := FormatRows(res.Items, res.NextPage, formatMailLine)
+	return res, fmt.Sprintf("%s  共 %d 封\n%s", res.Folder, res.Total, bodyText), nil
+}
+
+// A zero limit is reserved for counting. SearchMail always passes a positive limit.
+func (c *Client) searchMail(ctx context.Context, q MailCountQuery, page, limit int) (MailSearchResult, error) {
+	folder, err := validateMailFolder(q.Folder)
+	if err != nil {
+		return MailSearchResult{}, err
+	}
+	filter := MailSearchFilter{Unread: q.Unread, Flagged: q.Flagged}
 	if q.Query != "" {
 		if filter.Query, err = ValidateKeyword(q.Query); err != nil {
-			return MailSearchResult{}, "", err
+			return MailSearchResult{}, err
 		}
 	}
 	if q.Subject != "" {
 		if filter.Subject, err = ValidateKeyword(q.Subject); err != nil {
-			return MailSearchResult{}, "", err
+			return MailSearchResult{}, err
 		}
 	}
 	if q.From != "" {
 		if filter.From, err = ValidateKeyword(q.From); err != nil {
-			return MailSearchResult{}, "", err
+			return MailSearchResult{}, err
 		}
 	}
 	if q.Since != "" {
 		if !isoDatePattern.MatchString(q.Since) {
-			return MailSearchResult{}, "", core.NewFailure(core.ErrUsage)
+			return MailSearchResult{}, core.NewFailure(core.ErrUsage)
 		}
 		t, tErr := time.Parse("2006-01-02", q.Since)
-		if tErr != nil {
-			return MailSearchResult{}, "", core.NewFailure(core.ErrUsage)
+		if tErr != nil || t.IsZero() || t.Year() < 1 {
+			return MailSearchResult{}, core.NewFailure(core.ErrUsage)
 		}
 		filter.Since = &t
 	}
 	if q.Before != "" {
 		if !isoDatePattern.MatchString(q.Before) {
-			return MailSearchResult{}, "", core.NewFailure(core.ErrUsage)
+			return MailSearchResult{}, core.NewFailure(core.ErrUsage)
 		}
 		t, tErr := time.Parse("2006-01-02", q.Before)
-		if tErr != nil {
-			return MailSearchResult{}, "", core.NewFailure(core.ErrUsage)
+		if tErr != nil || t.IsZero() || t.Year() < 1 {
+			return MailSearchResult{}, core.NewFailure(core.ErrUsage)
 		}
 		filter.Before = &t
 	}
 	if filter.Since != nil && filter.Before != nil && !filter.Since.Before(*filter.Before) {
-		return MailSearchResult{}, "", core.NewFailure(core.ErrUsage)
+		return MailSearchResult{}, core.NewFailure(core.ErrUsage)
 	}
 
-	res, err := core.WithCredential(ctx, c.Store, core.ServiceMail, core.ValidateMail, func(cred core.MailCredential, loginID string) (MailSearchResult, error) {
+	return core.WithCredential(ctx, c.Store, core.ServiceMail, core.ValidateMail, func(cred core.MailCredential, loginID string) (MailSearchResult, error) {
 		sess, cancel, err := c.dialMail(ctx, cred, 30*time.Second)
 		if err != nil {
 			return MailSearchResult{}, err
@@ -766,6 +802,9 @@ func (c *Client) SearchMail(ctx context.Context, q MailSearchQuery) (MailSearchR
 			if err != nil {
 				return MailSearchResult{}, err
 			}
+		}
+		if limit == 0 {
+			return MailSearchResult{Total: len(uids)}, nil
 		}
 		slices.SortFunc(uids, func(a, b uint32) int {
 			if b > a {
@@ -823,11 +862,6 @@ func (c *Client) SearchMail(ctx context.Context, q MailSearchQuery) (MailSearchR
 			NextPage: next,
 		}, nil
 	})
-	if err != nil {
-		return res, "", err
-	}
-	bodyText := FormatRows(res.Items, res.NextPage, formatMailLine)
-	return res, fmt.Sprintf("%s  共 %d 封\n%s", res.Folder, res.Total, bodyText), nil
 }
 
 func findValidatedMessage(ctx context.Context, sess MailSession, loginID, folder, id string) (*MailRawMessage, error) {

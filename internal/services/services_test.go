@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/emersion/go-imap/v2"
 )
 
 type fakeRing struct {
@@ -215,6 +216,9 @@ func TestShuiyuanAuthorizationTopicAndRevoke(t *testing.T) {
 }
 
 type mockMailSession struct {
+	filter      MailSearchFilter
+	fetches     int
+	onSearch    func()
 	uidValidity uint32
 	readOnly    bool
 	fileBytes   []byte
@@ -229,10 +233,15 @@ func (m *mockMailSession) ListFolders(context.Context) ([]MailFolder, error) {
 func (m *mockMailSession) OpenReadOnly(context.Context, string) (MailBoxInfo, error) {
 	return MailBoxInfo{ReadOnly: m.readOnly, Exists: 2, UIDValidity: m.uidValidity}, nil
 }
-func (m *mockMailSession) SearchUIDs(context.Context, MailSearchFilter) ([]uint32, error) {
+func (m *mockMailSession) SearchUIDs(_ context.Context, f MailSearchFilter) ([]uint32, error) {
+	m.filter = f
+	if m.onSearch != nil {
+		m.onSearch()
+	}
 	return []uint32{11, 35}, nil
 }
 func (m *mockMailSession) FetchMessages(_ context.Context, uids []uint32) ([]MailRawMessage, error) {
+	m.fetches++
 	now := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
 	var out []MailRawMessage
 	for _, uid := range uids {
@@ -283,6 +292,42 @@ func (d mockMailDialer) Dial(context.Context, core.MailCredential) (MailSession,
 	return d.sess, nil
 }
 
+func TestMailCountOnlySearchesUIDs(t *testing.T) {
+	ctx := context.Background()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	if err := store.SaveMail(ctx, core.MailCredential{Address: "student@sjtu.edu.cn", Password: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	sess := &mockMailSession{uidValidity: 101, readOnly: true, streamHook: func() { t.Fatal("unexpected body stream") }}
+	client := &Client{Store: store, MailDialer: mockMailDialer{sess: sess}}
+	q := MailCountQuery{Folder: "Private", Flagged: true, Unread: true, Since: "2026-10-01", Before: "2026-11-01", From: "teacher", Subject: "期中", Query: "考试"}
+	out, text, err := client.CountMail(ctx, q)
+	raw, jsonErr := json.Marshal(out)
+	if err != nil || jsonErr != nil || string(raw) != `{"total":2}` || text != "共 2 封" || sess.fetches != 0 {
+		t.Fatalf("mail count: %s %q fetched=%d err=%v/%v", raw, text, sess.fetches, err, jsonErr)
+	}
+	c := mailSearchCriteria(sess.filter)
+	if !slices.Equal(c.Flag, []imap.Flag{imap.FlagFlagged}) || !slices.Equal(c.NotFlag, []imap.Flag{imap.FlagDeleted, imap.FlagSeen}) ||
+		!slices.Equal(c.Text, []string{"考试"}) || !slices.Equal(c.Header, []imap.SearchCriteriaHeaderField{{Key: "Subject", Value: "期中"}, {Key: "From", Value: "teacher"}}) ||
+		c.Since.Format(time.DateOnly) != q.Since || c.Before.Format(time.DateOnly) != q.Before {
+		t.Fatalf("wrong count criteria: %+v", c)
+	}
+	sess.readOnly = false
+	if _, _, err := client.CountMail(ctx, q); err == nil {
+		t.Fatal("expected writable mailbox rejection")
+	}
+	sess.readOnly = true
+	sess.onSearch = func() {
+		if err := store.SaveMail(ctx, core.MailCredential{Address: "another@sjtu.edu.cn", Password: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, text, err = client.CountMail(ctx, q)
+	if err == nil || out.Total != 0 || text != "" || sess.fetches != 0 {
+		t.Fatalf("changed account leaked result: %+v %q %v", out, text, err)
+	}
+}
+
 func TestMailSearchReadAndSafeAttachmentDownload(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()
@@ -294,8 +339,8 @@ func TestMailSearchReadAndSafeAttachmentDownload(t *testing.T) {
 	sess := &mockMailSession{uidValidity: 101, readOnly: true, fileBytes: payload}
 	client := &Client{Store: store, MailDialer: mockMailDialer{sess: sess}}
 
-	searched, _, err := client.SearchMail(ctx, MailSearchQuery{Unread: true, Limit: 1})
-	if err != nil || len(searched.Items) != 1 || searched.NextPage == nil || *searched.NextPage != 2 {
+	searched, _, err := client.SearchMail(ctx, MailSearchQuery{MailCountQuery: MailCountQuery{Unread: true, Flagged: true}, Limit: 1})
+	if err != nil || !sess.filter.Flagged || !sess.filter.Unread || len(searched.Items) != 1 || searched.NextPage == nil || *searched.NextPage != 2 {
 		t.Fatalf("SearchMail: %+v err=%v", searched, err)
 	}
 	msgID := searched.Items[0].ID
