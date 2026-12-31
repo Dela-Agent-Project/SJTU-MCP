@@ -75,6 +75,7 @@ func HelpText() string {
   bus                查校园巴士站点、通勤时刻和校区班车指南（无需登录）
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
   gates              查校门时段、临时关闭与通行限制（无需登录）
+  software           查校园正版软件、系统支持和授权说明（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
@@ -162,7 +163,7 @@ func parseStrictFlags(args []string, valueFlags, boolFlags map[string]bool) (par
 			if valueFlags[name] {
 				val := inlineVal
 				if !hasInline {
-					if i+1 >= len(args) {
+					if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") || args[i+1] == "-h" || args[i+1] == "-v" {
 						return res, core.NewFailure(core.ErrUsage)
 					}
 					i++
@@ -238,7 +239,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -605,6 +606,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "software":
+		return `sjtu-mcp software  正版软件（无需登录）
+  software list [--query 名称或类别]
+    例如 software list --query 科学计算
+  software detail --id 目录返回的编号
+    查校方标注的版本、支持系统、授权关键词和帮助栏目
+  --json  输出结构化数据`
 	case "gates":
 		return `sjtu-mcp gates  校门通行（无需登录）
   gates list [--campus 校区] [--query 门名或地址]
@@ -766,6 +774,22 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "software list", "software detail":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": action == "list", "id": action == "detail"}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if action == "list" {
+			data, text, err = svc.ListSoftware(ctx, services.SoftwareQuery{Query: pf.values["query"]})
+		} else {
+			data, text, err = svc.SoftwareDetail(ctx, services.SoftwareDetailQuery{ID: pf.values["id"]})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "dining list", "gates list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"campus": true, "query": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

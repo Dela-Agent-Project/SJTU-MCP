@@ -499,6 +499,10 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"按校区或名称查交大生活就餐指数覆盖的餐厅。餐厅可能同名，按校区选 id 后用 get_sjtu_dining_index 查看餐次和分区指数。", svc.ListCanteens)
 	addReadTool(server, "get_sjtu_dining_index", "校园餐饮 · 就餐指数",
 		"按餐厅编号查看各楼层分区、供餐餐次和带时间戳的就餐指数。仅显示当前供餐时段 10 分钟内的统计，缺失不等于零。不能据此推算空座数。", svc.DiningIndex)
+	addReadTool(server, "list_sjtu_software", "正版软件 · 校园软件目录",
+		"按软件名称、简介或类别在本机筛选交大正版软件授权中心目录。收录不等于本人拥有使用许可。用返回的 id 调用 get_sjtu_software 核对页面标注。", svc.ListSoftware)
+	addReadTool(server, "get_sjtu_software", "正版软件 · 系统与授权说明",
+		"查校方软件页明确列出的支持系统、版本、授权方式关键词和帮助栏目。缺失字段请查原页，实际使用条件以校方为准。只查询，不下载、安装或激活软件。", svc.SoftwareDetail)
 	addReadTool(server, "list_sjtu_gates", "校门通行 · 开放安排",
 		"按校区、门名或地址查关闭标记、行人和非机动车时段、机动车时段和限行说明。closed 为 false 仍须核对时段和进出方向，不能据此判定实时通行或个人入校资格。", svc.ListGates)
 	return server

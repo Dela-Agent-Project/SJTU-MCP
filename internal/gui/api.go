@@ -261,6 +261,16 @@ func (a *API) Meta() AppMeta {
 					{Name: "get_sjtu_place", Description: "按编号查看地址、常规开放时段或简介。临时变动请核对通知。"},
 				},
 			},
+			{
+				ID:    "software",
+				Group: "软件与网络",
+				Name:  "正版软件",
+				Tags:  "软件目录 · 支持系统 · 授权说明",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_software", Description: "按分类、名称和简介查校方正版软件目录。"},
+					{Name: "get_sjtu_software", Description: "查看页面标注的系统、版本、授权关键词和帮助栏目。"},
+				},
+			},
 		},
 		Services: []ServiceMeta{
 			{
