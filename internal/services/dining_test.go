@@ -98,3 +98,51 @@ func TestCanteenInvalidQueryAndEnvelope(t *testing.T) {
 		}
 	}
 }
+
+func TestDiningGuide(t *testing.T) {
+	const sample = `{"code":200,"data":{"newsType":"cysy","newsTitle":"就餐指南","releaseDate":"2025-11-14","createUserName":"secret","newsContent":"<p>餐饮承诺</p><p>一、&nbsp;徐汇校区</p><p>（一）第二食堂</p><p>1F: 点心 6:30～9:00</p><p>校园卡充值服务时间:</p><p>secret</p><p>二、闵行校区</p><p>（一）第二餐饮大楼：</p><p>营业时间</p><p>中餐：11:00-13:00</p><p>晚餐：17:00-19:00</p><p>1F：西餐厅</p><p>2F：</p><p>陈香贵餐厅（晚餐17:00-21:00）</p><p hidden>secret</p><script>secret</script><p>（二）哈乐餐厅</p><p>工作日：</p><p>早餐：07:00-10:00</p><p>周末：</p><p>早餐：07:00-09:00</p><p>校园卡充值服务时间：</p><p>联系(投诉)电话: secret</p>"}}`
+	client := func(body string) *Client {
+		return &Client{HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "POST" || r.URL.String() != diningGuideSite || r.Header.Get("X-Requested-With") != "XMLHttpRequest" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.ParseForm() != nil || len(r.Form) != 0 {
+				t.Fatalf("unexpected request %s", r.URL)
+			}
+			return jsonResp(200, body), nil
+		})}}
+	}
+	c := client(sample)
+	all, text, err := c.SearchDiningGuide(t.Context(), DiningGuideQuery{})
+	if err != nil || len(all.Items) != 3 || all.Published != "2025-11-14" || all.Items[0].Campus != "徐汇" || all.Items[2].Lines[2] != "周末：" || len(all.Items[2].Lines) != 4 || !strings.Contains(text, all.Published) || strings.Contains(text, "secret") || strings.Contains(text, "充值") {
+		t.Fatalf("%+v %s %v", all, text, err)
+	}
+	for q, name := range map[DiningGuideQuery]string{
+		{Campus: "闵行校区", Query: "二餐 陈香贵"}: "第二餐饮大楼",
+		{Query: "二餐 二楼 陈香贵"}:              "第二餐饮大楼",
+		{Query: "二餐 2楼 陈香贵"}:              "第二餐饮大楼",
+		{Query: "二餐 1F 陈香贵"}:              "",
+		{Query: "二餐 二楼 西餐厅"}:              "",
+		{Query: "二餐 一楼 点心"}:               "第二食堂",
+		{Campus: "闵行", Query: "二食堂 ２Ｆ"}:   "第二餐饮大楼",
+		{Query: "午餐"}:                     "第二餐饮大楼",
+		{Campus: "徐汇", Query: "二餐"}:       "第二食堂",
+		{Query: "哈乐 周末"}:                  "哈乐餐厅",
+		{Query: "陈香贵 点心"}:                 "",
+		{Campus: "张江"}:                    "",
+	} {
+		p, text, err := c.SearchDiningGuide(t.Context(), q)
+		if err != nil || p.Items == nil || name == "" && len(p.Items) != 0 || name != "" && (len(p.Items) != 1 || p.Items[0].Name != name) {
+			t.Fatalf("%+v : %+v %v", q, p, err)
+		}
+		if name == "第二餐饮大楼" && (!strings.Contains(text, "19:00") || !strings.Contains(text, "21:00") || strings.Contains(text, "点心")) {
+			t.Fatal(text)
+		}
+		if strings.Contains(q.Query, "二楼") && strings.Contains(text, "西餐厅") {
+			t.Fatal("floor filter included another floor")
+		}
+	}
+	for _, change := range [][2]string{{"cysy", "jtzn"}, {"就餐指南", "其他栏目"}, {"2025-11-14", "2025-11-31"}, {"二、闵行校区", "闵行校区"}, {"校园卡充值服务时间", "other"}, {"（一）第二食堂", "（一）"}, {"<p>1F: 点心 6:30～9:00</p>", ""}} {
+		body := strings.Replace(sample, change[0], change[1], 1)
+		if p, text, err := client(body).SearchDiningGuide(t.Context(), DiningGuideQuery{}); p != nil || text != "" || !core.IsFailureCode(err, core.ErrResponse) {
+			t.Errorf("%+v: %+v %s %v", change, p, text, err)
+		}
+	}
+}

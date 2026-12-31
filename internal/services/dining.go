@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -218,4 +221,172 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 		return line
 	})
 	return out, out.Canteen.text() + "\n查询时间 " + out.CheckedAt + "  " + out.Period + "\n" + text + "\n" + out.Note, nil
+}
+
+const diningGuideSite = "https://houqin.sjtu.edu.cn/web/fwdh/cysy"
+
+type DiningGuideQuery struct {
+	Campus string `json:"campus,omitempty" jsonschema:"后勤指南的校区名，如闵行或徐汇。留空查所有已列校区。"`
+	Query  string `json:"query,omitempty" jsonschema:"本机按餐厅名、档口或供餐时段的原文筛选。空格分隔的词需出现在同一餐厅，可用独立的楼层词限定一层，如 二餐 二楼 陈香贵。"`
+}
+
+type DiningGuideEntry struct {
+	Campus string   `json:"campus"`
+	Name   string   `json:"name"`
+	Lines  []string `json:"lines"`
+}
+
+type DiningGuide struct {
+	Published string             `json:"published"`
+	URL       string             `json:"url"`
+	Note      string             `json:"note"`
+	Items     []DiningGuideEntry `json:"items"`
+}
+
+var (
+	diningCampus    = regexp.MustCompile(`^[一二三四五六七八九十]+、 *([^ 、:：]+)校区[:：]?$`)
+	diningBuilding  = regexp.MustCompile(`^[（(][一二三四五六七八九十]+[）)] *(.*)$`)
+	diningNumber    = regexp.MustCompile(`^第([一二三四五六七八九十]+)(?:餐饮大楼|食堂|餐厅)$`)
+	diningFloorTerm = regexp.MustCompile(`^([1-9一二三四五六七八九])(?:楼|层|f)$`)
+	diningFloorLine = regexp.MustCompile(`^([1-9]f) *:`)
+)
+
+// The guide alternates building hours, floor labels and individual counter hours.
+// Keep them together in source order, without assigning general hours to every counter.
+func parseDiningGuide(content string) ([]DiningGuideEntry, error) {
+	bad := core.NewFailure(core.ErrResponse)
+	text := PlainTextHTML(content, 20000)
+	var entries []DiningGuideEntry
+	campus := ""
+	var current *DiningGuideEntry
+	for raw := range strings.SplitSeq(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if m := diningCampus.FindStringSubmatch(line); m != nil {
+			if campus != "" {
+				return nil, bad
+			}
+			campus = m[1]
+			continue
+		}
+		if strings.HasPrefix(line, "校园卡充值服务时间") {
+			if current == nil {
+				return nil, bad
+			}
+			current = nil
+			campus = ""
+			continue
+		}
+		if m := diningBuilding.FindStringSubmatch(line); m != nil {
+			name := strings.TrimRight(m[1], " ：:")
+			if campus == "" || name == "" {
+				return nil, bad
+			}
+			entries = append(entries, DiningGuideEntry{Campus: campus, Name: name})
+			current = &entries[len(entries)-1]
+			continue
+		}
+		if campus == "" {
+			continue
+		}
+		if current == nil || strings.Contains(line, "充值") || strings.Contains(line, "投诉电话") {
+			return nil, bad
+		}
+		current.Lines = append(current.Lines, line)
+	}
+	if campus != "" || len(entries) == 0 || len(entries) > 100 {
+		return nil, bad
+	}
+	for _, entry := range entries {
+		if len(entry.Lines) == 0 {
+			return nil, bad
+		}
+	}
+	return entries, nil
+}
+
+func (c *Client) SearchDiningGuide(ctx context.Context, q DiningGuideQuery) (*DiningGuide, string, error) {
+	campus, filter, err := campusLifeFilter(q.Campus, q.Query)
+	if err != nil {
+		return nil, "", err
+	}
+	body, err := c.publicRequest(ctx, diningGuideSite, url.Values{})
+	if err != nil {
+		return nil, "", err
+	}
+	var r struct {
+		Code int `json:"code"`
+		Data struct {
+			Type    string `json:"newsType"`
+			Title   string `json:"newsTitle"`
+			Date    string `json:"releaseDate"`
+			Content string `json:"newsContent"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &r) != nil || r.Code != 200 || r.Data.Type != "cysy" || strings.TrimSpace(r.Data.Title) != "就餐指南" {
+		return nil, "", core.NewFailure(core.ErrResponse)
+	}
+	if _, err := time.Parse(time.DateOnly, r.Data.Date); err != nil {
+		return nil, "", core.NewFailure(core.ErrResponse)
+	}
+	entries, err := parseDiningGuide(r.Data.Content)
+	if err != nil {
+		return nil, "", err
+	}
+	out := &DiningGuide{Published: r.Data.Date, URL: diningGuideSite, Note: "后勤指南按餐厅列出楼层、档口和常规时段。档口时间可能与整楼不同。商家和假期安排可能变化，当前营业情况请核对后勤通知或现场。", Items: []DiningGuideEntry{}}
+	terms := strings.Fields(strings.ReplaceAll(filter, "中餐", "午餐"))
+	floor := ""
+	for i, term := range terms {
+		if m := diningFloorTerm.FindStringSubmatch(term); m != nil {
+			floor = m[1] + "f"
+			if n := slices.Index([]string{"一", "二", "三", "四", "五", "六", "七", "八", "九"}, m[1]); n >= 0 {
+				floor = strconv.Itoa(n+1) + "f"
+			}
+			terms[i] = floor
+		}
+	}
+	if floor != "" {
+		out.Note += "已限定楼层，同时保留楼层标记前的整楼说明。"
+	}
+buildings:
+	for _, entry := range entries {
+		if campus != "" && campus != entry.Campus {
+			continue
+		}
+		if floor != "" {
+			var selected []string
+			level := ""
+			found := false
+			for _, line := range entry.Lines {
+				if m := diningFloorLine.FindStringSubmatch(NormalizeSearch(line)); m != nil {
+					level = m[1]
+					found = found || level == floor
+				}
+				if level == "" || level == floor {
+					selected = append(selected, line)
+				}
+			}
+			if !found {
+				continue
+			}
+			entry.Lines = selected
+		}
+		haystack := entry.Campus + "校区 " + entry.Name + " " + strings.Join(entry.Lines, " ")
+		if m := diningNumber.FindStringSubmatch(entry.Name); m != nil {
+			haystack += " " + m[1] + "餐 第" + m[1] + "食堂 第" + m[1] + "餐厅"
+		}
+		haystack = strings.ReplaceAll(NormalizeSearch(haystack), "中餐", "午餐")
+		for _, term := range terms {
+			if !strings.Contains(haystack, term) {
+				continue buildings
+			}
+		}
+		out.Items = append(out.Items, entry)
+	}
+	text := FormatRows(out.Items, nil, func(it DiningGuideEntry) string {
+		return it.Campus + "校区  " + it.Name + "\n  " + strings.Join(it.Lines, "\n  ")
+	})
+	return out, "后勤就餐指南  发布于 " + out.Published + "\n" + out.Note + "\n" + text + "\n" + out.URL, nil
 }

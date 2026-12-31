@@ -475,6 +475,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"按校区或名称查交大生活就餐指数覆盖的餐厅。餐厅可能同名，按校区选 id 后用 get_sjtu_dining_index 查看餐次和分区指数。", svc.ListCanteens)
 	addReadTool(server, "get_sjtu_dining_index", "校园餐饮 · 就餐指数",
 		"按餐厅编号查看各楼层分区、供餐餐次和带时间戳的就餐指数。仅显示当前供餐时段 10 分钟内的统计，缺失不等于零。不能据此推算空座数。", svc.DiningIndex)
+	addReadTool(server, "search_sjtu_dining_guide", "校园餐饮 · 楼层与档口",
+		"按校区、食堂、面馆等关键词查校方后勤就餐指南，按餐厅保留楼层、档口和常规时段。留意发布日期，实际营业和假期安排需再核实。", svc.SearchDiningGuide)
 	addReadTool(server, "list_sjtu_software", "正版软件 · 校园软件目录",
 		"按软件名称、简介或类别在本机筛选交大正版软件授权中心目录。收录不等于本人拥有使用许可。用返回的 id 调用 get_sjtu_software 核对页面标注。", svc.ListSoftware)
 	addReadTool(server, "get_sjtu_software", "正版软件 · 系统与授权说明",

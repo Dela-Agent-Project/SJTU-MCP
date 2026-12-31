@@ -77,7 +77,7 @@ func HelpText() string {
   library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
   bus                查校园巴士站点、通勤时刻和校区班车指南（无需登录）
-  dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
+  dining             查餐厅、档口、供餐餐次和就餐指数（无需登录）
   sports             查运动项目、场馆和常规时段（无需登录）
   gates              查校门时段、临时关闭与通行限制（无需登录）
   software           查校园正版软件、系统支持和授权说明（无需登录）
@@ -736,6 +736,8 @@ func serviceHelpText(svcName string) string {
     交大生活就餐指数覆盖的餐厅，如 --campus 闵行 --query 二餐
   dining index --id 餐厅编号
     查看分区、供餐餐次和校方指数。非供餐时段、缺失或过期时不推算
+  dining guide [--campus 闵行|徐汇] [--query 关键词]
+    读后勤就餐指南。按餐厅查档口与常规时段，楼层词用空格隔开，如 --query "二餐 二楼 陈香贵"
   --json  输出结构化数据`
 	case "bus":
 		return `sjtu-mcp bus  校园交通（无需登录）
@@ -1040,7 +1042,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "dining list", "gates list":
+	case "dining list", "dining guide", "gates list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"campus": true, "query": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -1049,6 +1051,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		var text string
 		if svcName == "gates" {
 			data, text, err = svc.ListGates(ctx, services.GatesQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
+		} else if action == "guide" {
+			data, text, err = svc.SearchDiningGuide(ctx, services.DiningGuideQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
 		} else {
 			data, text, err = svc.ListCanteens(ctx, services.CanteensQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
 		}
