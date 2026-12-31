@@ -1,10 +1,10 @@
-// Top floating header with centered segmented tabs and utility icons.
+// The main window's title bar shares one row with navigation and utilities.
 import { $, $$ } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 
 const TABS = [
   { id: "services", label: "校园服务" },
-  { id: "agents", label: "AI 助手" },
+  { id: "agents", label: "接入 Agent" },
   { id: "directory", label: "校园网址" },
   { id: "settings", label: "设置" },
 ];

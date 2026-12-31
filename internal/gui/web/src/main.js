@@ -146,6 +146,7 @@ async function boot() {
     renderSettings();
 
     switchTab(meta.initialTab || "services", true);
+    if (meta.installWarning) showStatus(meta.installWarning, "err");
     void refreshServices();
     void loadAgents();
   } catch (err) {

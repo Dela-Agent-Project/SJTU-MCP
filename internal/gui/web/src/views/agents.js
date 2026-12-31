@@ -36,6 +36,7 @@ function renderAgentIcon(name) {
 export function mountAgents() {
   const host = $("#view-agents");
   host.innerHTML = `
+    <div class="head-note" id="install-warning" hidden></div>
     <div class="row-head">
       <span id="agents-summary" class="head-note">正在扫描本机客户端…</span>
       <div class="head-actions">
@@ -97,6 +98,9 @@ export function mountAgents() {
 }
 
 export function setAgentsSnippet(snippet) {
+  const warning = $("#install-warning");
+  warning.textContent = state.meta?.installWarning || "";
+  warning.hidden = !warning.textContent;
   const el = $("#config-snippet");
   if (el) el.textContent = snippet || "";
 }

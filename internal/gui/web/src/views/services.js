@@ -36,7 +36,7 @@ export function mountServices({ onJumpAgents }) {
     <div class="row-head">
       <span id="services-summary" class="head-note">正在检查连接状态…</span>
       <div class="head-actions">
-        <button type="button" class="text-btn" id="btn-jump-agents">接入 AI 助手 ›</button>
+        <button type="button" class="text-btn" id="btn-jump-agents">接入 Agent ›</button>
       </div>
     </div>
     <div class="list" id="services-list" aria-live="polite"></div>

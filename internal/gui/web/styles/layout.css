@@ -1,11 +1,14 @@
-/* App shell: floating top header, view container, and section headers. */
+/* MyGO reports the window controls' insets in CSS pixels at the current zoom. */
 .top {
+  --app-region: drag;
+  container-type: inline-size;
   flex: none;
-  height: 50px;
-  padding: 0 14px 0 16px;
+  height: max(40px, var(--mygo-titlebar-height, 50px));
+  padding-left: var(--mygo-titlebar-inset-left, 0px);
+  padding-right: var(--mygo-titlebar-inset-right, 0px);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   position: relative;
   z-index: 10;
   border-bottom: 1px solid transparent;
@@ -31,7 +34,9 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  min-width: 0;
+  margin-left: 16px;
+  flex: none;
+  white-space: nowrap;
 }
 
 .logo {
@@ -54,10 +59,10 @@
 
 /* Unified segmented top navigation */
 .seg {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  --app-region: no-drag;
+  position: relative;
+  flex: none;
+  margin: 0 auto;
   display: inline-flex;
   align-items: center;
   padding: 3px;
@@ -108,7 +113,9 @@
 }
 
 .top-actions {
-  margin-left: auto;
+  --app-region: no-drag;
+  flex: none;
+  margin-right: 12px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -211,21 +218,34 @@
   line-height: 1.5;
 }
 
-@media (max-width: 640px) {
-  .top {
-    padding: 0 10px;
+/* Measure the space left after the OS buttons, including when they sit on the left. */
+@container (max-width: 500px) {
+  .brand {
+    margin-left: 10px;
   }
 
-  .seg {
-    position: relative;
-    left: auto;
-    top: auto;
-    transform: none;
-    margin: 0 auto;
+  .top-actions {
+    margin-right: 6px;
   }
 
   .seg button {
     padding: 0 8px;
     font-size: 12px;
+  }
+}
+
+@container (max-width: 440px) {
+  .brand-name {
+    display: none;
+  }
+}
+
+@container (max-width: 370px) {
+  .seg button {
+    padding: 0 5px;
+  }
+
+  .top-actions .icon-btn {
+    width: 24px;
   }
 }

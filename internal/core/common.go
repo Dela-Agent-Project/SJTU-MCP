@@ -56,18 +56,23 @@ type ServerSpec struct {
 	Args    []string `json:"args"`
 }
 
-// ServerCommand returns the stdio MCP launch command pointing to the current executable.
-func ServerCommand() ServerSpec {
+func currentExecutable() string {
 	exe, err := os.Executable()
 	if err != nil || exe == "" {
-		exe = AppName
+		return ""
 	} else if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	return ServerSpec{
-		Command: exe,
-		Args:    []string{"mcp"},
+	return exe
+}
+
+// ServerCommand is shared by the CLI, desktop JSON preview and all Agent imports.
+func (s *Store) ServerCommand() ServerSpec {
+	exe := s.localExecutable
+	if exe == "" {
+		exe = currentExecutable()
 	}
+	return ServerSpec{Command: exe, Args: []string{"mcp"}}
 }
 
 // FailureCode is a stable machine-readable error code safe to return to users and MCP clients.

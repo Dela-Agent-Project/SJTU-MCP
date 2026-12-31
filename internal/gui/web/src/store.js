@@ -101,6 +101,7 @@ export function applyTheme(theme, persist = true) {
   } else {
     delete root.dataset.theme;
   }
+  void api.setWindowButtonsTheme(theme);
   if (persist) writeStorage(STORAGE_KEYS.theme, theme);
 }
 

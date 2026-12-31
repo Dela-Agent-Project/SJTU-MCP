@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
+	"golang.org/x/mod/semver"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/agents"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
@@ -89,21 +89,22 @@ type ServiceMeta struct {
 
 // AppMeta contains static metadata and config snippet for initial GUI hydration.
 type AppMeta struct {
-	Name          string        `json:"name"`
-	Version       string        `json:"version"`
-	OS            string        `json:"os"`
-	Arch          string        `json:"arch"`
-	RepoURL       string        `json:"repoUrl"`
-	WebsiteURL    string        `json:"websiteUrl"`
-	DelaURL       string        `json:"delaUrl"`
-	InitialTab    string        `json:"initialTab"`
-	DefaultZoom   float64       `json:"defaultZoom"`
-	ZoomLevels    []float64     `json:"zoomLevels"`
-	Command       string        `json:"command"`
-	Args          []string      `json:"args"`
-	ConfigSnippet string        `json:"configSnippet"`
-	DataHome      string        `json:"dataHome"`
-	Services      []ServiceMeta `json:"services"`
+	Name           string        `json:"name"`
+	Version        string        `json:"version"`
+	OS             string        `json:"os"`
+	Arch           string        `json:"arch"`
+	RepoURL        string        `json:"repoUrl"`
+	WebsiteURL     string        `json:"websiteUrl"`
+	DelaURL        string        `json:"delaUrl"`
+	InitialTab     string        `json:"initialTab"`
+	DefaultZoom    float64       `json:"defaultZoom"`
+	ZoomLevels     []float64     `json:"zoomLevels"`
+	Command        string        `json:"command"`
+	Args           []string      `json:"args"`
+	ConfigSnippet  string        `json:"configSnippet"`
+	InstallWarning string        `json:"installWarning,omitempty"`
+	DataHome       string        `json:"dataHome"`
+	Services       []ServiceMeta `json:"services"`
 }
 
 // ShuiyuanStartResult returns the freshly generated one-time authorization URL.
@@ -137,29 +138,33 @@ func NewAPI(svc *services.Client, initialTab string) *API {
 }
 
 func (a *API) Meta() AppMeta {
-	spec := core.ServerCommand()
+	spec := a.svc.Store.ServerCommand()
 	cfg := map[string]any{
 		"mcpServers": map[string]any{
 			"sjtu": spec,
 		},
 	}
 	pretty, _ := json.MarshalIndent(cfg, "", "  ")
+	if spec.Command == "" {
+		pretty = nil
+	}
 	dataHome, _ := a.svc.Store.DataHome()
 	return AppMeta{
-		Name:          core.AppName,
-		Version:       core.Version,
-		OS:            runtime.GOOS,
-		Arch:          runtime.GOARCH,
-		RepoURL:       RepoURL,
-		WebsiteURL:    WebsiteURL,
-		DelaURL:       DelaURL,
-		InitialTab:    a.initialTab,
-		DefaultZoom:   defaultZoom,
-		ZoomLevels:    zoomLevels,
-		Command:       spec.Command,
-		Args:          spec.Args,
-		ConfigSnippet: string(pretty),
-		DataHome:      dataHome,
+		Name:           core.AppName,
+		Version:        core.Version,
+		OS:             runtime.GOOS,
+		Arch:           runtime.GOARCH,
+		RepoURL:        RepoURL,
+		WebsiteURL:     WebsiteURL,
+		DelaURL:        DelaURL,
+		InitialTab:     a.initialTab,
+		DefaultZoom:    defaultZoom,
+		ZoomLevels:     zoomLevels,
+		Command:        spec.Command,
+		Args:           spec.Args,
+		ConfigSnippet:  string(pretty),
+		InstallWarning: a.svc.Store.InstallWarning,
+		DataHome:       dataHome,
 		Services: []ServiceMeta{
 			{
 				ID:      core.ServiceTeaching,
@@ -346,14 +351,17 @@ func (a *API) ImportAgents(names []string) []ImportOutcome {
 	for _, t := range targets {
 		byName[t.Name] = t
 	}
-	spec := core.ServerCommand()
+	spec := a.svc.Store.ServerCommand()
 	outcomes := make([]ImportOutcome, 0, len(names))
 	for _, name := range names {
 		t, ok := byName[name]
 		if !ok {
 			continue
 		}
-		res := agents.ImportServer(t, spec)
+		res := "未找到本机程序，请重新启动"
+		if spec.Command != "" {
+			res = agents.ImportServer(t, spec)
+		}
 		isOK := res == "已导入" || res == "已存在"
 		notice := ""
 		if isOK && t.Name == "WorkBuddy" {
@@ -376,6 +384,18 @@ func (a *API) SearchDirectory(query string) []services.DirectoryEntry {
 
 func (a *API) RunDoctor() webview.DoctorReport {
 	return webview.RunDoctor(a.svc.Store)
+}
+
+// SetWindowButtonsTheme keeps the Windows caption buttons legible when the
+// desktop preference differs from the OS. Other windows keep their own theme.
+func (a *API) SetWindowButtonsTheme(ctx context.Context, theme string) {
+	if win := mygo.CallerWindow(ctx); win != nil {
+		source := mygo.ThemeSource(theme)
+		if source != mygo.ThemeLight && source != mygo.ThemeDark {
+			source = mygo.ThemeSystem
+		}
+		win.SetWindowButtonsTheme(source)
+	}
 }
 
 // SetZoom snaps saved preferences (including the old 90% option) to a supported level.
@@ -445,59 +465,6 @@ func isAllowedDownloadURL(rawURL string) (string, bool) {
 	return "", false
 }
 
-func splitSemver(v string) (nums [3]int, pre string, ok bool) {
-	s := strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if s == "" {
-		return nums, "", false
-	}
-	if idx := strings.IndexByte(s, '+'); idx >= 0 {
-		s = s[:idx]
-	}
-	if idx := strings.IndexByte(s, '-'); idx >= 0 {
-		pre = s[idx+1:]
-		s = s[:idx]
-	}
-	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
-		return nums, "", false
-	}
-	for i := range 3 {
-		n, err := strconv.Atoi(parts[i])
-		if err != nil || n < 0 {
-			return nums, "", false
-		}
-		nums[i] = n
-	}
-	return nums, pre, true
-}
-
-// compareSemver compares two semantic versions, returning >0 if a > b, <0 if a < b, 0 if equal.
-func compareSemver(a, b string) int {
-	an, apre, aok := splitSemver(a)
-	bn, bpre, bok := splitSemver(b)
-	if !aok || !bok {
-		return strings.Compare(strings.TrimPrefix(a, "v"), strings.TrimPrefix(b, "v"))
-	}
-	for i := range 3 {
-		if an[i] != bn[i] {
-			if an[i] > bn[i] {
-				return 1
-			}
-			return -1
-		}
-	}
-	if apre == bpre {
-		return 0
-	}
-	if apre == "" {
-		return 1
-	}
-	if bpre == "" {
-		return -1
-	}
-	return strings.Compare(apre, bpre)
-}
-
 // CheckUpdate checks the R2 release manifest served through sjtumcp.changyo.me.
 func (a *API) CheckUpdate(ctx context.Context) UpdateInfo {
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -562,7 +529,7 @@ func (a *API) CheckUpdate(ctx context.Context) UpdateInfo {
 	}
 
 	latest := strings.TrimPrefix(strings.TrimSpace(manifest.Version), "v")
-	if compareSemver(latest, core.Version) > 0 {
+	if semver.Compare("v"+latest, "v"+strings.TrimPrefix(core.Version, "v")) > 0 {
 		dlURL := WebsiteURL
 		platformKey := runtime.GOOS + "-" + runtime.GOARCH
 		if asset, ok := manifest.Assets[platformKey]; ok {

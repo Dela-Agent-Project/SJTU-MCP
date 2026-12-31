@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -107,6 +108,40 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 
 	// Ensure MyGO's IPC type validator accepts every exported method signature on *API.
 	mygo.BindAs("TestSJTUAPI", api)
+}
+
+func TestInstalledAgentCommand(t *testing.T) {
+	api := newTestAPI(t, nil, "agents")
+	api.svc.Store.InstallLocal()
+	meta := api.Meta()
+	if meta.InstallWarning != "" || filepath.Dir(meta.Command) != filepath.Join(meta.DataHome, "bin") {
+		t.Fatalf("local installation: %q, %q", meta.Command, meta.InstallWarning)
+	}
+	agentDir := t.TempDir()
+	t.Setenv("HOME", agentDir)
+	t.Setenv("USERPROFILE", agentDir)
+	t.Setenv("WORKBUDDY_CONFIG_DIR", agentDir)
+	file := filepath.Join(agentDir, "mcp.json")
+	results := api.ImportAgents([]string{"WorkBuddy"})
+	if len(results) != 1 || results[0].File != file || !results[0].OK {
+		t.Fatalf("import failed: %+v", results)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{meta.ConfigSnippet, string(raw)} {
+		var cfg struct {
+			Servers map[string]core.ServerSpec `json:"mcpServers"`
+		}
+		if err := json.Unmarshal([]byte(text), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		spec := cfg.Servers["sjtu"]
+		if spec.Command != meta.Command || !slices.Equal(spec.Args, []string{"mcp"}) {
+			t.Fatalf("inconsistent config: %s", text)
+		}
+	}
 }
 
 func TestServiceToolsMatchMCP(t *testing.T) {
@@ -392,15 +427,10 @@ func runLiveWebViewSmoke() error {
 
 	captureDir := os.Getenv("SJTU_MCP_CAPTURE_DIR")
 	mygo.App.WhenReady(func() {
-		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "sjtu-mcp",
-			Width:           820,
-			Height:          620,
-			Hidden:          captureDir == "",
-			Page:            mygo.PageOptions{Session: mygo.NewEphemeralSession(), ZoomFactor: defaultZoom},
-			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
-			URL:             "/",
-		})
+		opts := mainWindowOptions()
+		opts.Hidden = captureDir == ""
+		opts.Page.Session = mygo.NewEphemeralSession()
+		win := mygo.NewWindow(opts)
 		win.Page().OnConsoleMessage(func(m mygo.ConsoleMessage) {
 			if m.Level == mygo.ConsoleError {
 				mu.Lock()
@@ -486,6 +516,10 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)
 					return
 				}
+				if err := checkTitleBar(win, opts); err != nil {
+					evalErr = err
+					return
+				}
 				if captureDir != "" {
 					capture := func(name, script string) {
 						if script != "" {
@@ -526,5 +560,50 @@ func runLiveWebViewSmoke() error {
 	}
 	fmt.Printf("LIVE WEBVIEW SMOKE OK: version=%s serviceCards=%d agentRows=%d snippetHasMCP=%v consoleErrors=0\n",
 		version, serviceCards, agentRows, snippetHasMCP)
+	return nil
+}
+
+// Exercise the real MyGO insets, including their conversion to CSS pixels at high zoom.
+func checkTitleBar(win *mygo.Window, opts mygo.WindowOptions) error {
+	defer win.SetSize(opts.Width, opts.Height)
+	defer win.Page().SetZoomFactor(opts.Page.ZoomFactor)
+	for _, width := range []int{opts.Width, opts.MinWidth} {
+		win.SetSize(width, opts.Height)
+		for _, zoom := range zoomLevels {
+			win.Page().SetZoomFactor(zoom)
+			script := fmt.Sprintf(`(() => {
+				const bar = document.querySelector('#app-header');
+				const style = getComputedStyle(bar);
+				const region = el => getComputedStyle(el).getPropertyValue('--app-region').trim();
+				const inset = key => parseFloat(style.getPropertyValue('--mygo-titlebar-' + key));
+				const left = inset('inset-left'), right = inset('inset-right');
+				const height = inset('height');
+				const brand = bar.querySelector('.brand').getBoundingClientRect();
+				const nav = bar.querySelector('.seg').getBoundingClientRect();
+				const actions = bar.querySelector('.top-actions').getBoundingClientRect();
+				const ready = innerWidth <= %d / %f + 2 && Number.isFinite(height) &&
+					(!%t || (right > 0 && Math.abs(height * %f - %d) < 1));
+				const fits = brand.left >= left && brand.right <= nav.left && nav.right <= actions.left &&
+					actions.right <= innerWidth - right + 0.5 && bar.offsetHeight + 1 >= height;
+				return ready && fits && region(bar) === 'drag' &&
+					[...bar.querySelectorAll('button')].every(b => region(b) === 'no-drag') ||
+					JSON.stringify({innerWidth, left, right, height, brand, nav, actions});
+			})()`, width, zoom, runtime.GOOS == "windows", zoom, opts.TitleBarHeight)
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				result, err := win.Page().Eval(script)
+				if err != nil {
+					return err
+				}
+				if result == true {
+					break
+				}
+				if time.Now().After(deadline) {
+					return fmt.Errorf("title bar at width %d, zoom %g: %v", width, zoom, result)
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+	}
 	return nil
 }

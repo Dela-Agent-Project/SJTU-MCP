@@ -295,6 +295,9 @@ type Store struct {
 	HomeDir string
 	Keyring Keyring
 	Now     func() time.Time
+
+	localExecutable string
+	InstallWarning  string
 }
 
 // DefaultStore returns a Store wired to SJTU_MCP_HOME / ~/.sjtu-mcp and mygo.Secrets.

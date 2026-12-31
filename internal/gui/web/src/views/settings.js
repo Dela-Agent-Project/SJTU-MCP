@@ -213,7 +213,7 @@ function renderShortcutsTab(meta) {
       title: "导航与视图",
       items: [
         { label: "切换到校园服务", combos: [[modifier, "1"]] },
-        { label: "切换到 AI 助手", combos: [[modifier, "2"]] },
+        { label: "切换到「接入 Agent」", combos: [[modifier, "2"]] },
         { label: "切换到校园网址", combos: [[modifier, "3"]] },
         { label: "切换到设置", combos: [[modifier, "4"], [modifier, ","]] },
         { label: "切换导航或设置标签", note: "聚焦标签栏时", combos: [["←", "→"]] },

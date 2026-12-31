@@ -18,6 +18,7 @@ export const api = {
   importAgents: (names) => call("ImportAgents", names),
   searchDirectory: (query) => call("SearchDirectory", query),
   runDoctor: () => call("RunDoctor"),
+  setWindowButtonsTheme: (theme) => call("SetWindowButtonsTheme", theme),
   setZoom: (factor) => call("SetZoom", factor),
   getZoom: () => call("GetZoom"),
   checkUpdate: () => call("CheckUpdate"),

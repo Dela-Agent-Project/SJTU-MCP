@@ -22,6 +22,21 @@ func init() {
 	_ = mime.AddExtensionType(".svg", "image/svg+xml")
 }
 
+func mainWindowOptions() mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title:           "sjtu-mcp",
+		TitleBarStyle:   mygo.TitleBarHidden,
+		TitleBarHeight:  60, // 48 CSS pixels at the default 125% zoom.
+		Width:           840,
+		Height:          640,
+		MinWidth:        640,
+		MinHeight:       480,
+		Page:            mygo.PageOptions{ZoomFactor: defaultZoom},
+		BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
+		URL:             "/",
+	}
+}
+
 // Run starts the MyGO desktop application with the embedded web frontend.
 func Run(svc *services.Client, initialTab string) error {
 	sub, err := fs.Sub(webAssets, "web")
@@ -32,16 +47,7 @@ func Run(svc *services.Client, initialTab string) error {
 	mygo.Bind(NewAPI(svc, initialTab))
 
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "sjtu-mcp",
-			Width:           840,
-			Height:          640,
-			MinWidth:        640,
-			MinHeight:       480,
-			Page:            mygo.PageOptions{ZoomFactor: defaultZoom},
-			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
-			URL:             "/",
-		})
+		mygo.NewWindow(mainWindowOptions())
 	})
 
 	return mygo.App.Run()

@@ -32,15 +32,20 @@ func buildTestBinary(t *testing.T) string {
 }
 
 func TestBinaryCLIAndStdioMCP(t *testing.T) {
-	bin := buildTestBinary(t)
-	home := t.TempDir()
-	env := append(os.Environ(), "SJTU_MCP_HOME="+home)
+	built := buildTestBinary(t)
+	bin := filepath.Join(filepath.Dir(built), "sjtu-mcp-v0.100.0 (1)"+filepath.Ext(built))
+	if err := os.Rename(built, bin); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(t.TempDir(), "本地 安装")
+	t.Setenv("SJTU_MCP_HOME", home)
+	workingDir := t.TempDir()
 
 	runCLI := func(args ...string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Env = env
+		cmd.Dir = workingDir
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -74,8 +79,31 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 
 	// 4. config --json
 	cfgOut, err := runCLI("config", "--json")
-	if err != nil || !strings.Contains(cfgOut, `"mcp"`) {
+	var config struct {
+		Servers map[string]core.ServerSpec `json:"mcpServers"`
+	}
+	if err != nil || json.Unmarshal([]byte(cfgOut), &config) != nil {
 		t.Fatalf("config --json failed: err=%v out=%q", err, cfgOut)
+	}
+	spec := config.Servers["sjtu"]
+	installed := filepath.Join(home, "bin", filepath.Base(built))
+	if spec.Command != installed || len(spec.Args) != 1 || spec.Args[0] != "mcp" {
+		t.Fatalf("unexpected local MCP launch config: %+v", spec)
+	}
+	// Simulate cleaning Downloads and opening a fresh terminal elsewhere.
+	if err := os.Remove(bin); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", filepath.Dir(installed)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	bin = "sjtu-mcp"
+	if resolved, err := exec.LookPath(bin); err != nil || resolved != installed {
+		t.Fatalf("expected installed command on PATH: %q, %v", resolved, err)
+	}
+	if output, err := runCLI("--version"); err != nil || strings.TrimSpace(output) != core.Version {
+		t.Fatalf("installed CLI via PATH: %v, %q", err, output)
+	}
+	if again, err := runCLI("config", "--json"); err != nil || again != cfgOut {
+		t.Fatalf("config changed after removing download: %v, %q", err, again)
 	}
 
 	// 5. status --json in isolated empty SJTU_MCP_HOME (never touches host keychain)
@@ -102,15 +130,17 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "explicit-mcp", args: []string{"mcp"}},
+		{name: "explicit-mcp", args: spec.Args},
 		{name: "no-arg-piped", args: nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 
-			cmd := exec.CommandContext(ctx, bin, tc.args...)
-			cmd.Env = env
+			agentHome := t.TempDir()
+			cmd := exec.CommandContext(ctx, spec.Command, tc.args...)
+			cmd.Dir = workingDir
+			cmd.Env = append(os.Environ(), "SJTU_MCP_HOME="+agentHome)
 			client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
 			session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
 			if err != nil {
@@ -124,6 +154,9 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			}
 			if len(tools.Tools) != 31 {
 				t.Fatalf("expected 31 MCP tools, got %d", len(tools.Tools))
+			}
+			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
+				t.Fatalf("MCP startup must not install: %v", err)
 			}
 
 			searchRes, err := session.CallTool(ctx, &mcp.CallToolParams{

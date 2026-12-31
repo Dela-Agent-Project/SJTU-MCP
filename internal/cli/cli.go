@@ -63,7 +63,7 @@ func HelpText() string {
 
   sjtu-mcp           直接运行打开桌面引导界面；管道连接时自动提供 stdio MCP 服务
   gui                打开桌面引导界面
-  install            打开桌面界面并直达「AI 助手」导入页
+  install            打开桌面界面并直达「接入 Agent」页
   mcp                显式以 stdio 模式启动本地 MCP Server
   search [关键词]    搜索校园网址，省略关键词列出全部
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
@@ -244,7 +244,10 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		if err != nil || len(pf.positionals) > 0 {
 			return 1, core.NewFailure(core.ErrUsage)
 		}
-		spec := core.ServerCommand()
+		spec := svc.Store.ServerCommand()
+		if spec.Command == "" {
+			return 1, core.NewFailure(core.ErrStorage)
+		}
 		cfg := map[string]any{
 			"mcpServers": map[string]any{
 				"sjtu": spec,
