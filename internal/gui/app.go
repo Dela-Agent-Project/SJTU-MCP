@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"mime"
+	"runtime"
 
 	"github.com/egoist/mygo"
 
@@ -12,6 +13,17 @@ import (
 
 //go:embed all:web
 var webAssets embed.FS
+
+// Keep the Windows resource in this package so running main.go alone also links it.
+//
+//go:generate node generate-icons.mjs
+//go:generate -command render npx --yes --package=@resvg/resvg-js-cli@2.6.2-beta.1 resvg-js --no-system-font
+//go:generate render wheel-ink.svg wheel-ink.png
+//go:generate render wheel-white.svg wheel-white.png
+//go:generate render icon.svg icon.png
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --icon icon.png --manifest none --arch amd64 --out icon
+//go:embed icon.png
+var appIcon []byte
 
 func init() {
 	// Ensure ES module scripts and stylesheets always receive standard MIME types
@@ -47,6 +59,10 @@ func Run(svc *services.Client, initialTab string) error {
 	mygo.Bind(NewAPI(svc, initialTab))
 
 	mygo.App.WhenReady(func() {
+		// On Windows amd64 MyGO loads the multi-size icon from the executable.
+		if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+			_ = mygo.App.Dock.SetIcon(appIcon)
+		}
 		mygo.NewWindow(mainWindowOptions())
 	})
 

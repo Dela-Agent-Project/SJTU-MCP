@@ -125,3 +125,5 @@ go build -o bin/sjtu-mcp ./cmd/sjtu-mcp  # 编译单个可执行文件（Windows
 go run ./cmd/sjtu-mcp                 # 直接启动桌面界面
 go run ./cmd/sjtu-mcp doctor          # 直接运行 CLI 子命令
 ```
+
+图标以 [web/favicon.svg](internal/gui/web/favicon.svg) 为源文件。修改后运行 `go generate ./internal/gui`（需要 Node.js 和 `npx`），即可在 `internal/gui/` 生成带底桌面图标 `icon`、透明底深色轮子 `wheel-ink`、透明底白色轮子 `wheel-white` 的 SVG 和 PNG，以及 Windows 图标资源 `icon_windows_amd64.syso`。日常运行和编译直接使用仓库中的图标。
