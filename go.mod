@@ -3,6 +3,7 @@ module github.com/Dela-Agent-Project/sjtu-mcp
 go 1.27.3
 
 require (
+	github.com/arran4/golang-ical v0.4.0
 	github.com/egoist/mygo v1.0.0-beta.19
 	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/gofrs/flock v0.13.2

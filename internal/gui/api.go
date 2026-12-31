@@ -271,6 +271,7 @@ func (a *API) Meta() AppMeta {
 				Tools: []ToolMeta{
 					{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科课表，查看课程、教师、上课时间和地点。"},
 					{Name: "list_sjtu_free_periods", Description: "查看某天本科课表上未排课的连续节次。"},
+					{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机保存本周、指定周或整学期的明文 .ics 课表。"},
 					{Name: "exam_schedule", Description: "查询当前或指定学期已公布的考试时间、校区、考场和考核方式。"},
 					{Name: "grades", Description: "查看本人成绩、学分及绩点，支持按学期筛选。"},
 					{Name: "grade_details", Description: "查询一门课的总评和各项成绩。"},

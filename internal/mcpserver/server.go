@@ -100,6 +100,19 @@ func NewServer(svc *services.Client) *mcp.Server {
 	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",
 		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次，不返回课程名称或教室。考试、实践课、调课等需另查，未排课不代表本人有空。", svc.FreePeriods)
 
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "export_sjtu_timetable_calendar", Title: "交大本科课表 · 导出日历",
+		Description: "仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, q services.TimetableCalendarQuery) (*mcp.CallToolResult, *services.CalendarExport, error) {
+		data, text, err := svc.ExportTimetableCalendar(ctx, q)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
+		return textResult(text), data, nil
+	})
+
 	// Canvas tools
 	type canvasListIn struct {
 		Query string `json:"query,omitempty" jsonschema:"按名称或标题筛选"`

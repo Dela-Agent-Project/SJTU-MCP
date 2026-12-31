@@ -69,6 +69,14 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 
 	badCases := [][]string{
 		{"unsupported"},
+		{"timetable", "--week", "all"},
+		{"timetable", "--export-ics"},
+		{"timetable", "--export-ics", "--week", "31"},
+		{"timetable", "--export-ics", "--week", "current", "--free"},
+		{"timetable", "--export-ics", "--week", "all", "--today"},
+		{"timetable", "--export-ics", "--week", "all", "--date="},
+		{"timetable", "--export-ics", "--week", "all", "--semester="},
+		{"timetable", "--export-ics", "--week", "all", "--path", "secret-marker"},
 		{"timetable", "--periods", "--today"},
 		{"timetable", "--periods", "--free"},
 		{"timetable", "--free", "--week", "next"},

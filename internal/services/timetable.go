@@ -272,7 +272,36 @@ func fetchRawSchedule(ctx context.Context, httpClient *http.Client, jar *core.Co
 	if week != 0 && (!parsed.ZS.set || parsed.ZS.val != week) {
 		return nil, core.NewFailure(core.ErrWrongWeek)
 	}
+	if week != 0 {
+		// A valid anchor day alone is insufficient. Every returned date
+		// must agree with its weekday and belong to that same calendar week.
+		var monday time.Time
+		for _, day := range parsed.RQAZCList {
+			if !day.XQJ.set {
+				continue
+			}
+			date, err := time.Parse(time.DateOnly, CleanField(day.RQ))
+			wd := day.XQJ.val
+			if err != nil || wd < 1 || wd > 7 || int(date.Weekday()) != wd%7 {
+				return nil, core.NewFailure(core.ErrWrongDate)
+			}
+			anchor := date.AddDate(0, 0, 1-wd)
+			if !monday.IsZero() && !anchor.Equal(monday) {
+				return nil, core.NewFailure(core.ErrWrongDate)
+			}
+			monday = anchor
+		}
+	}
 	return &parsed, nil
+}
+
+func teachingMonday(days []rawCalendarDay) (time.Time, error) {
+	for _, day := range days {
+		if day.XQJ.set && day.XQJ.val == 1 {
+			return time.Parse(time.DateOnly, CleanField(day.RQ))
+		}
+	}
+	return time.Time{}, core.NewFailure(core.ErrWrongDate)
 }
 
 // FetchTimetableWithJar queries the undergraduate timetable using an explicit CookieJar.
@@ -316,16 +345,9 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 		return nil, err
 	}
 	if anchor != "" {
-		var monday string
-		for _, day := range data.RQAZCList {
-			if day.XQJ.set && day.XQJ.val == 1 {
-				monday = CleanField(day.RQ)
-				break
-			}
-		}
-		mondayTime, mErr := time.Parse("2006-01-02", monday)
+		mondayTime, mErr := teachingMonday(data.RQAZCList)
 		anchorTime, aErr := time.Parse("2006-01-02", anchor)
-		if monday == "" || mErr != nil || aErr != nil || mondayTime.Weekday() != time.Monday {
+		if mErr != nil || aErr != nil {
 			return nil, core.NewFailure(core.ErrWrongDate)
 		}
 		diffDays := int(anchorTime.Sub(mondayTime).Hours() / 24)

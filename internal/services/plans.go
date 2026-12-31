@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -297,34 +296,14 @@ func (c *Client) DownloadPlan(ctx context.Context, q DownloadPlanQuery) (map[str
 	if ext == "" {
 		return nil, teachingError(core.ErrInvalidData, "教务网未返回有效的 PDF 或 DOCX 文件。")
 	}
-	dir, err := c.Store.DownloadDir()
-	if err != nil {
-		return nil, err
-	}
-	if ctx.Err() != nil {
-		return nil, core.NewFailure(core.ErrInterrupted)
-	}
 	stem := strings.TrimSuffix(filename, filepath.Ext(filename))
 	if stem == "" || len(stem) > 210 {
 		stem = "培养方案"
 	}
 	name := localAttachmentFilename(stem + ext)
-	pending, err := os.CreateTemp(dir, ".plan-*.part")
+	path, err := c.saveDownload(ctx, name, data)
 	if err != nil {
-		return nil, core.NewFailure(core.ErrDownload)
-	}
-	defer os.Remove(pending.Name())
-	_, writeErr := pending.Write(data)
-	closeErr := pending.Close()
-	if writeErr != nil || closeErr != nil {
-		return nil, core.NewFailure(core.ErrDownload)
-	}
-	if ctx.Err() != nil {
-		return nil, core.NewFailure(core.ErrInterrupted)
-	}
-	path := filepath.Join(dir, name)
-	if err := os.Link(pending.Name(), path); err != nil {
-		return nil, core.NewFailure(core.ErrDownload)
+		return nil, err
 	}
 	return map[string]any{"path": path, "name": name, "bytes": len(data)}, nil
 }

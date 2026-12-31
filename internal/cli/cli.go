@@ -99,6 +99,7 @@ func HelpText() string {
 查课示例
   sjtu-mcp timetable --periods      常规上课时间（无需登录）
   sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
+  sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
   sjtu-mcp timetable --today
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-12-31
@@ -502,7 +503,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	pf, err := parseStrictFlags(
 		args,
 		map[string]bool{"semester": true, "week": true, "weekday": true, "date": true},
-		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true},
+		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true, "export-ics": true},
 	)
 	if err != nil || len(pf.positionals) > 0 {
 		return core.NewFailure(core.ErrUsage)
@@ -510,6 +511,11 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	if pf.bools["help"] {
 		h := HelpText()
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	}
+	for _, value := range pf.values {
+		if value == "" {
+			return core.NewFailure(core.ErrUsage)
+		}
 	}
 	dateCount := 0
 	if pf.values["date"] != "" {
@@ -528,7 +534,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	var q services.TimetableQuery
 	q.Semester = pf.values["semester"]
 	if w, ok := pf.values["week"]; ok {
-		if w == "current" || w == "next" {
+		if w == "current" || w == "next" || w == "all" && pf.bools["export-ics"] {
 			q.Week = w
 		} else {
 			if !oneTwoDigits.MatchString(w) {
@@ -552,6 +558,16 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		q.Date = pf.values["date"]
 	}
 
+	if pf.bools["export-ics"] {
+		if pf.bools["free"] || pf.bools["periods"] || dateCount > 0 || pf.values["weekday"] != "" {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ExportTimetableCalendar(ctx, services.TimetableCalendarQuery{Semester: q.Semester, Week: q.Week, ConfirmSave: true})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	}
 	if pf.bools["periods"] {
 		if len(pf.values) != 0 || dateCount > 0 || pf.bools["free"] {
 			return core.NewFailure(core.ErrUsage)

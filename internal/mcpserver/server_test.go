@@ -68,11 +68,11 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 59 {
-		t.Fatalf("expected 59 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 60 {
+		t.Fatalf("expected 60 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
-		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page"
+		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
 			t.Fatalf("tool %s readOnlyHint mismatch: %+v", tool.Name, tool.Annotations)
 		}
@@ -105,6 +105,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		want string
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"week": "all", "confirmSave": false}, "明文"},
+		{"export_sjtu_timetable_calendar", map[string]any{"week": 2, "confirmSave": true}, "login"},
 		{"list_sjtu_free_periods", map[string]any{"date": "tomorrow"}, "login"},
 		{"grades", map[string]any{}, "login"},
 		{"study_progress", map[string]any{}, "login"},
