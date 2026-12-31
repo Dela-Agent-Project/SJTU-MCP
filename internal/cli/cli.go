@@ -68,6 +68,7 @@ func HelpText() string {
   search [关键词]    搜索校园网址，省略关键词列出全部
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
+  curriculum         按年级或专业查学校公开培养计划（无需登录）
   graduate           查研究生院公告、附件与办事表格（无需登录）
   templates          找交大 PPT、Word 和毕业论文模板（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
@@ -251,7 +252,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -797,6 +798,12 @@ func serviceHelpText(svcName string) string {
   graduate forms [--category all|training|degree|exchange|other] [--query 关键词] [--page 页码]
     搜索研究生院下载中心的培养管理、学位学科、国际交流和其他表格。只返回链接
   --json  输出结构化数据`
+	case "curriculum":
+		return `sjtu-mcp curriculum  公开培养计划（无需登录）
+  curriculum list [--cohort 2026|all] [--query 专业名、学院或专业代码] [--page 页码]
+    默认查目录中的所有年级和专业。筛选条件会发往校方公开目录，每页最多 24 项。
+    这里显示专业要求。个人修读进度用已登录的 study_progress 工具核对。
+  --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
   jwc week [--date today|tomorrow|YYYY-MM-DD]
@@ -1216,6 +1223,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "curriculum list":
+		pf, err := parseStrictFlags(rest, map[string]bool{"cohort": true, "query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		q := services.CurriculaQuery{Cohort: pf.values["cohort"], Query: pf.values["query"]}
+		if page > 0 {
+			q.Page = &page
+		}
+		data, text, err := svc.ListCurricula(ctx, q)
 		if err != nil {
 			return err
 		}

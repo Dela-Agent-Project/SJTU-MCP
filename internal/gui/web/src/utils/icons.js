@@ -15,6 +15,8 @@ export const ICONS = {
     '<svg class="search-ic" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3.25 3.25" /></svg>',
   jwc:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 18a2 2 0 0 1 2-2h14M8.5 8h7m-7 4h4"/></svg>',
+  curriculum:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="7" height="5" rx="1.4"/><rect x="11" y="11" width="10" height="4" rx="1.3"/><rect x="11" y="18" width="10" height="4" rx="1.3"/><path d="M6 8v10a2 2 0 0 0 2 2h3M6 13h5"/></svg>',
   graduate:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 9 12 4l10 5-10 5L2 9Zm4 2v5c3 3 9 3 12 0v-5m4-2v7"/><circle cx="22" cy="17" r=".8"/></svg>',
   templates:

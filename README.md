@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 94 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 95 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -63,6 +63,7 @@ SJTU-MCP 提供 94 个 MCP 工具。在「校园服务」中展开任一服务�
 | **上课时间** | 离线查看常规节次、起止时间和晚上三节连上安排 | `get_sjtu_class_times` |
 | **校历与调课** | 按上海日期查周次、考试期、寒暑假和校级调课，覆盖 2025-09-15 至 2027-09-05，附通知原文 | `get_sjtu_teaching_week` |
 | **教务处** | 按栏目和标题查本科教学通知、办事指南、历年校历，读正文与附件目录 | `list_jwc_notices`、`read_jwc_notice` |
+| **公开培养计划** | 按年级、专业名、学院或专业代码，在学校公开目录中查本科主修计划、要求学分与原文链接 | `list_sjtu_curricula` |
 | **研究生院** | 查培养、学位、国际交流等六个栏目的站内公告，读正文、表格与附件目录 | `list_sjtu_graduate_notices`、`read_sjtu_graduate_notice` |
 | **研究生办事表格** | 查培养管理、学位学科、国际交流和其他常用表格，按栏目和文件名在本机检索，返回下载中心链接 | `search_sjtu_graduate_forms` |
 | **交大模板** | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
@@ -142,8 +143,8 @@ SJTU-MCP 提供 94 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.43 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.43 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.44 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.44 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -175,6 +176,7 @@ sjtu-mcp logout [服务]                 # 清除单项或全部本机凭据（�
 sjtu-mcp search 作业                   # 本地搜索校园网址（无需登录）
 sjtu-mcp jwc week                      # 今天是第几周，有没有假期或调课
 sjtu-mcp jwc week --date 2026-09-20    # 第 1 周周日按第 3 周周五课表执行
+sjtu-mcp curriculum list --cohort 2026 --query 计算机  # 公开主修计划，筛选条件发往学校
 sjtu-mcp jwc list --category calendar  # 查历年校历，也可用 notices 查教学通知
 sjtu-mcp jwc read --id info/1252/127301  # 读教务处站内文章及附件链接
 sjtu-mcp graduate list --category training --query 选课  # 在当前页的站内标题中筛选
@@ -295,7 +297,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 94 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 95 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
