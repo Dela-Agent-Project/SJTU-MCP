@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 105 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
+SJTU-MCP 提供 106 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
 命令行用 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query "Canvas 截止"` 查找工具名。多个词用空格分隔，顺序不限，需同时匹配。
 
@@ -91,7 +91,7 @@ SJTU-MCP 提供 105 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 | 类别 | 能力 | MCP 工具 |
 | --- | --- | --- |
 | **上课时间** | 离线查看常规节次、起止时间和晚上三节连上安排 | `get_sjtu_class_times` |
-| **校历与调课** | 按上海日期查周次、考试期、寒暑假和校级调课，覆盖 2025-09-15 至 2027-09-05，附通知原文 | `get_sjtu_teaching_week` |
+| **校历与调课** | 查整学年的学期、考试期、寒暑假和调课，或按上海日期查周次。覆盖 2025-09-15 至 2027-09-05，附通知原文 | `get_sjtu_academic_calendar`、`get_sjtu_teaching_week` |
 | **教务处** | 按栏目和标题查本科教学通知、办事指南、历年校历，读正文与附件目录 | `list_jwc_notices`、`read_jwc_notice` |
 | **公开培养计划** | 按年级、专业名、学院或专业代码，在学校公开目录中查本科主修计划、要求学分与原文链接 | `list_sjtu_curricula` |
 | **主修课程要求** | 按计划编号查分层学分要求、修读备注和建议学期，区分计划课程与关联课程组候选项 | `get_sjtu_curriculum`、`list_sjtu_curriculum_courses` |
@@ -180,8 +180,8 @@ SJTU-MCP 提供 105 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.56 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.56 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.57 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.57 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -240,6 +240,7 @@ sjtu-mcp search 作业                   # 本地搜索校园网址（无需登�
 sjtu-mcp search 学生社区              # 整类浏览，留空列出全部分类
 sjtu-mcp jwc week                      # 今天是第几周，有没有假期或调课
 sjtu-mcp jwc week --date 2026-09-20    # 第 1 周周日按第 3 周周五课表执行
+sjtu-mcp jwc calendar --year 2026-2027 # 整学年校历，省略 --year 查当前学年
 sjtu-mcp curriculum list --cohort 2026 --query 计算机  # 公开主修计划，筛选条件发往学校
 sjtu-mcp curriculum detail --id 4E34A4CBEA26FFC1E065F8163EE1DCCC  # 查各课程模块的学分与备注
 sjtu-mcp curriculum courses --id 4E34A4CBEA26FFC1E065F8163EE1DCCC --query CS0501
@@ -374,7 +375,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 105 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 106 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

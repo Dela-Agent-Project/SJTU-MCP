@@ -105,6 +105,7 @@ func TestTeachingWeekAllPublishedDays(t *testing.T) {
 	days, holidays := 0, 0
 	start, _ := time.Parse(time.DateOnly, "2025-09-15")
 	end, _ := time.Parse(time.DateOnly, "2027-09-05")
+	var calendar *AcademicCalendar
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		date := d.Format(time.DateOnly)
 		r, text, err := c.TeachingWeek(TeachingWeekQuery{Date: &date})
@@ -121,8 +122,91 @@ func TestTeachingWeekAllPublishedDays(t *testing.T) {
 		if r.Holiday != "" {
 			holidays++
 		}
+		if calendar == nil || calendar.AcademicYear != r.AcademicYear {
+			calendar, _, err = c.AcademicCalendar(AcademicCalendarQuery{Year: &r.AcademicYear})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		periods, exam, holiday, makeup := 0, false, "", [2]int{}
+		for _, e := range calendar.Items {
+			if date < e.Start || date > e.End {
+				continue
+			}
+			switch e.Kind {
+			case "学期", "寒暑假":
+				periods++
+				if e.Name != r.Period || e.Start != r.PeriodStart || e.End != r.PeriodEnd || e.URL != r.CalendarURL {
+					t.Fatal(date, e, r)
+				}
+			case "考试期":
+				exam = true
+			case "节假日":
+				holiday = strings.TrimSuffix(e.Name, "放假")
+			case "调课":
+				makeup = [2]int{e.MakeupWeek, e.MakeupWeekday}
+			default:
+				t.Fatal(e)
+			}
+			if (e.Kind == "调课" || e.Kind == "节假日") && e.URL != r.NoticeURL {
+				t.Fatal(date, e, r)
+			}
+		}
+		if periods != 1 || exam != r.ExamPeriod || holiday != r.Holiday || makeup != makeups[date] {
+			t.Fatal(date, periods, exam, holiday, makeup, r)
+		}
 	}
 	if days != 721 || holidays != 46 {
 		t.Fatal(days, holidays)
+	}
+}
+
+func TestAcademicCalendar(t *testing.T) {
+	// Midnight in Shanghai starts the next academic year, even though the
+	// UTC date is still September 13.
+	now, _ := time.Parse(time.RFC3339, "2026-09-13T16:00:00Z")
+	c := &Client{Now: func() time.Time { return now }}
+	for _, tc := range []struct {
+		year         string
+		count        int
+		source, text string
+	}{
+		{"2025-2026", 18, calendar2025, "建校130周年校庆放假"},
+		{"2026-2027", 16, calendar2026, "2027-06-10 至 2027-06-22  春季学期考试期"},
+	} {
+		r, text, err := c.AcademicCalendar(AcademicCalendarQuery{Year: &tc.year})
+		if err != nil || r.AcademicYear != tc.year || len(r.Items) != tc.count || !strings.Contains(text, tc.text) || strings.Count(text, tc.source) != 1 {
+			t.Fatal(r, text, err)
+		}
+		prev := ""
+		for _, item := range r.Items {
+			if item.Start < prev || item.End < item.Start || item.URL == "" || !strings.Contains(text, item.URL) || !strings.Contains(text, item.Name) {
+				t.Fatal(item, text)
+			}
+			prev = item.Start
+		}
+	}
+	for _, tc := range []struct {
+		instant, year string
+	}{
+		{"2026-09-13T15:59:59Z", "2025-2026"},
+		{"2026-09-13T16:00:00Z", "2026-2027"},
+		{"2027-01-01T00:00:00Z", "2026-2027"},
+	} {
+		now, _ = time.Parse(time.RFC3339, tc.instant)
+		if r, _, err := c.AcademicCalendar(AcademicCalendarQuery{}); err != nil || r.AcademicYear != tc.year {
+			t.Fatal(tc, r, err)
+		}
+	}
+	now, _ = time.Parse(time.RFC3339, "2027-09-05T16:00:00Z")
+	for _, year := range []*string{nil, new("2027-2028"), new("2024-2025")} {
+		if r, _, err := c.AcademicCalendar(AcademicCalendarQuery{Year: year}); r != nil || !core.IsFailureCode(err, core.ErrNotFound) || !strings.Contains(core.SafeFailure(err).Message, "--category calendar") {
+			t.Fatal(r, err)
+		}
+	}
+	for _, year := range []string{"", "2026-27", " 2026-2027", "2026-2026", "2026-2027 ", "2025-2027"} {
+		if _, _, err := c.AcademicCalendar(AcademicCalendarQuery{Year: &year}); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatal(year, err)
+		}
 	}
 }

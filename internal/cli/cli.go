@@ -926,6 +926,8 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
   jwc week [--date today|tomorrow|YYYY-MM-DD]
     离线查看周次、考试期、寒暑假和调课。默认上海今天，覆盖 2025-09-15 至 2027-09-05
+  jwc calendar [--year 2025-2026|2026-2027]
+    按日期列出整学年的学期、考试期、假期和调课。默认上海当前学年
   jwc list [--category 栏目] [--query 关键词] [--page 页码]
     通知：notices 通知通告（默认）、teaching 教学运行、registration 注册学务、general 通识教育
     指南：records 学籍学业、courses 专业、通识、课程、exams 选课考试论文、practice 实验实践
@@ -1427,6 +1429,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		case "courses":
 			data, text, err = svc.ListCurriculumCourses(ctx, services.CurriculumCoursesQuery{CurriculumQuery: plan, Scope: pf.values["scope"], Query: pf.values["query"], Page: pageNum})
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "jwc calendar":
+		pf, err := parseStrictFlags(rest, map[string]bool{"year": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		q := services.AcademicCalendarQuery{}
+		if year, ok := pf.values["year"]; ok {
+			q.Year = &year
+		}
+		data, text, err := svc.AcademicCalendar(q)
 		if err != nil {
 			return err
 		}

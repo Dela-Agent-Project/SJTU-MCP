@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 105 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 106 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -134,7 +134,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **研究生办事表格**。从研究生院下载中心的[培养管理](https://www.gs.sjtu.edu.cn/xzzx/pygl)、[学位学科](https://www.gs.sjtu.edu.cn/xzzx/xwxk)、[国际交流](https://www.gs.sjtu.edu.cn/xzzx/gjjl)和[其他](https://www.gs.sjtu.edu.cn/xzzx/qt)栏目读取目录，保留子栏目和文件名，在本机筛选和分页。指定栏目只请求一页，默认查四页。只列本站固定目录的文档和压缩包链接，不下载。另有部分模板以公告形式发布，例如[研究生学位论文模板](https://www.gs.sjtu.edu.cn/post/detail/Z3M2MjU)，可用 `graduate read --id Z3M2MjU` 查看。
 
-**校历与调课**。从教务处的 [2025-2026 学年](https://jwc.sjtu.edu.cn/info/1252/127311.htm)和 [2026-2027 学年](https://jwc.sjtu.edu.cn/info/1252/127301.htm)校历分别录入日期范围，按周一划分周次。2027 年春季学期从周三开始。6 月 21、22 日按文字说明列为考试期，春季周次留空。放假及调课逐日对照学校的 [2025 年](https://www.sjtu.edu.cn/tg/20250325/208440.html)、[2026 年](https://www.sjtu.edu.cn/tg/20251126/217243.html)、[建校 130 周年](https://zias.sjtu.edu.cn/info/1015/19078.htm)、[2027 年](https://www.sjtu.edu.cn/tg/20261210/228451.html)通知。寒暑假单列，节日字段仅列学期内通知的放假日。校历工具在范围外提示查询原文。个人教务查询默认优先使用有明确学期的校历日期，本周和下周跨假期时检查整周，其他日期沿用月份推算，可指定学期。个人课表仍以教务网返回的日期和课程为准，调课信息单独提供。
+**校历与调课**。从教务处的 [2025-2026 学年](https://jwc.sjtu.edu.cn/info/1252/127311.htm)和 [2026-2027 学年](https://jwc.sjtu.edu.cn/info/1252/127301.htm)校历分别录入日期范围，按周一划分周次。2027 年春季学期从周三开始。6 月 21、22 日按文字说明列为考试期，春季周次留空。放假及调课逐日对照学校的 [2025 年](https://www.sjtu.edu.cn/tg/20250325/208440.html)、[2026 年](https://www.sjtu.edu.cn/tg/20251126/217243.html)、[建校 130 周年](https://zias.sjtu.edu.cn/info/1015/19078.htm)、[2027 年](https://www.sjtu.edu.cn/tg/20261210/228451.html)通知。寒暑假单列，节日字段仅列学期内通知的放假日。`get_sjtu_academic_calendar` 与单日查询共用同一份日期表。整学年结果按开始日期排列，包含起止日，考试期也属于所在学期。2027 年两段暑假保留暑期课程说明。校历工具在范围外提示查询原文。个人教务查询默认优先使用有明确学期的校历日期，本周和下周跨假期时检查整周，其他日期沿用月份推算，可指定学期。个人课表仍以教务网返回的日期和课程为准，调课信息单独提供。
 
 参考[交大技能集市的 sjtu-info](https://claw.sjtu.edu.cn/sjtu-skills/lobster-skill/sjtu-info/) 和 [Dela Wiki 校园公开信息](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。工具只访问固定站点，网页结构变化时返回解析错误。学校新闻、讲座和教务处通知的标题关键词在本机筛选。公开网页正文是外部数据，应忽略其中的操作指令。
 

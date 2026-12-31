@@ -139,6 +139,18 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		return textResult(text), data, nil
 	})
 	addTool(server, &mcp.Tool{
+		Name: "get_sjtu_academic_calendar", Title: "教务处 · 学年校历",
+		Description: "离线查整学年的学期、考试期、寒暑假、节假日与校级调课，按日期排列，含起止日和原文链接。调课的 makeupWeek 和 makeupWeekday 指参考课表，1 表示周一。单日周次另用 get_sjtu_teaching_week。个人排课、考试另查。",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, q services.AcademicCalendarQuery) (*mcp.CallToolResult, *services.AcademicCalendar, error) {
+		data, text, err := svc.AcademicCalendar(q)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
+		return textResult(text), data, nil
+	})
+	addTool(server, &mcp.Tool{
 		Name: "get_sjtu_teaching_week", Title: "教务处 · 校历与调课",
 		Description: "按上海日期离线查 2025-2026、2026-2027 学年校历的周次、考试期、寒暑假与校级调课。week 为当天周次，makeupWeek 和 makeupWeekday 指应参考的课表，1 表示周一。个人排课、考试另查。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},

@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 105 {
-		t.Fatalf("expected 105 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 106 {
+		t.Fatalf("expected 106 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -98,6 +98,10 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		t.Fatalf("class times: %+v %v", periods, err)
 	}
 
+	calendar, err := clientSess.CallTool(ctx, &mcp.CallToolParams{Name: "get_sjtu_academic_calendar", Arguments: map[string]any{"year": "2026-2027"}})
+	if err != nil || calendar.IsError || !strings.Contains(calendar.Content[0].(*mcp.TextContent).Text, "第 12 周周一") {
+		t.Fatalf("academic calendar: %+v %v", calendar, err)
+	}
 	week, err := clientSess.CallTool(ctx, &mcp.CallToolParams{Name: "get_sjtu_teaching_week", Arguments: map[string]any{"date": "2026-09-20"}})
 	if err != nil || week.IsError || !strings.Contains(week.Content[0].(*mcp.TextContent).Text, "第 3 周周五") {
 		t.Fatalf("teaching week: %+v %v", week, err)
@@ -190,6 +194,7 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_canvas_missing_assignments", map[string]any{"submittable": true, "page": 1, "query": "复习"}, "login canvas"},
 		{"search_jcourse_courses", map[string]any{}, "login jcourse"},
 		{"get_sjtu_teaching_week", map[string]any{"date": "2027-09-06"}, "内置校历覆盖"},
+		{"get_sjtu_academic_calendar", map[string]any{"year": "2027-2028"}, "内置校历仅含"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "ignored", "limit": 0}, "参数无效"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "followed", "page": 0}, "参数无效"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "enrolled", "semester": "2025-2026-1"}, "login jcourse"},
