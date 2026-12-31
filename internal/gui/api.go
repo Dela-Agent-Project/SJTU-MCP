@@ -355,6 +355,8 @@ func (a *API) Meta() AppMeta {
 				Tools: []ToolMeta{
 					{Name: "search_jcourse_courses", Description: "按课程名、课程代码或开课院系搜索课程和评分，也可以查看指定教师的课程。"},
 					{Name: "get_jcourse_course", Description: "查看课程学分、开课学期、评分分布和同代码课程。"},
+					{Name: "list_jcourse_hot_courses", Description: "查看周榜或月榜，分别展示社区活跃分、课程评分和点评条数。"},
+					{Name: "get_jcourse_review_trend", Description: "查看各学期的平均星级和评价条数。"},
 					{Name: "list_jcourse_reviews", Description: "查看同学对课程的点评，按学期和关键词筛选。"},
 					{Name: "search_jcourse_teachers", Description: "按姓名和院系查找教师。"},
 				},

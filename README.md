@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 70 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 72 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -20,7 +20,7 @@ SJTU-MCP 提供 70 个 MCP 工具。在「校园服务」中展开任一服务�
 | --- | --- | --- |
 | **教学信息服务网** | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
 | **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、缺交与提交状态、公告及课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
-| **选课社区** | 搜索课程与教师、查看评分分布和同学点评 | 选课社区个人 API Key |
+| **选课社区** | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
@@ -33,6 +33,8 @@ SJTU-MCP 提供 70 个 MCP 工具。在「校园服务」中展开任一服务�
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
+
+选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
 
 ### 教学与资讯
 
@@ -105,8 +107,8 @@ SJTU-MCP 提供 70 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.23 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.23 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.24 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.24 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -180,6 +182,8 @@ sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
 sjtu-mcp canvas pages --course 123 --query 复习
 sjtu-mcp canvas page --course 123 --slug review --confirm-view  # 接受可能更新进度后再读正文
 sjtu-mcp jcourse courses --query 数学  # 选课社区搜索
+sjtu-mcp jcourse hot --period month --limit 5  # 活跃榜和五星评分分别展示
+sjtu-mcp jcourse trend --course 123   # 使用选课社区课程编号
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp mail search --unread         # 搜索未读邮件
 ```
@@ -212,7 +216,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 70 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 72 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

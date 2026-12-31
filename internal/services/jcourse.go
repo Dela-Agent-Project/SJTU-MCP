@@ -166,7 +166,7 @@ func jcourseLine(item JCourseSummary) string {
 	}
 	rating := "暂无评分"
 	if item.Average != nil {
-		rating = fmt.Sprintf("%.2f", *item.Average)
+		rating = fmt.Sprintf("评分 %.2f / 5", *item.Average)
 	}
 	return fmt.Sprintf("%d  %s %s  %s  %s（%d 条）", item.ID, item.Code, item.Name, teacher, rating, item.Count)
 }

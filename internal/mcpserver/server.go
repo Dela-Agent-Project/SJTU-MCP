@@ -251,6 +251,14 @@ func NewServer(svc *services.Client) *mcp.Server {
 		Limit      int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
 	}
 
+	addReadTool(server, "list_jcourse_hot_courses", "选课社区 · 热门课程",
+		"按周或月查看社区活跃榜。activityScore 反映点评与投票活动，course.average 和 course.count 是社区评分与评价条数。榜单不表示课程质量、开课状态或选课余量。", svc.JCourseHot)
+	addReadTool(server, "get_jcourse_review_trend", "选课社区 · 分学期评分",
+		"按选课社区的课程编号查看各学期的五星均分和评价条数，仅统计填写学期的点评。留意样本量，可用 list_jcourse_reviews 阅读当学期点评。",
+		func(ctx context.Context, q jcourseCourseIn) (*services.JCourseReviewTrend, string, error) {
+			return svc.JCourseTrend(ctx, q.Course)
+		})
+
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_jcourse_courses",
 		Title:       "选课社区 · 课程搜索",

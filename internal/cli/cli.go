@@ -743,6 +743,10 @@ func serviceHelpText(svcName string) string {
     搜索选课社区课程与评分
   jcourse course --course <值>
     查看课程详情与评分分布
+  jcourse hot [--period week|month] [--limit 条数]
+    查看本周或本月的社区活跃榜，默认周榜前 5 名
+  jcourse trend --course 课程编号
+    查各学期平均星级和点评条数，仅统计标明学期的点评
   jcourse reviews --course <值> [--query <值>] [--semester <值>] [--page <值>] [--limit <值>]
     查看同学点评
   jcourse teachers [--query <值>] [--department <值>] [--page <值>] [--limit <值>]
@@ -1212,7 +1216,25 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "jcourse course":
+	case "jcourse hot":
+		pf, err := parseStrictFlags(rest, map[string]bool{"period": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.JCourseHotQuery{Period: pf.values["period"]}
+		if limit > 0 {
+			q.Limit = &limit
+		}
+		data, text, err := svc.JCourseHot(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "jcourse course", "jcourse trend":
 		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -1221,7 +1243,13 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.GetJCourseDetail(ctx, course)
+		var data any
+		var text string
+		if action == "trend" {
+			data, text, err = svc.JCourseTrend(ctx, course)
+		} else {
+			data, text, err = svc.GetJCourseDetail(ctx, course)
+		}
 		if err != nil {
 			return err
 		}
