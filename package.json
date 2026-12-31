@@ -16,9 +16,9 @@
   ],
   "scripts": {
     "dev": "pnpm build && node dist/index.js",
-    "format": "biome format --write src test scripts package.json tsconfig.json biome.json",
-    "format:check": "biome format --error-on-warnings src test scripts package.json tsconfig.json biome.json",
-    "lint": "biome lint --error-on-warnings src test scripts package.json tsconfig.json biome.json",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint --deny-warnings .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.json",
     "test": "pnpm build && node --test",
@@ -43,10 +43,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "20.19.43",
     "@types/proper-lockfile": "4.1.4",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
     "typescript": "7.1.2"
   }
 }

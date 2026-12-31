@@ -358,7 +358,8 @@ try {
   console.log('PASS  timetable validation · two independent MCP clients · restart · CLI parity');
   cli(['logout']);
   assert.equal(cli(['status']).state, 'signed_out');
-  await Promise.all([signedOut(a), signedOut(b), signedOut(await connect())]);
+  const fresh = await connect();
+  await Promise.all([signedOut(a), signedOut(b), signedOut(fresh)]);
   console.log('PASS  logout blocks all existing and new clients, search remains available');
   signIn('second');
   await read(await connect(), 'B');
