@@ -19,6 +19,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18M5 4v12h14V4M12 16v4m-4 1 4-3 4 3M8 12l3-3 2 2 3-3"/></svg>',
   library:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="8" y="4" width="5" height="16" rx="1"/><path d="m14 6 4-1 3.5 14-4 1L14 6ZM3 8h5m0 9h5"/></svg>',
+  study:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h18M5 13v8m14-8v8M9 13V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8m-6 4h6m-3 0v4M9 9h6"/></svg>',
   map:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M19 10c0 5.4-7 11-7 11S5 15.4 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>',
   news:

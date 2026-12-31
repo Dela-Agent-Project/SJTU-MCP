@@ -210,6 +210,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "study",
+				Group: "校园生活",
+				Name:  "自习教室",
+				Tags:  "教学楼 · 教室号 · 上报人数",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_study_rooms", Description: "按楼名或房间号筛选自习教室。人数没有统计时间，空座请现场核对。"},
+				},
+			},
+			{
 				ID:    "map",
 				Group: "校园生活",
 				Name:  "校园地图",

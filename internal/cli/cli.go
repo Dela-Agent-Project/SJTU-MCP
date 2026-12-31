@@ -71,6 +71,7 @@ func HelpText() string {
   lectures           查学术讲座时间、地点与主讲人（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆开放时间、通告和在馆人数（无需登录）
+  study              按教学楼和教室号查自习教室（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -231,7 +232,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -566,6 +567,12 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "study":
+		return `sjtu-mcp study  自习教室（无需登录）
+  study rooms [--building 教学楼全名] [--query 教室名或编号] [--page 页码]
+    例如 --building 上院 只查上院，不含东上院。每页 20 间
+    数据源未注明统计时间，上报人数不能用来推算空座或开门状态
+  --json  输出结构化数据`
 	case "library":
 		return `sjtu-mcp library  图书馆（无需登录）
   library hours
@@ -682,6 +689,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "study rooms":
+		pf, err := parseStrictFlags(rest, map[string]bool{"building": true, "query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.StudyRooms(ctx, services.StudyRoomsQuery{Building: pf.values["building"], Query: pf.values["query"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "library hours", "library counts":
 		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

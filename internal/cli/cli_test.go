@@ -65,6 +65,8 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 
 	badCases := [][]string{
 		{"unsupported"},
+		{"study", "rooms", "--page", "-1"},
+		{"study", "rooms", "--building", "上院\nsecret-marker"},
 		{"library", "notices", "--page", "0"},
 		{"library", "hours", "--query", "secret-marker"},
 		{"map", "search", "--query", "secret-marker", "--campus", "未知校区"},
