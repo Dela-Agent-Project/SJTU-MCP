@@ -658,6 +658,45 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected public service controls: ok=%v, error=%v", publicOK, err)
 					return
 				}
+				searchOK, err := win.Page().Eval(`(() => {
+					const field = document.querySelector('#tool-search');
+					const hits = document.querySelector('#tool-search-results');
+					const browse = document.querySelector('#services-browse');
+					const search = value => {
+						field.value = value;
+						field.dispatchEvent(new Event('input', {bubbles: true}));
+						return [...hits.querySelectorAll('[data-copy-tool]')].map(t => t.dataset.copyTool);
+					};
+					document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'/', bubbles:true}));
+					if (document.activeElement !== field) return false;
+					document.querySelector('[data-toggle-svc="canvas"]').click();
+					const draft = document.querySelector('#in-token-canvas');
+					draft.value = 'draft-marker';
+					draft.dispatchEvent(new Event('input', {bubbles:true}));
+					const canvas = search('ＣＡＮＶＡＳ　截止');
+					if (!browse.hidden || hits.hidden || hits.querySelector('form, input') || hits.innerHTML.includes('draft-marker') ||
+						!canvas.includes('list_canvas_deadlines') || !canvas.includes('export_canvas_deadline_calendar') ||
+						canvas.includes('list_canvas_files') || hits.querySelector('.tool-list-head')?.textContent !== 'Canvas · 需登录') return false;
+					if (search('日历  课表').join() !== 'export_sjtu_timetable_calendar') return false;
+					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;
+					if (search('draft-marker').length || !hits.querySelector('.empty-row')) return false;
+					if (search('<img src=x>').length || hits.querySelector('img')) return false;
+					field.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,isComposing:true}));
+					if (!field.value) return false;
+					field.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+					if (field.value || !hits.hidden || hits.childElementCount || browse.hidden || browse.querySelector('.editor')) return false;
+					document.querySelector('[data-toggle-svc="canvas"]').click();
+					const restored = document.querySelector('#in-token-canvas');
+					const ok = restored.type === 'password' && restored.value === 'draft-marker';
+					restored.value = '';
+					restored.dispatchEvent(new Event('input', {bubbles:true}));
+					document.querySelector('[data-toggle-svc="canvas"]').click();
+					return ok;
+				})()`)
+				if err != nil || searchOK != true {
+					evalErr = fmt.Errorf("unexpected tool search: ok=%v, error=%v", searchOK, err)
+					return
+				}
 				_, err = win.Page().Eval(`document.querySelector('#nav button[data-tab="directory"]').click()`)
 				if err != nil {
 					evalErr = err

@@ -1,6 +1,20 @@
 /* View-specific layouts: service tools, agents fold, directory search, settings & diagnostics. */
 
 /* Campus services */
+#tool-search-results .tool-panel {
+  margin-top: 14px;
+}
+
+#tool-search-results .tool-list-head {
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+.tool-list dt code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .svc-row {
   cursor: pointer;
 }

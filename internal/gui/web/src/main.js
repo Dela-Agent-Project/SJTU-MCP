@@ -64,26 +64,26 @@ function isEditableTarget(el) {
 
 function bindShortcuts() {
   document.addEventListener("keydown", async (e) => {
+    if (e.isComposing) return;
     if (e.key === "Escape") {
+      if (state.activeTab === "services" && $("#tool-search")?.value) {
+        e.preventDefault();
+        $("#btn-clear-tools").click();
+        return;
+      }
       closeOpenService();
       return;
     }
 
     const mod = e.ctrlKey || e.metaKey;
-    if (!mod && e.key === "/" && state.activeTab === "directory" && !isEditableTarget(e.target)) {
-      e.preventDefault();
-      $("#directory-search")?.focus();
-      return;
-    }
-    if (!mod) return;
-
-    if (e.key === "k" || e.key === "K") {
-      if (state.activeTab === "directory") {
+    if ((!mod && e.key === "/" && !isEditableTarget(e.target)) || (mod && (e.key === "k" || e.key === "K"))) {
+      if (state.activeTab === "directory" || (state.activeTab === "services" && !isEditableTarget(e.target))) {
         e.preventDefault();
-        $("#directory-search")?.focus();
+        $(state.activeTab === "directory" ? "#directory-search" : "#tool-search")?.focus();
       }
       return;
     }
+    if (!mod) return;
 
     const digit = Number(e.key);
     if (digit >= 1 && digit <= TAB_ORDER.length && !e.shiftKey && !e.altKey) {

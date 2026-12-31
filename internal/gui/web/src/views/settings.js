@@ -217,8 +217,8 @@ function renderShortcutsTab(meta) {
         { label: "放大界面", combos: [[modifier, "+"]] },
         { label: "缩小界面", combos: [[modifier, "−"]] },
         { label: "重置界面缩放", combos: [[modifier, "0"]] },
-        { label: "聚焦校园网址搜索", note: "在校园网址页", combos: [["/"], [modifier, "K"]] },
-        { label: "收起已展开的服务面板", combos: [["Esc"]] },
+        { label: "聚焦搜索框", note: "在校园服务或校园网址页", combos: [["/"], [modifier, "K"]] },
+        { label: "清空工具搜索或收起服务面板", combos: [["Esc"]] },
       ],
     },
   ];

@@ -12,7 +12,9 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 105 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
+SJTU-MCP 提供 105 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
+
+命令行用 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query "Canvas 截止"` 查找工具名。多个词用空格分隔，顺序不限，需同时匹配。
 
 **首次接入建议按需启用。** 只查校历、食堂和校园巴士时，用 `sjtu-mcp config --services jwc,dining,bus` 生成配置。要启用全部无需登录的工具，用 `sjtu-mcp config --services public`。[按服务配置 Agent](#按服务配置-agent)
 
@@ -178,8 +180,8 @@ SJTU-MCP 提供 105 个 MCP 工具。可在桌面「校园服务」中展开查�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.55 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.55 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.56 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.56 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -222,6 +224,7 @@ sjtu-mcp install                      # 直接打开「接入 Agent」标签页
 sjtu-mcp mcp                          # 显式启动 stdio MCP Server
 sjtu-mcp tools                        # 分类列出服务标识和工具数量
 sjtu-mcp tools --query 课表           # 本机检索工具名和说明，输入 --json 可读结构化结果
+sjtu-mcp tools --query "日历 课表"    # 找到 export_sjtu_timetable_calendar
 sjtu-mcp tools --services jwc,canvas  # 查看该组合下的完整工具清单
 sjtu-mcp mcp --services public        # 供客户端启动，只提供无需登录的工具
 sjtu-mcp config                       # 打印指向本机安装路径的 MCP JSON 配置

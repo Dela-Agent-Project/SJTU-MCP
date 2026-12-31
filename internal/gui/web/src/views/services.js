@@ -33,18 +33,46 @@ export function mountServices({ onJumpAgents }) {
   jumpToAgents = onJumpAgents;
   const host = $("#view-services");
   host.innerHTML = `
-    <div class="row-head">
-      <span id="services-summary" class="head-note">正在检查连接状态…</span>
-      <div class="head-actions">
-        <button type="button" class="text-btn" id="btn-jump-agents">接入 Agent ›</button>
-      </div>
+    <div class="search-wrap">
+      ${ICONS.search}
+      <input id="tool-search" class="search-input" type="search" aria-label="搜索 MCP 工具" placeholder="搜工具名、分类或用途，如 Canvas 截止" autocomplete="off" spellcheck="false" maxlength="200" disabled />
+      <span class="search-meta">
+        <span class="dir-count" id="tool-count" role="status"></span>
+        <button type="button" class="search-clear" id="btn-clear-tools" hidden aria-label="清空工具搜索">✕</button>
+      </span>
     </div>
-    <div class="list" id="services-list" aria-live="polite"></div>
-    <p class="after-note">凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</p>
-    <div id="public-services-list"></div>
+    <div id="tool-search-results" hidden></div>
+    <div id="services-browse">
+      <div class="row-head">
+        <span id="services-summary" class="head-note">正在检查连接状态…</span>
+        <div class="head-actions">
+          <button type="button" class="text-btn" id="btn-jump-agents">接入 Agent ›</button>
+        </div>
+      </div>
+      <div class="list" id="services-list" aria-live="polite"></div>
+      <p class="after-note">凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</p>
+      <div id="public-services-list"></div>
+    </div>
   `;
 
   $("#btn-jump-agents", host).addEventListener("click", () => jumpToAgents());
+  const search = $("#tool-search", host);
+  search.addEventListener("input", () => {
+    if (search.value.trim()) closeOpenService();
+    renderToolSearch();
+  });
+  $("#btn-clear-tools", host).addEventListener("click", () => {
+    search.value = "";
+    renderToolSearch();
+    search.focus();
+  });
+  $("#tool-search-results", host).addEventListener("click", handleListClick);
+  host.addEventListener("keydown", (e) => {
+    if (!e.isComposing && e.target.matches("[data-copy-tool]") && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
 
   const list = $("#services-list", host);
   list.addEventListener("click", handleListClick);
@@ -93,6 +121,10 @@ export async function refreshServices() {
 
 export function renderServices() {
   if (!state.meta) return;
+  if ($("#tool-search").disabled) {
+    $("#tool-search").disabled = false;
+    renderToolSearch();
+  }
   const services = state.meta.services || [];
   let connected = 0;
 
@@ -152,15 +184,51 @@ export function closeOpenService() {
   return true;
 }
 
-function renderTools(svc) {
+// Only search bundled metadata. Never inspect editors, login state or drafts.
+function renderToolSearch() {
+  if (!state.meta) return;
+  const search = $("#tool-search");
+  const normalize = (s) => s.normalize("NFKC").toLowerCase();
+  const query = normalize(search.value).trim();
+  const terms = query.split(/\s+/);
+  const hits = $("#tool-search-results");
+  const catalog = [...state.meta.publicServices, state.meta.directoryService, ...state.meta.services];
+  $("#services-browse").hidden = !!query;
+  $("#btn-clear-tools").hidden = !search.value;
+  hits.hidden = !query;
+  if (!query) {
+    hits.replaceChildren();
+    $("#tool-count").textContent = `${catalog.reduce((n, s) => n + s.tools.length, 0)} 项`;
+    return;
+  }
+  let total = 0;
+  const rows = [];
+  for (const svc of catalog) {
+    const label = `${svc.group} ${svc.id} ${svc.name}`;
+    const tools = svc.tools.filter((t) => {
+      const text = normalize(`${label} ${t.name} ${t.description}`);
+      return terms.every((term) => text.includes(term));
+    });
+    if (!tools.length) continue;
+    total += tools.length;
+    const access = state.meta.services.includes(svc) ? "需登录" : "无需登录";
+    rows.push(renderTools({ ...svc, tools }, `${svc.name} · ${access}`));
+  }
+  $("#tool-count").textContent = `${total} 项`;
+  hits.innerHTML = total
+    ? `<div class="head-note">点击工具名复制 · 搜索仅在本机进行</div>${rows.join("")}`
+    : '<div class="list empty-row">未找到工具，试试“课表”或“图书馆”</div>';
+}
+
+function renderTools(svc, heading = "包含的 MCP 工具 · 点击名称复制") {
   return `
     <div class="tool-panel">
-      <div class="tool-list-head">包含的 MCP 工具 · 点击名称复制</div>
+      <div class="tool-list-head">${esc(heading)}</div>
       <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
         ${svc.tools
           .map(
             (tool) => `
-          <dt><code data-copy-tool="${esc(tool.name)}" title="点击复制工具名">${esc(tool.name)}</code></dt>
+          <dt><code role="button" tabindex="0" data-copy-tool="${esc(tool.name)}" title="点击复制工具名">${esc(tool.name)}</code></dt>
           <dd>${esc(tool.description)}</dd>
         `
           )

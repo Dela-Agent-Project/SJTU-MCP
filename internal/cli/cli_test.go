@@ -385,6 +385,14 @@ func TestToolCatalogAndSelection(t *testing.T) {
 	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "jwc,library", "--query", "时间"); code != 0 || !strings.Contains(text, "get_sjtu_class_times") || strings.Contains(text, "get_sjtu_timetable") {
 		t.Fatalf("search: %d %s", code, text)
 	}
+	for query, want := range map[string]string{"ＣＡＮＶＡＳ　截止": "list_canvas_deadlines", "日历  课表": "export_sjtu_timetable_calendar", "校园网址": "search_sjtu_services", "ddl": "list_canvas_deadlines"} {
+		if code, text, _ := runTestCLI(t, svc, "tools", "--query", query); code != 0 || !strings.Contains(text, want) || strings.Contains(text, "list_canvas_files") {
+			t.Fatalf("tool search %q: %d %s", query, code, text)
+		}
+	}
+	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "public", "--query", "Canvas 截止", "--json"); code != 0 || !strings.Contains(text, `"total":0`) {
+		t.Fatalf("account tool in public search: %d %s", code, text)
+	}
 	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "directory", "--query", "ＣＡＮＶＡＳ", "--json"); code != 0 || !strings.Contains(text, `"services":[]`) || !strings.Contains(text, `"total":0`) {
 		t.Fatalf("empty: %d %s", code, text)
 	}

@@ -211,7 +211,7 @@ func writeOut(w io.Writer, asJSON bool, data any, text string) error {
 }
 
 const MCPHelp = `sjtu-mcp tools [--services 服务列表] [--query 关键词] [--json]
-  离线查看服务标识。按服务展开工具或按工具名、用途检索。
+  离线查看服务标识。按服务展开工具，或按工具名、用途检索。多个词用空格分隔，须全部匹配，例如 sjtu-mcp tools --query "Canvas 截止"。
 sjtu-mcp config [--services 服务列表]
   打印相应的 MCP 客户端配置，不改动已有配置文件。
 sjtu-mcp mcp [--services 服务列表]
@@ -253,27 +253,32 @@ func listTools(w io.Writer, pf parsedFlags) error {
 	if err != nil {
 		return err
 	}
-	query := ""
+	var terms []string
 	if raw, ok := pf.values["query"]; ok {
 		s, err := services.ValidateKeyword(raw)
 		if err != nil {
 			return err
 		}
-		query = services.NormalizeSearch(s)
+		terms = strings.Fields(services.NormalizeSearch(s))
 	}
-	details := pf.values["services"] != "" || query != ""
+	details := pf.values["services"] != "" || len(terms) > 0
 	group := ""
 	total := 0
 	var lines []string
 	matches := []services.ServiceMeta{}
 	for _, svc := range selected {
-		if query != "" {
+		if len(terms) > 0 {
 			label := svc.Group + " " + string(svc.ID) + " " + svc.Name + " "
 			found := []services.ToolMeta{}
+		tools:
 			for _, tool := range svc.Tools {
-				if strings.Contains(services.NormalizeSearch(label+tool.Name+" "+tool.Description), query) {
-					found = append(found, tool)
+				text := services.NormalizeSearch(label + tool.Name + " " + tool.Description)
+				for _, term := range terms {
+					if !strings.Contains(text, term) {
+						continue tools
+					}
 				}
+				found = append(found, tool)
 			}
 			if len(found) == 0 {
 				continue
