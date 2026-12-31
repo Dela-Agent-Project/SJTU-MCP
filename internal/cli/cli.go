@@ -955,6 +955,8 @@ func serviceHelpText(svcName string) string {
     查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
+  canvas assignment --course 编号 --assignment 作业编号
+    查看单份作业的提交方式、格式、日期、要求和评分标准，不读提交内容
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -1481,6 +1483,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
+	case "canvas assignment":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "assignment": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		id, err := parsePosInt(pf.values["assignment"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.GetCanvasAssignmentRequirements(ctx, services.CanvasRequirementsQuery{Course: course, Assignment: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas summary":
 		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

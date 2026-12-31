@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 103 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 104 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -95,6 +95,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **课表日历**。指定周用教务网返回的日期。全学期用同一次登录状态查询学期课表与第一周周一，分段展开单双周，去重后写入 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 日历。遇到不支持的周次或节次则停止导出。[golang-ical](https://github.com/arran4/golang-ical) 处理中文折行和文本转义，时间按上海时区转换成 UTC。仅接受本次确认，沿用培养方案的下载目录与独占文件创建机制。文件明文保存，不导入、不发布订阅链接。仅导出普通授课日程，单列的实践课只报告条数。
 
 **考试日历**。沿用 `exam_schedule` 的教务网查询，同一次登录读取一个学期的所有页，核对页数、总条数和返回的学年学期标记。换号、学期冲突、重复场次或日期异常时停止。参考 [Dela 日历实践](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)、[pysjtu 考试字段](https://github.com/PhotonQuantum/pysjtu/blob/master/pysjtu/models/exam.py)和[社区考试日历转换](https://github.com/youyeyejie/SJTU-Exam-Schedule-to-ICS-Converter)。按上海时间解析 `kssj` 中的 `YYYY-MM-DD(HH:MM-HH:MM)`，不推算时长。未排时间的记录单独计数。沿用课表日历的确认和文件保存方式，日历正文只含课名（缺失时用考试名称）、起止时间、校区与考场，不含学号、座位号或教学班编号。
+
+**Canvas 单份作业要求**。参考 [SJTU Canvas Skill](https://github.com/xhh678876/sjtu-canvas) 的作业要求提取场景和 [Canvas 作业列表](https://developerdocs.instructure.com/services/canvas/resources/assignments)。`get_canvas_assignment_requirements` 用 `assignment_ids[]` 限定课程下的一份作业，应用本人覆盖日期，避开会[记录章节读取的详情接口](https://github.com/instructure/canvas-lms/blob/master/app/controllers/assignments_api_controller.rb#L1157-L1174)。只接受课程和作业编号匹配、已发布且本人未锁定的唯一记录。要求最多 12,000 字，评分标准取前 30 条的标题与说明。仅 GET 列表，不请求提交、评分结果、图片、附件或外部工具。平台仍可能记录列表访问。Canvas 会[将未设置的作业次数写成 -1](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/assignment.rb#L159)，[经典测验另有自己的次数限制](https://github.com/instructure/canvas-lms/blob/master/app/models/quizzes/quiz.rb#L462-L488)。仅全部提交方式均为 Canvas 原生在线提交时，才展示作业次数设置。
 
 **Canvas 本人作业评分**。参考 [sjtu-canvas](https://github.com/xhh678876/sjtu-canvas)、[Assignments](https://developerdocs.instructure.com/services/canvas/resources/assignments) 和 [Submissions](https://developerdocs.instructure.com/services/canvas/resources/submissions)。单独查询一门课，使用同一登录核对本人、课程和作业编号。只列已发布作业中，未豁免且[本人记录](https://github.com/instructure/canvas-lms/blob/master/app/models/submission.rb)上 `posted_at` 已到的评分。分批公布时，其他人的未公布记录也会影响[整份作业的 muted 标志](https://github.com/instructure/canvas-lms/blob/master/lib/mutable.rb)，因此按本人记录判断。区分零分、没有分数和旧版提交评分。原作业、提交状态和截止日期工具不输出得分。
 

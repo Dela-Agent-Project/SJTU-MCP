@@ -386,6 +386,8 @@ func (c *Client) GetJSON(ctx context.Context, target *url.URL, headers map[strin
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		switch resp.StatusCode {
+		case http.StatusBadRequest:
+			return nil, "", &core.Failure{Code: core.ErrResponse, Message: "服务拒绝了查询参数。请核对筛选条件或从最新列表重新选择编号。"}
 		case http.StatusUnauthorized:
 			return nil, "", core.NewFailure(core.ErrExpired)
 		case http.StatusForbidden:

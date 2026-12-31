@@ -43,17 +43,11 @@ func (c *Client) ListCanvasQuizzes(ctx context.Context, q CanvasCourseQuery) (Ca
 		Locked    *bool      `json:"locked_for_user"`
 		Published *bool      `json:"published"`
 	}
-	local := func(stamp *time.Time) string {
-		if stamp == nil {
-			return ""
-		}
-		return stamp.In(shanghaiLoc).Format(time.RFC3339)
-	}
 	path := fmt.Sprintf("courses/%d/quizzes", q.Course)
 	page, err := canvasFetchPage(ctx, c, path, CanvasListQuery(q), func(r quiz) (CanvasQuiz, bool) {
 		item := CanvasQuiz{ID: r.ID, Title: canvasContentText(CleanField(r.Title)), Kind: "测验",
 			QuestionCount: r.Questions, TimeLimit: r.Minutes, AllowedAttempts: r.Attempts,
-			UnlockAt: local(r.Unlock), DueAt: local(r.Due), LockAt: local(r.Lock), Locked: r.Locked, Published: r.Published,
+			UnlockAt: canvasLocalTime(r.Unlock), DueAt: canvasLocalTime(r.Due), LockAt: canvasLocalTime(r.Lock), Locked: r.Locked, Published: r.Published,
 			URL: fmt.Sprintf("%s/%s/%d", canvasOrigin, path, r.ID)}
 		switch r.Kind {
 		case "assignment":

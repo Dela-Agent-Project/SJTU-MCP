@@ -24,6 +24,13 @@ func canvasAuth(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
 }
 
+func canvasLocalTime(stamp *time.Time) string {
+	if stamp == nil {
+		return ""
+	}
+	return stamp.In(shanghaiLoc).Format(time.RFC3339)
+}
+
 // CheckCanvas verifies a Canvas personal access token online.
 func (c *Client) CheckCanvas(ctx context.Context, token string) error {
 	_, err := c.canvasSelfID(ctx, token)
@@ -363,9 +370,9 @@ func (c *Client) ListCanvasAssignments(ctx context.Context, q CanvasListQuery) (
 		if a.DueAt != "" {
 			due = fmt.Sprintf("截止 %s（上海）", LocalTime(a.DueAt))
 		}
-		label := a.Name
+		label := fmt.Sprintf("%s  [作业 %d]", a.Name, a.ID)
 		if a.GroupID > 0 {
-			label += fmt.Sprintf("  [作业 %d · 分组 %d]", a.ID, a.GroupID)
+			label = fmt.Sprintf("%s  [作业 %d · 分组 %d]", a.Name, a.ID, a.GroupID)
 		}
 		return fmt.Sprintf("%s  %s  %s\n%s\n%s", label, a.Status, due, a.Description, a.URL)
 	})

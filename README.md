@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 103 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
+SJTU-MCP 提供 104 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
 
 **首次接入建议按需启用。** 只查校历、食堂和校园巴士时，用 `sjtu-mcp config --services jwc,dining,bus` 生成配置。要启用全部无需登录的工具，用 `sjtu-mcp config --services public`。[按服务配置 Agent](#按服务配置-agent)
 
@@ -45,6 +45,8 @@ SJTU-MCP 提供 103 个 MCP 工具。可在桌面「校园服务」中展开查�
 查“接下来七天有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。两项查询均可指定一门课，默认范围可能跨学期，结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
 
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
+
+查“这份作业交什么格式，什么时候关闭”先用 `list_canvas_assignments` 找到作业编号，再用 `get_canvas_assignment_requirements` 查询。它会把作业要求和评分标准的文字返回给客户端，不读取你的答案或成绩。只有 Canvas 自带的在线提交方式才列作业次数设置。个人剩余次数、测验和外部工具的限制、图片和附件请在原页核对。
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
@@ -175,8 +177,8 @@ SJTU-MCP 提供 103 个 MCP 工具。可在桌面「校园服务」中展开查�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.53 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.53 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.54 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.54 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -302,7 +304,8 @@ sjtu-mcp exams --semester 2026-2027-1 --export-ics  # 含明确起止时间的�
 sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接
 sjtu-mcp canvas groups --course 123   # 分组权重和舍弃规则，不推算总评
-sjtu-mcp canvas assignments --course 123   # 作业要求和提交状态
+sjtu-mcp canvas assignments --course 123   # 作业编号、要求摘要和提交状态
+sjtu-mcp canvas assignment --course 123 --assignment 456  # 提交格式、时间和评分标准
 sjtu-mcp canvas grades --course 123 --query 期中  # 仅查本人已公布作业评分
 sjtu-mcp canvas summary               # 按状态统计，不列出作业名和分数。可加 --course 123
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
@@ -366,7 +369,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 103 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 104 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
