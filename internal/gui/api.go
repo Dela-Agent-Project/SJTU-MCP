@@ -177,6 +177,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:   "lectures",
+				Name: "学术讲座",
+				Tags: "讲座日程 · 主讲人 · 地点与介绍",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_lectures", Description: "按日期、主讲人、地点或主题筛选新闻学术网当页讲座。"},
+					{Name: "read_sjtu_lecture", Description: "查看开讲时间、地点、主办单位和讲座介绍。"},
+				},
+			},
+			{
 				ID:   "news",
 				Name: "新闻与通告",
 				Tags: "综合新闻 · 交大要闻 · 探索发现 · 学校通告",

@@ -68,6 +68,7 @@ func HelpText() string {
   search [关键词]    搜索校园网址，省略关键词列出全部
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
+  lectures           查学术讲座时间、地点与主讲人（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -228,7 +229,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -563,6 +564,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "lectures":
+		return `sjtu-mcp lectures  学术讲座（无需登录）
+  lectures list [--query 关键词] [--since today|YYYY-MM-DD] [--before YYYY-MM-DD] [--page 页码]
+    筛选当前页的标题、系列、主讲人、地点和开讲日期（含起日，不含止日）。省略日期包括往期讲座。
+  lectures read --id <列表中的完整编号>
+    查看讲座介绍、主办单位和原文链接
+  --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
   jwc list [--category 栏目] [--query 关键词] [--page 页码]
@@ -656,6 +664,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "lectures list":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "since": true, "before": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "news list", "jwc list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
@@ -676,16 +698,19 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "news read", "jwc read":
+	case "news read", "jwc read", "lectures read":
 		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		var data *services.NewsItem
+		var data any
 		var text string
-		if svcName == "jwc" {
+		switch svcName {
+		case "lectures":
+			data, text, err = svc.ReadLecture(ctx, services.LectureReadQuery{ID: pf.values["id"]})
+		case "jwc":
 			data, text, err = svc.ReadJWCNotice(ctx, services.JWCReadQuery{ID: pf.values["id"]})
-		} else {
+		case "news":
 			data, text, err = svc.ReadNews(ctx, services.NewsReadQuery{ID: pf.values["id"]})
 		}
 		if err != nil {
