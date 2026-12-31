@@ -77,6 +77,7 @@ func HelpText() string {
   gates              查校门时段、临时关闭与通行限制（无需登录）
   software           查校园正版软件、系统支持和授权说明（无需登录）
   mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
+  it                 查交大信息服务指南和常见问题（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
@@ -240,7 +241,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -607,6 +608,14 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "it":
+		return `sjtu-mcp it  网络信息中心（无需登录）
+  it list [--service 服务标识] [--query 关键词]
+    不指定服务时列出服务目录。指定后在该项使用说明和常见问题中按标题筛选
+    例如 it list --service wifi --query eduroam
+  it read --id 文章编号
+    阅读站内指南正文与更新时间，图片、附件和操作步骤请核对原页
+  --json  输出结构化数据`
 	case "mirrors":
 		return `sjtu-mcp mirrors  交大开源镜像（无需登录）
   mirrors list [--query 项目名] [--page 页码]
@@ -781,6 +790,22 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "it list", "it read":
+		pf, err := parseStrictFlags(rest, map[string]bool{"service": action == "list", "query": action == "list", "id": action == "read"}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if action == "list" {
+			data, text, err = svc.ListITGuides(ctx, services.ITGuidesQuery{Service: pf.values["service"], Query: pf.values["query"]})
+		} else {
+			data, text, err = svc.ReadITGuide(ctx, services.ITGuideReadQuery{ID: pf.values["id"]})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "software list", "software detail":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": action == "list", "id": action == "detail"}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

@@ -280,6 +280,16 @@ func (a *API) Meta() AppMeta {
 					{Name: "search_sjtu_mirrors", Description: "查镜像上次成功时间和配置帮助链接，不修改软件源。"},
 				},
 			},
+			{
+				ID:    "it",
+				Group: "软件与网络",
+				Name:  "网络信息中心",
+				Tags:  "账号与邮箱 · 校园网 · 信息服务指南",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_it_guides", Description: "选服务后查当前使用说明和常见问题。"},
+					{Name: "read_sjtu_it_guide", Description: "阅读站内指南、更新时间和原文链接。图片和附件请看原页。"},
+				},
+			},
 		},
 		Services: []ServiceMeta{
 			{
