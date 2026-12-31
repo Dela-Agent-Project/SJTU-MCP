@@ -61,7 +61,7 @@ func (c *Client) ExportCanvasCalendar(ctx context.Context, q CanvasCalendarQuery
 
 type TimetableCalendarQuery struct {
 	Week        any    `json:"week" jsonschema:"必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"`
-	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。省略按上海月份推算。"`
+	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	ConfirmSave bool   `json:"confirmSave" jsonschema:"先告知文件含明文课名、时间和教室。仅在用户同意本次保存后传 true。"`
 }
 

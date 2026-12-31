@@ -694,6 +694,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
+  jwc week [--date today|tomorrow|YYYY-MM-DD]
+    离线查看周次、考试期、寒暑假和调课。默认上海今天，覆盖 2025-09-15 至 2027-09-05
   jwc list [--category 栏目] [--query 关键词] [--page 页码]
     通知：notices 通知通告（默认）、teaching 教学运行、registration 注册学务、general 通识教育
     指南：records 学籍学业、courses 专业、通识、课程、exams 选课考试论文、practice 实验实践
@@ -1035,6 +1037,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "jwc week":
+		pf, err := parseStrictFlags(rest, map[string]bool{"date": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		q := services.TeachingWeekQuery{}
+		if date, ok := pf.values["date"]; ok {
+			q.Date = &date
+		}
+		data, text, err := svc.TeachingWeek(q)
 		if err != nil {
 			return err
 		}

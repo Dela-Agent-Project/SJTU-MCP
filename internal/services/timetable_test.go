@@ -102,6 +102,28 @@ func TestCurrentSemesterShanghaiTime(t *testing.T) {
 	}
 }
 
+func TestRelativeWeekWithMidweekTermStart(t *testing.T) {
+	for _, tc := range []struct{ today, week, term, expected, code string }{
+		{"2027-02-08", "next", "", "2026-2027-2", "12"},
+		{"2027-02-09", "next", "", "2026-2027-2", "12"},
+		{"2027-02-15", "current", "", "2026-2027-2", "12"},
+		{"2027-02-16", "current", "", "2026-2027-2", "12"},
+		{"2027-02-16", "current", "2026-2027-1", "2026-2027-1", "3"},
+	} {
+		httpClient := &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+			if err := r.ParseForm(); err != nil || r.PostForm.Get("xqm") != tc.code || r.PostForm.Get("xnm") != "2026" || r.PostForm.Get("zs") != "1" {
+				t.Fatalf("unexpected term for %+v, got %s", tc, r.PostForm.Encode())
+			}
+			return jsonResp(200, `{"kbList":[{"kcmc":"测试课程","xqj":"3","jcs":"1-2"}],"zs":1,"rqazcList":[{"xqj":1,"rq":"2027-02-15"},{"xqj":2,"rq":"2027-02-16"},{"xqj":3,"rq":"2027-02-17"}]}`), nil
+		})}
+		now, _ := time.Parse(time.DateOnly, tc.today)
+		got, err := FetchTimetableWithJar(t.Context(), httpClient, &core.CookieJar{}, TimetableQuery{Semester: tc.term, Week: tc.week}, now)
+		if err != nil || got.Semester != tc.expected || got.Week != 1 || len(got.Items) != 1 || got.Items[0].Date != "2027-02-17" {
+			t.Fatalf("relative week %+v: got %+v error %v", tc, got, err)
+		}
+	}
+}
+
 func TestFetchTimetableDateAcrossNewYearAndWeekFilters(t *testing.T) {
 	first := `{"kbList":[],"zs":1,"rqazcList":[{"xqj":1,"rq":"2026-09-14"}]}`
 	week16 := `{"kbList":[{"kcmc":"\u001b[31m高等数学\u001b[0m","kch":"MATH101","xqj":"5","jcs":"1-2","zcd":"1-16周","xm":"测试教师","xqmc":"闵行","cdmc":"东上院"}],"zs":16,"rqazcList":[{"xqj":5,"rq":"2027-01-01"}]}`

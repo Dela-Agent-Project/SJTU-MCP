@@ -16,7 +16,7 @@ const (
 )
 
 // Version can be overridden at build time with -ldflags.
-var Version = "1.0.27"
+var Version = "1.0.28"
 
 // Service identifies one of the five campus services managed by sjtu-mcp.
 type Service string

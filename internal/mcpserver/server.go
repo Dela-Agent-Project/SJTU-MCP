@@ -93,7 +93,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 
 	// 2. get_sjtu_timetable
 	type timetableIn struct {
-		Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按上海月份推算。"`
+		Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 		Week     any    `json:"week,omitempty" jsonschema:"教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"`
 		Weekday  int    `json:"weekday,omitempty" jsonschema:"只看指定星期的课程。1 是周一，7 是周日。"`
 		Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow。不能同时给 week 或 weekday。"`
@@ -123,6 +123,18 @@ func NewServer(svc *services.Client) *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, services.ClassTimesResult, error) {
 		data, text := services.ClassTimes()
+		return textResult(text), data, nil
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_sjtu_teaching_week", Title: "教务处 · 校历与调课",
+		Description: "按上海日期离线查 2025-2026、2026-2027 学年校历的周次、考试期、寒暑假与校级调课。week 为当天周次，makeupWeek 和 makeupWeekday 指应参考的课表，1 表示周一。个人排课、考试另查。",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, q services.TeachingWeekQuery) (*mcp.CallToolResult, *services.TeachingWeek, error) {
+		data, text, err := svc.TeachingWeek(q)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
 		return textResult(text), data, nil
 	})
 	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",

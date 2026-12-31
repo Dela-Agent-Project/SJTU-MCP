@@ -72,7 +72,7 @@ func ClassTimes() (ClassTimesResult, string) {
 
 type FreePeriodsQuery struct {
 	Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow，省略为今天。"`
-	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。省略按日期月份推算，学期交界处请指定。"`
+	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 }
 
 type FreePeriodsResult struct {

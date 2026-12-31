@@ -26,6 +26,10 @@ func ShanghaiDay(t time.Time) string {
 
 // CurrentSemester infers the SJTU academic term (YYYY-YYYY-{1,2,3}) for t in Shanghai time.
 func CurrentSemester(t time.Time) string {
+	if p := academicPeriodOn(ShanghaiDay(t)); p.semester != "" {
+		return p.semester
+	}
+	// During breaks and outside the published terms, keep the monthly default.
 	local := t.In(shanghaiLoc)
 	year, month := local.Year(), int(local.Month())
 	start := year - 1
@@ -332,6 +336,18 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 			}
 		}
 		semester = CurrentSemester(ref)
+		// A relative week may span a break and a term, e.g. the spring
+		// semester starting Wednesday 2027-02-17. Keep the original anchor
+		// for the teaching site's date check.
+		if v.weekRel != "" && academicPeriodOn(anchor).semester == "" {
+			monday := ref.AddDate(0, 0, -(int(ref.Weekday())+6)%7)
+			for i := range 7 {
+				if p := academicPeriodOn(ShanghaiDay(monday.AddDate(0, 0, i))); p.semester != "" {
+					semester = p.semester
+					break
+				}
+			}
+		}
 	}
 
 	week := v.weekNum
