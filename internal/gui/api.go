@@ -329,9 +329,11 @@ func (a *API) Meta() AppMeta {
 				ID:      core.ServiceCanvas,
 				Name:    core.ServiceNames[core.ServiceCanvas],
 				Tags:    "章节与页面 · 作业截止 · 测验 · 课件",
-				Summary: "查询课程、作业截止时间、缺交作业和课件链接。个人访问令牌加密保存在本机。",
+				Summary: "查课程大纲、考核设置、作业、测验和课件链接。个人访问令牌加密保存在本机。",
 				Tools: []ToolMeta{
 					{Name: "list_canvas_courses", Description: "查看可访问的课程，按课程名、课程代码或学期筛选。"},
+					{Name: "get_canvas_syllabus", Description: "阅读课程大纲文字，图片和附件请看原页。"},
+					{Name: "list_canvas_assignment_groups", Description: "核对分组、舍弃规则及已启用的权重。最终考核方式以课程大纲为准。"},
 					{Name: "list_canvas_deadlines", Description: "按上海日期逐课查截止时间和提交状态，单列未查到的课程。"},
 					{Name: "export_canvas_deadline_calendar", Description: "确认后把有截止时间的作业导出到本机明文 .ics 文件。"},
 					{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},

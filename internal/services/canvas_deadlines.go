@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -90,14 +89,9 @@ func (c *Client) collectCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQu
 	return core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (*CanvasDeadlinesResult, error) {
 		var courses []rawCanvasCourse
 		if q.Course > 0 {
-			target, _ := url.Parse(canvasAPI + "courses/" + strconv.Itoa(q.Course))
-			body, _, err := c.canvasGet(ctx, token, target)
+			course, err := c.canvasCourse(ctx, token, q.Course, false)
 			if err != nil {
 				return nil, err
-			}
-			var course rawCanvasCourse
-			if json.Unmarshal(body, &course) != nil || course.ID != q.Course {
-				return nil, core.NewFailure(core.ErrResponse)
 			}
 			courses = append(courses, course)
 		} else {

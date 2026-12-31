@@ -165,9 +165,21 @@ var canvasSlug = regexp.MustCompile(`^[\pL\pM\pN._-]{1,255}$`)
 
 // A signed URL can also be the visible label of a link, not just its href.
 var canvasLinkWithQuery = regexp.MustCompile(`(?i)(?:https?://|/)[^\s<>"']*\?[^\s<>"']*`)
+var canvasChineseSuffix = regexp.MustCompile(`[，。；！？]\p{Han}[\p{Han}\p{N}％%。，、；：！？（）]*$`)
 
 func canvasContentText(s string) string {
-	return canvasLinkWithQuery.ReplaceAllString(s, "[含参数的链接已省略]")
+	return canvasLinkWithQuery.ReplaceAllStringFunc(s, func(link string) string {
+		// Keep trailing Chinese prose such as “，期末占60%。” without
+		// reinstating query fields after a punctuation mark.
+		_, query, _ := strings.Cut(link, "?")
+		return "[含参数的链接已省略]" + canvasChineseSuffix.FindString(query)
+	})
+}
+
+func canvasPlainText(raw string, limit int) string {
+	// The replacement for a short relative URL can be longer than
+	// the original. Apply the same text cap and truncation marker again.
+	return CleanText(canvasContentText(PlainTextHTML(raw, limit)), limit)
 }
 
 func validCanvasSlug(value string) bool {
@@ -229,7 +241,7 @@ func (c *Client) ReadCanvasPage(ctx context.Context, q CanvasReadPageQuery) (Can
 		if !ok {
 			return CanvasWikiPage{}, core.NewFailure(core.ErrResponse)
 		}
-		page.Body = canvasContentText(PlainTextHTML(raw.Body, 12000))
+		page.Body = canvasPlainText(raw.Body, 12000)
 		if page.Body == "" {
 			page.Body = "没有可提取的正文，请打开 Canvas 原页面查看。"
 		}

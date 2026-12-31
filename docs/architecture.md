@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 68 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 70 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -91,6 +91,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **作业日历**。`export_canvas_deadline_calendar` 复用截止时间查询的一次登录和完整结果，先在服务层按上海日期、课程、关键词筛选，再决定分页展示或整批导出。缺少截止时间的作业只计数，跳过的课程编号写入导出提示。每条日历项只含必要的课名、作业名、时间和事件标识，不写入成绩、提交记录和附件链接。截止时间是单个时刻，用 UTC 标记且不占用空闲时间。重复导出同一份作业会生成同一事件标识，导入客户端是否去重取决于客户端实现。
 
 **Canvas 测验安排**。沿用 [Dela Wiki 的交大端点记录](https://github.com/Chang-Yo/Dela/wiki/Canvas)与 [Canvas 经典测验列表](https://developerdocs.instructure.com/services/canvas/resources/quizzes)。仅 GET 指定课程的 `quizzes` 列表，不调用[开始测验](https://developerdocs.instructure.com/services/canvas/resources/quiz_submissions)或题目接口。区分开放、截止和关闭时间。输出仅保留安排信息，不返回访问码、题目、说明、IP 限制或带参数的链接。未开通或找不到目录时单独提示，可另查课程作业及章节。
+
+**Canvas 大纲与考核设置**。使用 [Courses](https://developerdocs.instructure.com/services/canvas/resources/courses) 和 [Assignment Groups](https://developerdocs.instructure.com/services/canvas/resources/assignment_groups)。只有大纲查询请求 `syllabus_body`。作业分组查询在同一次登录下核对课程编号和 `apply_assignment_group_weights`，再读完整分组列表。只有明确启用加权才返回平台权重，未设置的数值不作零分处理。保留舍弃规则和例外作业编号，供对照作业列表，不计算或修改成绩。
 
 ### 5. 公开查询
 

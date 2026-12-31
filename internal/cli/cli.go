@@ -711,6 +711,10 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp login canvas  连接服务
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
     列出本人可见的 Canvas 课程
+  canvas syllabus --course 编号
+    查看大纲文字，图片和附件请看原页
+  canvas groups --course 编号
+    查看作业分组与舍弃规则，仅当课程明确启用加权时列出权重
   canvas deadlines [--start YYYY-MM-DD] [--days 天数] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
     逐课查作业截止时间，默认从上海今天起 7 天，可选 1 至 90 天。留意跳过的课程编号
     用 --export-ics 明文保存匹配的全部截止时间，含已提交作业。导出时不支持 --page 或 --limit
@@ -1075,6 +1079,27 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
+	case "canvas syllabus", "canvas groups":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		q := services.CanvasOutlineQuery{Course: course}
+		var data any
+		var text string
+		if action == "syllabus" {
+			data, text, err = svc.CanvasSyllabus(ctx, q)
+		} else {
+			data, text, err = svc.CanvasAssignmentGroups(ctx, q)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas page":
 		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "slug": true}, map[string]bool{"json": true, "confirm-view": true})
 		if err != nil || len(pf.positionals) > 0 {

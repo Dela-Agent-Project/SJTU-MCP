@@ -168,9 +168,27 @@ type rawCanvasCourse struct {
 	ID         int    `json:"id"`
 	Name       string `json:"name"`
 	CourseCode string `json:"course_code"`
+	Syllabus   string `json:"syllabus_body"`
+	Weighted   *bool  `json:"apply_assignment_group_weights"`
 	Term       *struct {
 		Name string `json:"name"`
 	} `json:"term"`
+}
+
+func (c *Client) canvasCourse(ctx context.Context, token string, id int, syllabus bool) (rawCanvasCourse, error) {
+	target, _ := url.Parse(fmt.Sprintf("%scourses/%d", canvasAPI, id))
+	if syllabus {
+		target.RawQuery = url.Values{"include[]": {"syllabus_body"}}.Encode()
+	}
+	body, _, err := c.canvasGet(ctx, token, target)
+	if err != nil {
+		return rawCanvasCourse{}, err
+	}
+	var course rawCanvasCourse
+	if json.Unmarshal(body, &course) != nil || course.ID != id {
+		return rawCanvasCourse{}, core.NewFailure(core.ErrResponse)
+	}
+	return course, nil
 }
 
 // ListCanvasCourses lists visible Canvas courses.
@@ -214,6 +232,7 @@ func (c *Client) ListCanvasCourses(ctx context.Context, q CanvasListQuery) (Canv
 // CanvasAssignment is a projected Canvas assignment with submission state.
 type CanvasAssignment struct {
 	ID          int      `json:"id"`
+	GroupID     int      `json:"assignmentGroupId,omitempty"`
 	Name        string   `json:"name"`
 	DueAt       string   `json:"dueAt,omitempty"`
 	Status      string   `json:"status"`
@@ -225,6 +244,7 @@ type CanvasAssignment struct {
 
 type rawCanvasAssignment struct {
 	CourseID        *int     `json:"course_id"`
+	GroupID         int      `json:"assignment_group_id"`
 	ID              int      `json:"id"`
 	Name            string   `json:"name"`
 	Description     string   `json:"description"`
@@ -281,7 +301,7 @@ func (c *Client) ListCanvasAssignments(ctx context.Context, q CanvasListQuery) (
 	path := fmt.Sprintf("courses/%d/assignments?include[]=submission", q.Course)
 	page, err := canvasFetchPage(ctx, c, path, q,
 		func(r rawCanvasAssignment) (CanvasAssignment, bool) {
-			if r.ID <= 0 {
+			if r.ID <= 0 || r.GroupID < 0 || (r.CourseID != nil && *r.CourseID != q.Course) {
 				return CanvasAssignment{}, false
 			}
 			submittedAt := ""
@@ -290,12 +310,13 @@ func (c *Client) ListCanvasAssignments(ctx context.Context, q CanvasListQuery) (
 			}
 			return CanvasAssignment{
 				ID:          r.ID,
-				Name:        CleanField(r.Name),
+				GroupID:     r.GroupID,
+				Name:        canvasContentText(CleanField(r.Name)),
 				DueAt:       CleanField(r.DueAt),
 				Status:      canvasSubmissionStatus(r),
 				SubmittedAt: submittedAt,
 				Points:      r.PointsPossible,
-				Description: PlainTextHTML(r.Description, 2500),
+				Description: canvasPlainText(r.Description, 2500),
 				URL:         fmt.Sprintf("%s/courses/%d/assignments/%d", canvasOrigin, q.Course, r.ID),
 			}, true
 		},
@@ -309,7 +330,11 @@ func (c *Client) ListCanvasAssignments(ctx context.Context, q CanvasListQuery) (
 		if a.DueAt != "" {
 			due = fmt.Sprintf("截止 %s（上海）", LocalTime(a.DueAt))
 		}
-		return fmt.Sprintf("%s  %s  %s\n%s\n%s", a.Name, a.Status, due, a.Description, a.URL)
+		label := a.Name
+		if a.GroupID > 0 {
+			label += fmt.Sprintf("  [作业 %d · 分组 %d]", a.ID, a.GroupID)
+		}
+		return fmt.Sprintf("%s  %s  %s\n%s\n%s", label, a.Status, due, a.Description, a.URL)
 	})
 	return page, text, nil
 }

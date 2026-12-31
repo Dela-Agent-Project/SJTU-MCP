@@ -152,8 +152,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListTools failed: %v", err)
 			}
-			if len(tools.Tools) != 68 {
-				t.Fatalf("expected 68 MCP tools, got %d", len(tools.Tools))
+			if len(tools.Tools) != 70 {
+				t.Fatalf("expected 70 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)
