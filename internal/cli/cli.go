@@ -803,6 +803,10 @@ func serviceHelpText(svcName string) string {
   curriculum list [--cohort 2026|all] [--query 专业名、学院或专业代码] [--page 页码]
     默认查目录中的所有年级和专业。筛选条件会发往校方公开目录，每页最多 24 项。
     这里显示专业要求。个人修读进度用已登录的 study_progress 工具核对。
+  curriculum detail --id 主修计划编号
+    查课程模块、最低学分、修读要求和可选课程组。上下级学分有包含关系。
+  curriculum courses --id 主修计划编号 [--scope plan|group|all] [--query 关键词] [--page 页码]
+    默认查计划直接列出的课程，可用 group 只看课程组候选。按课号、课名、学期或模块检索。
   --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
@@ -1227,8 +1231,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "curriculum list":
-		pf, err := parseStrictFlags(rest, map[string]bool{"cohort": true, "query": true, "page": true}, map[string]bool{"json": true})
+	case "curriculum list", "curriculum detail", "curriculum courses":
+		pf, err := parseStrictFlags(rest, map[string]bool{"cohort": action == "list", "id": action != "list", "scope": action == "courses", "query": action != "detail", "page": action != "detail"}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1236,11 +1240,21 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		q := services.CurriculaQuery{Cohort: pf.values["cohort"], Query: pf.values["query"]}
+		var pageNum *int
 		if page > 0 {
-			q.Page = &page
+			pageNum = &page
 		}
-		data, text, err := svc.ListCurricula(ctx, q)
+		var data any
+		var text string
+		plan := services.CurriculumQuery{ID: pf.values["id"]}
+		switch action {
+		case "list":
+			data, text, err = svc.ListCurricula(ctx, services.CurriculaQuery{Cohort: pf.values["cohort"], Query: pf.values["query"], Page: pageNum})
+		case "detail":
+			data, text, err = svc.GetCurriculum(ctx, plan)
+		case "courses":
+			data, text, err = svc.ListCurriculumCourses(ctx, services.CurriculumCoursesQuery{CurriculumQuery: plan, Scope: pf.values["scope"], Query: pf.values["query"], Page: pageNum})
+		}
 		if err != nil {
 			return err
 		}

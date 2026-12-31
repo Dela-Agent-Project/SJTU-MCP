@@ -108,3 +108,75 @@ func TestPublicCurriculumDirectory(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
+
+const curriculumTableHead = `<div><table class="curriculum-table"><thead><tr><th>课程代码</th><th>课程名称</th><th>学分</th><th>学时</th><th>建议修读</th><th>备注</th></tr></thead><tbody>`
+
+func curriculumDetailSample() string {
+	row := `<tr data-course-row><td>CS0501</td><th>数据结构</th><td>3</td><td>48</td><td>第1学年 春季</td><td>任选一门</td></tr>`
+	placeholder := `<tr data-course-row><td>HIS</td><th>名称未维护</th><td>—</td><td>—</td><td>—</td><td>—</td></tr>`
+	return `<input name="next" value="/jwc/plans/view/` + sampleCurriculumID + `/"><div class="curriculum-detail">
+	<header><div class="curriculum-meta"><span>计算机学院</span><span>2026级</span><span>专业代码 080901</span></div><h1>计算机科学与技术</h1></header>
+	<div class="curriculum-metrics"><div><span>要求总学分</span><strong>150</strong></div><div><span>课程模块</span><strong>2</strong></div>
+	<div><span>计划课程条目</span><strong>16</strong></div><div><span>关联课程组</span><strong>1</strong></div></div>
+	<div class="curriculum-modules"><section data-module-name="通识">
+	<header class="curriculum-module-heading"><h2>通识</h2><div class="curriculum-module-credits">最低 <strong>20</strong> 学分</div></header>
+	<p class="curriculum-remarks curriculum-module-remarks">跨模块要求</p>
+	<details class="curriculum-course-group" data-group-name="人文学科（2022）"><summary><span class="curriculum-group-summary-left">人文学科（2022）<span>1 门可选课程</span></span></summary>
+	<p class="curriculum-remarks curriculum-module-remarks">仅适用该组</p>` + curriculumTableHead + placeholder + `</tbody></table></div></details></section>
+	<section data-module-name="通识 计算机类"><header class="curriculum-module-heading"><p class="curriculum-module-path">通识</p><h2>计算机类</h2>
+	<span class="curriculum-nature-badge">限选</span><div class="curriculum-module-credits">最低 <strong>3.50</strong> 学分</div></header>` + curriculumTableHead + strings.Repeat(row, 16) + `</tbody></table></div></section></div></div><footer>secret</footer>`
+}
+
+func TestCurriculumModulesAndChoices(t *testing.T) {
+	q := CurriculumQuery{ID: sampleCurriculumID}
+	target := "view/" + q.ID + "/"
+	client := curriculumClient(t, target, curriculumDetailSample())
+	d, text, err := client.GetCurriculum(t.Context(), q)
+	if err != nil || len(d.Modules) != 2 || d.PlanEntries != 16 || d.GroupCount != 1 || d.GroupChoices != 1 || d.Plan.MajorCode != "080901" ||
+		d.Modules[0].Remarks != "跨模块要求" || d.Modules[0].Groups[0].Remarks != "仅适用该组" || d.Modules[1].MinimumCredits != "3.50" || d.Modules[1].Path != "通识 / 计算机类" || strings.Contains(text, "secret") {
+		t.Fatalf("%+v %s %v", d, text, err)
+	}
+	cq := CurriculumCoursesQuery{CurriculumQuery: q, Query: "ＣＳ０５０１ 春季"}
+	rows, text, err := client.ListCurriculumCourses(t.Context(), cq)
+	if err != nil || rows.Total != 16 || len(rows.Items) != 15 || rows.NextPage == nil || *rows.NextPage != 2 || rows.Items[0].Nature != "限选" || rows.Items[0].Hours != "48" || !strings.Contains(text, "任选一门") {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	cq.Page = new(2)
+	rows, _, err = client.ListCurriculumCourses(t.Context(), cq)
+	if err != nil || len(rows.Items) != 1 || rows.NextPage != nil || rows.Items[0].Credits != "3" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	rows, text, err = client.ListCurriculumCourses(t.Context(), CurriculumCoursesQuery{CurriculumQuery: q, Scope: "group", Query: "人文 2022"})
+	if err != nil || rows.Total != 1 || rows.Items[0].Credits != "" || rows.Items[0].Hours != "" || rows.Items[0].Group != "人文学科（2022）" || strings.Count(text, " 学分") != 1 || !strings.Contains(text, "要求 150 学分") {
+		t.Fatalf("%s %v", text, err)
+	}
+	all := CurriculumCoursesQuery{CurriculumQuery: q, Scope: "all"}
+	rows, _, err = client.ListCurriculumCourses(t.Context(), all)
+	if err != nil || rows.Total != 17 || len(rows.Items) != 15 || rows.Items[0].Scope != "group" || rows.Items[1].Scope != "plan" || rows.NextPage == nil || *rows.NextPage != 2 {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	all.Page = new(2)
+	rows, _, err = client.ListCurriculumCourses(t.Context(), all)
+	if err != nil || len(rows.Items) != 2 || rows.NextPage != nil || rows.Items[0].Scope != "plan" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	all.Page = new(3)
+	rows, text, err = client.ListCurriculumCourses(t.Context(), all)
+	if err != nil || len(rows.Items) != 0 || rows.Total != 17 || !strings.Contains(text, "页码超出范围") {
+		t.Fatalf("%+v %s %v", rows, text, err)
+	}
+	for _, change := range [][2]string{
+		{sampleCurriculumID, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+		{"<strong>16</strong>", "<strong>17</strong>"},
+		{"1 门可选课程", "2 门可选课程"},
+		{"<th>学分</th><th>学时</th>", "<th>学时</th><th>学分</th>"},
+		{"<td>48</td>", ""},
+		{"课程模块", "未知栏目"},
+	} {
+		body := strings.Replace(curriculumDetailSample(), change[0], change[1], 1)
+		c := curriculumClient(t, target, body)
+		if out, text, err := c.GetCurriculum(t.Context(), q); err == nil || out != nil || text != "" || core.SafeFailure(err).Code != core.ErrResponse {
+			t.Fatalf("%v unexpectedly accepted", change)
+		}
+	}
+}

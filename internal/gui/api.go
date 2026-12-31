@@ -184,9 +184,11 @@ func (a *API) Meta() AppMeta {
 				ID:    "curriculum",
 				Group: "教学与资讯",
 				Name:  "公开培养计划",
-				Tags:  "主修专业 · 适用年级 · 要求学分",
+				Tags:  "主修专业 · 模块与学分 · 课程与候选项",
 				Tools: []ToolMeta{
 					{Name: "list_sjtu_curricula", Description: "按专业、学院、专业代码与入学年级查主修培养计划和学分要求。"},
+					{Name: "get_sjtu_curriculum", Description: "查看各层级的最低学分、修读备注和关联课程组。"},
+					{Name: "list_sjtu_curriculum_courses", Description: "查计划所列课程与建议修读学期，单独筛选课程组候选项。"},
 				},
 			},
 			{

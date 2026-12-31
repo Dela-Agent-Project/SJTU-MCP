@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -169,4 +170,332 @@ func (c *Client) ListCurricula(ctx context.Context, q CurriculaQuery) (*Curricul
 		return fmt.Sprintf("%s级  %s（%s）  %s  要求 %s 学分\n%s  %s", it.Cohort, it.Major, it.MajorCode, it.College, it.RequiredCredits, it.ID, it.URL)
 	})
 	return out, fmt.Sprintf("共 %d 个主修培养计划  %s\n%s", out.Total, out.Note, text), nil
+}
+
+type CurriculumQuery struct {
+	ID string `json:"id" jsonschema:"list_sjtu_curricula 返回的公开主修计划 id，32 位大写十六进制。"`
+}
+
+type CurriculumCoursesQuery struct {
+	CurriculumQuery
+	Scope string `json:"scope,omitempty" jsonschema:"plan 只查计划直接列出的条目（默认）、group 只查关联课程组的候选项、all 两者。直接列出也可能是选修。"`
+	Query string `json:"query,omitempty" jsonschema:"在本机按课程号、课名、建议学期、模块路径或课程组名称搜索，空格分隔的词需同时命中。"`
+	Page  *int   `json:"page,omitempty" jsonschema:"从 1 开始，每页 15 条。"`
+}
+
+type CurriculumGroup struct {
+	Name    string `json:"name"`
+	Choices int    `json:"choices"`
+	Remarks string `json:"remarks,omitempty"`
+}
+
+type CurriculumModule struct {
+	Path           string            `json:"path"`
+	Nature         string            `json:"nature,omitempty"`
+	MinimumCredits string            `json:"minimumCredits"`
+	Remarks        string            `json:"remarks,omitempty"`
+	PlanEntries    int               `json:"planEntries"`
+	Groups         []CurriculumGroup `json:"groups,omitempty"`
+}
+
+type CurriculumDetail struct {
+	Plan         Curriculum         `json:"plan"`
+	PlanEntries  int                `json:"planEntries"`
+	GroupCount   int                `json:"groupCount"`
+	GroupChoices int                `json:"groupChoices"`
+	Modules      []CurriculumModule `json:"modules"`
+	Note         string             `json:"note"`
+}
+
+type CurriculumCourse struct {
+	Scope         string `json:"scope"`
+	Module        string `json:"module"`
+	Nature        string `json:"nature,omitempty"`
+	Group         string `json:"group,omitempty"`
+	Code          string `json:"code"`
+	Name          string `json:"name"`
+	Credits       string `json:"credits,omitempty"`
+	Hours         string `json:"hours,omitempty"`
+	SuggestedTerm string `json:"suggestedTerm,omitempty"`
+	Remarks       string `json:"remarks,omitempty"`
+}
+
+type CurriculumCoursesPage struct {
+	Plan     Curriculum         `json:"plan"`
+	Scope    string             `json:"scope"`
+	Total    int                `json:"total"`
+	Page     int                `json:"page"`
+	NextPage *int               `json:"nextPage,omitempty"`
+	Items    []CurriculumCourse `json:"items"`
+	Note     string             `json:"note"`
+}
+
+// Column order matters: a table redesign must not silently interchange hours and credits.
+func curriculumCells(row *html.Node) []string {
+	var cells []string
+	if row == nil {
+		return nil
+	}
+	for cell := range row.ChildNodes() {
+		if cell.Type == html.ElementNode && (cell.Data == "td" || cell.Data == "th") {
+			value := publicField(cell)
+			if value == "—" {
+				value = ""
+			}
+			cells = append(cells, value)
+		}
+	}
+	return cells
+}
+
+func readCurriculumTable(table *html.Node, module CurriculumModule, group string) ([]CurriculumCourse, error) {
+	bad := core.NewFailure(core.ErrResponse)
+	columns := curriculumCells(firstTag(firstTag(table, "thead"), "tr"))
+	if !slices.Equal(columns, []string{"课程代码", "课程名称", "学分", "学时", "建议修读", "备注"}) {
+		return nil, bad
+	}
+	body := firstTag(table, "tbody")
+	if body == nil {
+		return nil, bad
+	}
+	var rows []CurriculumCourse
+	for tr := range body.ChildNodes() {
+		if tr.Type != html.ElementNode {
+			continue
+		}
+		if tr.Data != "tr" || !hasAttr(tr, "data-course-row") {
+			return nil, bad
+		}
+		cells := curriculumCells(tr)
+		if len(cells) != 6 || cells[0] == "" || cells[1] == "" || cells[2] != "" && !curriculumCredits.MatchString(cells[2]) || cells[3] != "" && !curriculumCredits.MatchString(cells[3]) {
+			return nil, bad
+		}
+		scope := "plan"
+		if group != "" {
+			scope = "group"
+		}
+		rows = append(rows, CurriculumCourse{Scope: scope, Module: module.Path, Nature: module.Nature, Group: group,
+			Code: cells[0], Name: cells[1], Credits: cells[2], Hours: cells[3], SuggestedTerm: cells[4], Remarks: cells[5]})
+	}
+	return rows, nil
+}
+
+func readCurriculumModule(section *html.Node) (CurriculumModule, []CurriculumCourse, error) {
+	var m CurriculumModule
+	bad := core.NewFailure(core.ErrResponse)
+	header := firstClass(section, "curriculum-module-heading")
+	if header == nil {
+		return m, nil, bad
+	}
+	m.Path = publicField(firstTag(header, "h2"))
+	m.Nature = publicField(firstClass(header, "curriculum-nature-badge"))
+	credits := firstClass(header, "curriculum-module-credits")
+	m.MinimumCredits = publicField(firstTag(credits, "strong"))
+	if m.Path == "" || !curriculumCredits.MatchString(m.MinimumCredits) || !strings.Contains(publicField(credits), "最低") {
+		return m, nil, bad
+	}
+	if parent := publicField(firstClass(header, "curriculum-module-path")); parent != "" {
+		m.Path = parent + " / " + m.Path
+	}
+	var courses []CurriculumCourse
+	for child := range section.ChildNodes() {
+		if child.Type != html.ElementNode {
+			continue
+		}
+		if slices.Contains(strings.Fields(attr(child, "class")), "curriculum-module-remarks") {
+			m.Remarks = strings.TrimSpace(m.Remarks + " " + publicField(child))
+			continue
+		}
+		// Group-level remarks and candidates belong to this details block, not the entire module.
+		group := ""
+		if child.Data == "details" {
+			group = CleanField(attr(child, "data-group-name"))
+			if group == "" {
+				return m, nil, bad
+			}
+		}
+		table := firstClass(child, "curriculum-table")
+		if table == nil && group == "" {
+			continue
+		}
+		var rows []CurriculumCourse
+		if table != nil {
+			var err error
+			rows, err = readCurriculumTable(table, m, group)
+			if err != nil {
+				return m, nil, err
+			}
+		}
+		courses = append(courses, rows...)
+		if group == "" {
+			m.PlanEntries += len(rows)
+		} else {
+			summary := firstClass(child, "curriculum-group-summary-left")
+			if publicField(firstTag(summary, "span")) != fmt.Sprintf("%d 门可选课程", len(rows)) {
+				return m, nil, bad
+			}
+			m.Groups = append(m.Groups, CurriculumGroup{Name: group, Choices: len(rows), Remarks: publicField(firstClass(child, "curriculum-module-remarks"))})
+		}
+	}
+	return m, courses, nil
+}
+
+func (c *Client) curriculumDetail(ctx context.Context, id string) (*CurriculumDetail, []CurriculumCourse, error) {
+	if !curriculumID.MatchString(id) {
+		return nil, nil, core.NewFailure(core.ErrUsage)
+	}
+	path := "/jwc/plans/view/" + id + "/"
+	doc, err := c.publicHTML(ctx, "https://mentor.sjtu.edu.cn"+path)
+	if err != nil {
+		return nil, nil, err
+	}
+	bad := core.NewFailure(core.ErrResponse)
+	matches := false
+	for n := range doc.Descendants() {
+		if n.Data == "input" && attr(n, "name") == "next" && attr(n, "value") == path {
+			matches = true
+			break
+		}
+	}
+	root := firstClass(doc, "curriculum-detail")
+	if !matches || root == nil {
+		return nil, nil, bad
+	}
+	meta := firstClass(root, "curriculum-meta")
+	metrics := firstClass(root, "curriculum-metrics")
+	main := firstClass(root, "curriculum-modules")
+	if meta == nil || metrics == nil || main == nil {
+		return nil, nil, bad
+	}
+	var info []string
+	for n := range meta.ChildNodes() {
+		if n.Type == html.ElementNode && n.Data == "span" {
+			info = append(info, publicField(n))
+		}
+	}
+	if len(info) != 3 || !strings.HasPrefix(info[2], "专业代码 ") {
+		return nil, nil, bad
+	}
+	plan := Curriculum{ID: id, URL: curriculumSite + "view/" + id + "/", Major: publicField(firstTag(root, "h1")),
+		College: info[0], Cohort: strings.TrimSuffix(info[1], "级"), MajorCode: strings.TrimPrefix(info[2], "专业代码 ")}
+	stats := map[string]string{}
+	for n := range metrics.ChildNodes() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		label := publicField(firstTag(n, "span"))
+		stats[label] = publicField(firstTag(n, "strong"))
+	}
+	plan.RequiredCredits = stats["要求总学分"]
+	if plan.Major == "" || plan.MajorCode == "" || plan.College == "" || !cohortPattern.MatchString(plan.Cohort) || !curriculumCredits.MatchString(plan.RequiredCredits) {
+		return nil, nil, bad
+	}
+	out := &CurriculumDetail{Plan: plan, Note: "各层级学分有包含关系，请结合模块备注核对，不能直接相加。计划条目可能含选修，关联课程组只列候选课。个人毕业要求以学院和本人修读计划为准。"}
+	var courses []CurriculumCourse
+	for n := range main.Descendants() {
+		if n.Type != html.ElementNode || n.Data != "section" || !hasAttr(n, "data-module-name") {
+			continue
+		}
+		m, entries, err := readCurriculumModule(n)
+		if err != nil {
+			return nil, nil, err
+		}
+		out.Modules = append(out.Modules, m)
+		out.PlanEntries += m.PlanEntries
+		out.GroupCount += len(m.Groups)
+		out.GroupChoices += len(entries) - m.PlanEntries
+		courses = append(courses, entries...)
+	}
+	if len(out.Modules) == 0 || stats["课程模块"] != strconv.Itoa(len(out.Modules)) || stats["计划课程条目"] != strconv.Itoa(out.PlanEntries) || stats["关联课程组"] != strconv.Itoa(out.GroupCount) {
+		return nil, nil, bad
+	}
+	return out, courses, nil
+}
+
+func (p Curriculum) heading() string {
+	return fmt.Sprintf("%s级 %s（%s）  %s  要求 %s 学分\n%s", p.Cohort, p.Major, p.MajorCode, p.College, p.RequiredCredits, p.URL)
+}
+
+func (c *Client) GetCurriculum(ctx context.Context, q CurriculumQuery) (*CurriculumDetail, string, error) {
+	out, _, err := c.curriculumDetail(ctx, q.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	lines := []string{out.Plan.heading(), fmt.Sprintf("共 %d 个课程模块，%d 条计划课程，另有 %d 个关联课程组、%d 条候选记录。", len(out.Modules), out.PlanEntries, out.GroupCount, out.GroupChoices), out.Note}
+	for _, m := range out.Modules {
+		line := fmt.Sprintf("%s  %s  最低 %s 学分  直接列出 %d 条", m.Path, m.Nature, m.MinimumCredits, m.PlanEntries)
+		if m.Remarks != "" {
+			line += "  " + m.Remarks
+		}
+		lines = append(lines, line)
+		for _, g := range m.Groups {
+			lines = append(lines, strings.TrimRight(fmt.Sprintf("  可选课程组  %s  %d 门  %s", g.Name, g.Choices, g.Remarks), " "))
+		}
+	}
+	return out, strings.Join(lines, "\n"), nil
+}
+
+func (c *Client) ListCurriculumCourses(ctx context.Context, q CurriculumCoursesQuery) (*CurriculumCoursesPage, string, error) {
+	if q.Scope == "" {
+		q.Scope = "plan"
+	}
+	page := 1
+	if q.Page != nil {
+		page = *q.Page
+	}
+	if page < 1 || q.Scope != "plan" && q.Scope != "group" && q.Scope != "all" {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	page, filter, err := pageFilter(q.Query, page)
+	if err != nil {
+		return nil, "", err
+	}
+	detail, rows, err := c.curriculumDetail(ctx, q.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	const size = 15
+	out := &CurriculumCoursesPage{Plan: detail.Plan, Scope: q.Scope, Items: []CurriculumCourse{}, Page: page,
+		Note: "按原计划条目展示，可能有重复课号或资料缺项。计划条目也含选修。课程组仅供选择。建议学期与实际开课可能不同，请结合模块要求和备注核对。"}
+	terms := strings.Fields(filter)
+	for _, r := range rows {
+		if q.Scope != "all" && q.Scope != r.Scope {
+			continue
+		}
+		label := NormalizeSearch(strings.Join([]string{r.Code, r.Name, r.SuggestedTerm, r.Module, r.Group, r.Nature}, " "))
+		if slices.ContainsFunc(terms, func(t string) bool { return !strings.Contains(label, t) }) {
+			continue
+		}
+		if out.Total >= (page-1)*size && len(out.Items) < size {
+			out.Items = append(out.Items, r)
+		}
+		out.Total++
+	}
+	if out.Total > page*size {
+		out.NextPage = new(page + 1)
+	}
+	text := FormatRows(out.Items, out.NextPage, func(r CurriculumCourse) string {
+		line := r.Code + "  " + r.Name
+		if r.Credits != "" {
+			line += "  " + r.Credits + " 学分"
+		}
+		if r.Hours != "" {
+			line += "  " + r.Hours + " 学时"
+		}
+		if r.SuggestedTerm != "" {
+			line += "  建议 " + r.SuggestedTerm
+		}
+		line += "\n  " + strings.TrimSpace(r.Module+"  "+r.Nature)
+		if r.Group != "" {
+			line += "  候选课程组 " + r.Group
+		}
+		if r.Remarks != "" {
+			line += "  " + r.Remarks
+		}
+		return line
+	})
+	if out.Total > 0 && len(out.Items) == 0 {
+		text = "页码超出范围，请查看前面的页码。"
+	}
+	return out, fmt.Sprintf("%s\n共 %d 条匹配记录  %s\n%s", out.Plan.heading(), out.Total, out.Note, text), nil
 }
