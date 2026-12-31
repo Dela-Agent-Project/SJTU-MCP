@@ -72,7 +72,7 @@ func HelpText() string {
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
-  bus                查校园巴士站点、计划时刻和校区班车指南（无需登录）
+  bus                查校园巴士站点、通勤时刻和校区班车指南（无需登录）
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
   gates              查校门时段、临时关闭与通行限制（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
@@ -589,6 +589,8 @@ func serviceHelpText(svcName string) string {
     查闵行校园巴士沿线站点和对应编号，起点与终点可能同名
   bus timetable --direction 顺时针|逆时针 --id 编号
     查指定方向和站点的计划时刻。请核对执行日期，非实时到站
+  bus commute --from 徐汇|闵行
+    查校区间通勤计划，核对交大生活当天参考表和后勤特殊安排
   bus guide
     阅读后勤班车指南，查看校区间乘车要求和时刻表原图链接
   --json  输出结构化数据`
@@ -776,6 +778,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.BusTimetable(ctx, services.BusTimetableQuery{Direction: pf.values["direction"], ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "bus commute":
+		pf, err := parseStrictFlags(rest, map[string]bool{"from": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.CommuteTimetable(ctx, services.CommuteQuery{From: pf.values["from"]})
 		if err != nil {
 			return err
 		}
