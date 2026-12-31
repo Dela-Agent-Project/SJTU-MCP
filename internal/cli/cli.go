@@ -76,6 +76,7 @@ func HelpText() string {
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
   gates              查校门时段、临时关闭与通行限制（无需登录）
   software           查校园正版软件、系统支持和授权说明（无需登录）
+  mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
@@ -239,7 +240,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -606,6 +607,12 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "mirrors":
+		return `sjtu-mcp mirrors  交大开源镜像（无需登录）
+  mirrors list [--query 项目名] [--page 页码]
+    例如 mirrors list --query pip
+    列出同步状态、上次成功时间和配置帮助链接，不修改软件源
+  --json  输出结构化数据`
 	case "software":
 		return `sjtu-mcp software  正版软件（无需登录）
   software list [--query 名称或类别]
@@ -894,7 +901,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "library notices", "library databases":
+	case "library notices", "library databases", "mirrors list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -905,7 +912,9 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		var data any
 		var text string
-		if action == "databases" {
+		if svcName == "mirrors" {
+			data, text, err = svc.SearchMirrors(ctx, services.MirrorsQuery{Query: pf.values["query"], Page: page})
+		} else if action == "databases" {
 			data, text, err = svc.LibraryDatabases(ctx, services.LibraryDatabasesQuery{Query: pf.values["query"], Page: page})
 		} else {
 			data, text, err = svc.LibraryNotices(ctx, services.LibraryNoticesQuery{Query: pf.values["query"], Page: page})

@@ -271,6 +271,15 @@ func (a *API) Meta() AppMeta {
 					{Name: "get_sjtu_software", Description: "查看页面标注的系统、版本、授权关键词和帮助栏目。"},
 				},
 			},
+			{
+				ID:    "mirrors",
+				Group: "软件与网络",
+				Name:  "开源镜像",
+				Tags:  "镜像目录 · 同步状态 · 使用帮助",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_mirrors", Description: "查镜像上次成功时间和配置帮助链接，不修改软件源。"},
+				},
+			},
 		},
 		Services: []ServiceMeta{
 			{

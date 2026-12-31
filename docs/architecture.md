@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 63 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 64 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -115,6 +115,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **校门通行**。读取[交大生活校门开放情况](https://campuslife.sjtu.edu.cn/ui/gate)，展示行人与非机动车、机动车各自的时段及限行提示。关闭时隐藏遗留时段，按时段开放时忽略历史关闭说明，保留进出方向等备注。数据未提供实时通行或个人入校资格，临时安排仍应核对[校园管理办公室](https://xygl.sjtu.edu.cn/)通知。
 
 - **正版软件**。查询[交大正版软件授权中心](https://software.sjtu.edu.cn/List/rjlb)的公开目录，只允许访问目录列出的站内软件页。版本取自注意事项中的标注，不从网址推断。只列支持系统、版本、授权方式提及的渠道和帮助栏目，不转发下载链接、激活码或操作指令。
+- **开源镜像**。按项目名合并 SJTUG [同步目录](https://mirror.sjtu.edu.cn/api/lug-summary.json)和[帮助目录](https://mirror.sjtu.edu.cn/docs)。区分上次成功与上次尝试结束，时间转为北京时间。只有帮助的项目不推测运行状态。仓库地址只使用镜像站的三个已知站点，帮助链接限镜像站和教育网镜像帮助站。不改本机软件源。
 
 ### 6. Agent 配置
 

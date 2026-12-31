@@ -250,6 +250,8 @@ func (c *Client) publicRequest(ctx context.Context, target string, form url.Valu
 		// Campus Life localizes the names and rejects HTML-only requests with HTTP 406.
 		req.Header.Set("Accept-Language", "zh-CN")
 		req.Header.Set("Accept", "application/json")
+	} else if form == nil && strings.HasSuffix(target, ".json") {
+		req.Header.Set("Accept", "application/json")
 	} else if form == nil {
 		req.Header.Set("Accept", "text/html")
 	} else {
