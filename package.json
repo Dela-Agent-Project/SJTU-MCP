@@ -1,6 +1,6 @@
 {
   "name": "sjtu-mcp",
-  "version": "0.99.100",
+  "version": "0.100.0",
   "description": "上海交大校园服务 CLI 与 MCP · 课表、Canvas、选课社区、水源与交大邮箱（非官方）",
   "license": "UNLICENSED",
   "type": "module",

@@ -2,24 +2,42 @@
 
 用命令行或 AI 助手查询上海交通大学的本科课表、Canvas、选课社区、水源社区和交大邮箱。非官方项目，独立运行，无需安装 Dela 或 Magpie。
 
-**0.99.100 候选版** 提供五项校园服务、终端菜单和 18 个 MCP 工具。需要 Node.js 20.19.0 或更高版本，建议使用 Node.js 24 或 26。
+**0.100.0 候选版** 提供五项校园服务、分步登录、Agent 多选导入和 18 个 MCP 工具。需要 Node.js 20.19.0 或更高版本，建议使用 Node.js 24 或 26。
 
 ## 快速开始
 
 在终端运行下面的命令打开主页，选择需要连接的服务。此版使用 `next` 标签，建议写明版本号。
 
 ```sh
-npx -y sjtu-mcp@0.99.100
+npx -y sjtu-mcp@0.100.0
 ```
 
-要让 AI 客户端使用已连接的服务，在终端运行 `npx -y sjtu-mcp@0.99.100 config`，把输出中的 `sjtu` 项合并到可信客户端的 `mcpServers` 中并重新连接。旧配置如果指定了 `0.99.99`，请将版本号改为 `0.99.100`。原有教务网会话可以沿用。
+用方向键选择服务，按回车选择「登录」，跟随三步提示完成验证。回到主页选择「导入到 Agent」，或运行以下命令直接进入多选列表。
+
+```sh
+npx -y sjtu-mcp@0.100.0 install
+```
+
+## 导入到 Agent
+
+1. 用 `↑` `↓` 移动，用空格或回车勾选。默认不勾选任何客户端。「已检测」表示找到了配置文件或目录，列表底部显示目标路径。
+2. 按 `→` 或向下移动到「确认导入」，核对数量后按回车。确认前按 `Esc` 返回，不写入配置。
+3. 查看每个客户端的结果，重启客户端，在 MCP 列表中查找 `sjtu`。WorkBuddy 用户请在 MCP 设置中检查并启用该服务。
+
+支持 Codex、Claude Code、MiniMax Code、Dela、[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/mcp/mcp-client/README.md)、[ZCode](https://zcode.z.ai/cn/docs/mcp-services)、WorkBuddy、[Qoder CLI](https://docs.qoder.com/cli/mcp-reference)、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。Qoder 国际版与国内版配置目录同时存在时，可分别选择。DeepSeek Harness 需要支持 `@deepseek-ai/dsh-mcp-client` 的版本。
+
+**只选择可信的客户端。** 导入只写入启动命令和客户端需要的设置，登录凭据留在本机。选中的客户端能以当前账号查询数据，结果可能发给模型。只在本机交互式终端提供导入操作。
+
+已有同名配置会保留，包括指向旧包的配置。需要升级时，请在客户端将旧的 `sjtu-mcp@版本号` 改为 `sjtu-mcp@0.100.0`。若 ZCode 仍使用 `~/.agents/mcp.json` 中的服务，请先在 ZCode 中导入这些服务，再重新运行本命令，避免它们被新的配置隐藏。
+
+其他客户端可用 `npx -y sjtu-mcp@0.100.0 config` 查看配置，将 `sjtu` 合并到已有的 `mcpServers` 中并重新连接。
 
 ```json
 {
   "mcpServers": {
     "sjtu": {
       "command": "npx",
-      "args": ["-y", "sjtu-mcp@0.99.100"]
+      "args": ["-y", "sjtu-mcp@0.100.0"]
     }
   }
 }
@@ -31,7 +49,9 @@ npx -y sjtu-mcp@0.99.100
 
 用 `↑` `↓` 选择，按 `Enter` 确认。以 Canvas 为例，选中它并按回车，就能看到「登录 Canvas」「查看命令示例」和「返回服务列表」。未登录时默认选中登录，已连接时默认选中命令示例。示例不会自动执行。
 
-登录成功后会回到原来的服务。总览末尾可以选择「刷新全部状态」或「退出程序」。退出程序会保留登录状态。
+选中「登录 Canvas」可打开设置页，按提示创建并复制访问令牌。已有令牌可直接选「我已有令牌，直接粘贴」。终端显示「已输入」后按回车验证。验证完成后可返回服务列表，失败可原地重试，原登录仍会保留。
+
+总览末尾可以选择「导入到 Agent」「刷新全部状态」或「退出程序」。退出程序会保留登录状态。
 
 也可以用 `J` `K` 移动，`L` 登录，`R` 刷新，`Esc` 逐级返回，`Q` 退出。登录提示中按 `Ctrl+C` 取消本次输入。
 
@@ -39,7 +59,7 @@ npx -y sjtu-mcp@0.99.100
 
 ## 直接运行命令
 
-下文示例使用全局安装后的 `sjtu-mcp` 命令。可以先运行 `npm install -g sjtu-mcp@0.99.100`，也可以直接把示例开头的 `sjtu-mcp` 换成 `npx -y sjtu-mcp@0.99.100`。
+下文示例使用全局安装后的 `sjtu-mcp` 命令。可以先运行 `npm install -g sjtu-mcp@0.100.0`，也可以直接把示例开头的 `sjtu-mcp` 换成 `npx -y sjtu-mcp@0.100.0`。
 
 ```sh
 sjtu-mcp search 作业
@@ -59,7 +79,7 @@ sjtu-mcp config
 | `login` 或 `login teaching` | 在独立 Chrome 或 Edge 窗口核对 `jaccount.sjtu.edu.cn`，由本人完成认证。收到有效课表后自动关窗。关闭窗口或按 Ctrl+C 可以取消。 |
 | `login canvas` | 仅供个人在本机测试。使用本人在 [Canvas 设置](https://oc.sjtu.edu.cn/profile/settings) 创建的访问令牌。[Canvas 官方规范](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth)要求面向多用户的应用采用 OAuth。 |
 | `login jcourse` | 在[选课社区](https://course.sjtu.plus/api-key)创建个人 API Key，粘贴到终端。 |
-| `login shuiyuan` | [水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)要求非官方客户端取得书面许可，违规可能封号。获许可后，打开终端打印的链接，核对申请方为 sjtu-mcp、权限仅为读取。将网页显示的授权密文粘贴回本次终端。 |
+| `login shuiyuan` | [水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)要求非官方客户端取得书面许可，违规可能封号。获许可后，选择「已获许可，打开授权页」，核对申请方为 sjtu-mcp、权限仅为读取。将网页显示的授权密文粘贴回本次终端。 |
 | `login mail` | 依次输入完整的 `@sjtu.edu.cn` 邮箱地址和邮箱密码。启用了客户端专用密码时使用专用密码。通过[学校收信服务器](https://net.sjtu.edu.cn/info/1191/2699.htm)的加密连接验证。 |
 
 除教务网外，凭据输入默认不回显。需要从本机密码管理器接入时可显式使用 `login <服务> --stdin`，通过管道输入一行密钥，邮箱分两行输入地址和密码。水源需要先读取本次标准错误输出的授权链接，再传入对应密文。不要把秘密直接写在终端命令、MCP 配置或项目文件中。
