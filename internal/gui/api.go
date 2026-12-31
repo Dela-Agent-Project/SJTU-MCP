@@ -233,7 +233,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "dining",
-				Group: "餐饮与出行",
+				Group: "餐饮、运动与出行",
 				Name:  "校园餐饮",
 				Tags:  "餐厅目录 · 分区餐次 · 就餐指数",
 				Tools: []ToolMeta{
@@ -242,8 +242,18 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "sports",
+				Group: "餐饮、运动与出行",
+				Name:  "体育场馆",
+				Tags:  "项目筛选 · 场馆目录 · 常规时段",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_sports_types", Description: "查看各校区体育场馆平台提供的项目名称。"},
+					{Name: "list_sjtu_sports_venues", Description: "查个人和专场活动目录、常规时段。余场需另查。"},
+				},
+			},
+			{
 				ID:    "bus",
-				Group: "餐饮与出行",
+				Group: "餐饮、运动与出行",
 				Name:  "校园交通",
 				Tags:  "巴士站点 · 通勤时刻 · 班车指南",
 				Tools: []ToolMeta{
@@ -255,7 +265,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "gates",
-				Group: "餐饮与出行",
+				Group: "餐饮、运动与出行",
 				Name:  "校门通行",
 				Tags:  "校门地址 · 开放时段 · 车辆限制",
 				Tools: []ToolMeta{
@@ -264,7 +274,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "map",
-				Group: "餐饮与出行",
+				Group: "餐饮、运动与出行",
 				Name:  "校园地图",
 				Tags:  "校区 · 教学楼 · 食堂 · 校门",
 				Tools: []ToolMeta{

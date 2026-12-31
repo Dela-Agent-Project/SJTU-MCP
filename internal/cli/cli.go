@@ -75,6 +75,7 @@ func HelpText() string {
   study              按教学楼和教室号查自习教室（无需登录）
   bus                查校园巴士站点、通勤时刻和校区班车指南（无需登录）
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
+  sports             查运动项目、场馆和常规时段（无需登录）
   gates              查校门时段、临时关闭与通行限制（无需登录）
   software           查校园正版软件、系统支持和授权说明（无需登录）
   mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
@@ -244,7 +245,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it", "guides":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "lectures", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -644,6 +645,14 @@ func serviceHelpText(svcName string) string {
     查看交大生活公布的关闭标记、分时段安排、车辆限制和进出方向
     例如 gates list --campus 闵行 --query 校医院
   --json  输出结构化数据`
+	case "sports":
+		return `sjtu-mcp sports  体育场馆（无需登录）
+  sports types [--campus 校区]
+    查平台项目名，如羽毛球
+  sports list [--campus 校区] [--sport 项目全名] [--query 场馆关键词] [--mode individual|event]
+    查个人预约目录（默认）或专场活动目录。项目名会发给场馆平台，馆名在本机筛选
+    显示常规时段，余场和临时闭馆需在平台核对。只读目录，不预约
+  --json  输出结构化数据`
 	case "dining":
 		return `sjtu-mcp dining  校园餐饮（无需登录）
   dining list [--campus 校区] [--query 餐厅名]
@@ -876,6 +885,28 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListSoftware(ctx, services.SoftwareQuery{Query: pf.values["query"]})
 		} else {
 			data, text, err = svc.SoftwareDetail(ctx, services.SoftwareDetailQuery{ID: pf.values["id"]})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "sports types", "sports list":
+		list := action == "list"
+		pf, err := parseStrictFlags(rest, map[string]bool{"campus": true, "sport": list, "mode": list, "query": list}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		for _, value := range pf.values {
+			if strings.TrimSpace(value) == "" {
+				return core.NewFailure(core.ErrUsage)
+			}
+		}
+		var data any
+		var text string
+		if list {
+			data, text, err = svc.SportsVenues(ctx, services.SportsVenuesQuery{Campus: pf.values["campus"], Sport: pf.values["sport"], Query: pf.values["query"], Mode: pf.values["mode"]})
+		} else {
+			data, text, err = svc.SportsTypes(ctx, services.SportsTypesQuery{Campus: pf.values["campus"]})
 		}
 		if err != nil {
 			return err

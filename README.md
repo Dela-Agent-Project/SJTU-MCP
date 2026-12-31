@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 79 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 81 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -65,13 +65,14 @@ SJTU-MCP 提供 79 个 MCP 工具。在「校园服务」中展开任一服务�
 | **电子数据库** | 按中英文名、学科、资源和文献类型、语种组合查找。馆方标签完整匹配，其他词在名称中查找 | `search_sjtu_library_databases` |
 | **自习教室** | 按教学楼或房间号筛选教室，查看标注座位数和上报人数。来源未注明统计时间，实际开放与空座请现场核对 | `list_sjtu_study_rooms` |
 
-### 餐饮与出行
+### 餐饮、运动与出行
 
-无需登录。地点搜索会将校区和地点名发给交大电子地图。餐厅、巴士站、校门的名称筛选在本机进行。
+无需登录。地点搜索会将校区和地点名发给交大电子地图。查运动项目会向场馆平台提交所选校区编号或项目名。餐厅、场馆、巴士站、校门的名称筛选在本机进行。
 
 | 类别 | 能力 | MCP 工具 |
 | --- | --- | --- |
 | **校园餐饮** | 按校区查餐厅，按分区查早餐、午餐、晚餐和有统计时间的就餐指数 | `list_sjtu_canteens`、`get_sjtu_dining_index` |
+| **体育场馆** | 按项目、校区和馆名查个人或专场活动目录及常规时段。实时余场和临时闭馆请在平台核对 | `list_sjtu_sports_types`、`list_sjtu_sports_venues` |
 | **校园巴士** | 查闵行校园巴士双向站序、分站计划时刻和执行日期 | `list_sjtu_bus_stops`、`get_sjtu_bus_timetable` |
 | **校区通勤** | 查徐汇与闵行间的常规班车时刻和当天参考表，查各校区乘车要求与时刻表原图 | `get_sjtu_commute_timetable`、`get_sjtu_shuttle_guide` |
 | **校门通行** | 按门名或地址查校门关闭标记、行人与非机动车时段、车辆限制和进出方向 | `list_sjtu_gates` |
@@ -115,8 +116,8 @@ SJTU-MCP 提供 79 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.29 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.29 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.30 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.30 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -166,6 +167,10 @@ sjtu-mcp bus commute --from 徐汇      # 徐汇到闵行，按学期、寒暑�
 sjtu-mcp bus guide                    # 徐汇、张江等校区班车指南和时刻表原图
 sjtu-mcp dining list --campus 闵行 --query 二餐
 sjtu-mcp dining index --id 200        # 查看分区和供餐餐次，指数不能推算空座
+sjtu-mcp sports types --campus 徐汇    # 查平台项目名称
+sjtu-mcp sports list --campus 徐汇 --sport 羽毛球
+sjtu-mcp sports list --query 游泳      # 项目筛选无结果时试试馆名
+sjtu-mcp sports list --mode event      # 查看专场活动目录
 sjtu-mcp gates list --campus 闵行 --query 校医院  # 查看南三门进出方向
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
@@ -237,7 +242,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 79 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 81 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

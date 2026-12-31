@@ -31,6 +31,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-3-11 2 2 4-4"/></svg>',
   study:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h18M5 13v8m14-8v8M9 13V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8m-6 4h6m-3 0v4M9 9h6"/></svg>',
+  sports:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6 18.4 18.4M5.6 18.4 18.4 5.6M9 3.5A9.5 9.5 0 0 0 20.5 15M3.5 9A9.5 9.5 0 0 1 15 20.5"/></svg>',
   dining:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12 0V3c-3 1-5 5-5 10h5"/></svg>',
   bus:
