@@ -66,7 +66,7 @@ func HelpText() string {
   install            打开桌面界面并直达「接入 Agent」页
   mcp                显式以 stdio 模式启动本地 MCP Server
   search [关键词]    本地按分类、站名或用途搜校园网址，留空分组列出全部
-  news               查交大新闻与学校通告（无需登录）
+  news               查交大新闻、学校通告与后勤通知（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
   curriculum         按年级或专业查学校公开培养计划（无需登录）
   graduate           查研究生院公告、附件与办事表格（无需登录）
@@ -831,6 +831,9 @@ func serviceHelpText(svcName string) string {
     综合新闻（默认）、交大要闻、探索发现或学校通告。关键词仅筛选当前页标题。
   news read --id <列表中的完整编号>
     读取一篇新闻或通告的正文与原文链接
+  news logistics [--query 标题关键词] [--since today|YYYY-MM-DD] [--before YYYY-MM-DD] [--page 页码]
+    标题关键词发送至后勤中心。日期只筛当前页的发布日期，含起始日，不含结束日。
+    本栏目只返回标题、日期和原文入口，执行时间请看原文。news read 仅适用于 news list。
   --json  输出结构化数据`
 	case "canvas":
 		return `sjtu-mcp login canvas  连接服务
@@ -1225,7 +1228,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "lectures list":
+	case "lectures list", "news logistics":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "since": true, "before": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -1234,7 +1237,17 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		var data any
+		var text string
+		if action == "logistics" {
+			var pageNum *int
+			if page > 0 {
+				pageNum = &page
+			}
+			data, text, err = svc.SearchLogisticsNotices(ctx, services.LogisticsQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: pageNum})
+		} else {
+			data, text, err = svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		}
 		if err != nil {
 			return err
 		}

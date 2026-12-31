@@ -45,6 +45,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12 0V3c-3 1-5 5-5 10h5"/></svg>',
   bus:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="3" width="16" height="16" rx="3"/><path d="M4 7h16M4 13h16M7 19v2m10-2v2M7 16h1m8 0h1M12 7v6M2 9v3m20-3v3"/></svg>',
+  logistics:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14l-1.5-3V9a5.5 5.5 0 0 0-11 0v5L5 17Zm5 3a2.5 2.5 0 0 0 4 0M3 9a9 9 0 0 1 2-5m16 5a9 9 0 0 0-2-5"/></svg>',
   gates:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 20h20M4 20V8h16v12M8 20v-8h8v8M2 8l10-5 10 5M12 12v8"/></svg>',
   map:

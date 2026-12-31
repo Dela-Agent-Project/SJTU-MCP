@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 100 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -99,6 +99,7 @@ SJTU-MCP 提供 100 个 MCP 工具。在「校园服务」中展开任一服务�
 | --- | --- | --- |
 | **校园餐饮** | 按校区查餐厅，按分区查早餐、午餐、晚餐和有统计时间的就餐指数 | `list_sjtu_canteens`、`get_sjtu_dining_index` |
 | **就餐指南** | 查后勤公布的楼层、档口和常规营业时间，保留商家单独标注的时段。假期和当日供应请另行核对 | `search_sjtu_dining_guide` |
+| **后勤通知** | 向后勤中心发送标题关键词，查巴士调整、班车和寒暑假等通知。日期只筛选当页发布日期，执行时间请看原文 | `search_sjtu_logistics_notices` |
 | **体育场馆** | 按项目、校区和馆名查个人或专场活动目录及常规时段。实时余场和临时闭馆请在平台核对 | `list_sjtu_sports_types`、`list_sjtu_sports_venues` |
 | **校园巴士** | 查闵行校园巴士双向站序、分站计划时刻和执行日期 | `list_sjtu_bus_stops`、`get_sjtu_bus_timetable` |
 | **校区通勤** | 查徐汇与闵行间的常规班车时刻和当天参考表，查各校区乘车要求与时刻表原图 | `get_sjtu_commute_timetable`、`get_sjtu_shuttle_guide` |
@@ -148,8 +149,8 @@ SJTU-MCP 提供 100 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.48 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.48 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.49 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.49 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -225,6 +226,7 @@ sjtu-mcp sports list --query 游泳      # 项目筛选无结果时试试馆名
 sjtu-mcp sports list --mode event      # 查看专场活动目录
 sjtu-mcp gates list --campus 闵行 --query 校医院  # 查看南三门进出方向
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
+sjtu-mcp news logistics --query 巴士 --since 2026-09-01  # 当页从指定日期发布的后勤通知
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
 sjtu-mcp software list --query 科学计算  # 按用途查软件
 sjtu-mcp software detail --id MATLAB/R2024  # 用目录返回的编号查当前说明
@@ -310,7 +312,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 100 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 101 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

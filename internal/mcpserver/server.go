@@ -477,6 +477,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"按餐厅编号查看各楼层分区、供餐餐次和带时间戳的就餐指数。仅显示当前供餐时段 10 分钟内的统计，缺失不等于零。不能据此推算空座数。", svc.DiningIndex)
 	addReadTool(server, "search_sjtu_dining_guide", "校园餐饮 · 楼层与档口",
 		"按校区、食堂、面馆等关键词查校方后勤就餐指南，按餐厅保留楼层、档口和常规时段。留意发布日期，实际营业和假期安排需再核实。", svc.SearchDiningGuide)
+	addReadTool(server, "search_sjtu_logistics_notices", "智慧后勤 · 通知公告",
+		"向后勤中心发送标题关键词查校园巴士、通勤班车、假期服务等通知。日期只筛选当前页的发布日期。只返回公开通知的标题、日期、编号和原文入口，具体执行时间请打开原文。", svc.SearchLogisticsNotices)
 	addReadTool(server, "list_sjtu_software", "正版软件 · 校园软件目录",
 		"按软件名称、简介或类别在本机筛选交大正版软件授权中心目录。收录不等于本人拥有使用许可。用返回的 id 调用 get_sjtu_software 核对页面标注。", svc.ListSoftware)
 	addReadTool(server, "get_sjtu_software", "正版软件 · 系统与授权说明",

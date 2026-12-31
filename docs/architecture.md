@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 100 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 101 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -156,6 +156,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **校园餐饮**。参考 [sjtu-agent 的就餐指数查询](https://github.com/kuan-er/sjtu-agent/blob/main/sjtu_agent/data/canteen_crowd.py)，以[交大生活](https://campuslife.sjtu.edu.cn/ui/index)当前的 `jczs/main` 和 `jczs/sub` 为准。按校区区分同名餐厅。`isOpen` 用于提示暂停营业，供餐时段还要核对 `scheduleStatus` 和各分区的 `bldIds`。只展示 `curRates` 中上海当天 10 分钟内的最新记录，缺数据时保留餐次，不以昨日曲线或无时间戳的总览值补齐。
 
 - **[就餐指南](https://houqin.sjtu.edu.cn/web/fwdh/cysy)**。使用后勤的公开查询，核对栏目、标题及发布日期。按校区与餐厅拆分原文，在校园卡充值段落前停止。保留整楼常规餐次、楼层、档口的先后关系和工作日例外，不把大楼时段套给每个商家。和交大生活就餐指数的覆盖范围各自独立。
+
+- **[后勤通知](https://houqin.sjtu.edu.cn/web/news/tzgg)**。在后勤中心按标题搜索，按原站每页 10 项核对页码和数量。仅返回原站明确标为公开查看且已发布的标题、日期、编号与站内链接。列表还可能含招聘、名单类通知，不提取人员、正文和附件。起止日期只作用于当前页的发布日期，含起始日，不含结束日，保留原站翻页。
 
 - **校门通行**。读取[交大生活校门开放情况](https://campuslife.sjtu.edu.cn/ui/gate)，展示行人与非机动车、机动车各自的时段及限行提示。关闭时隐藏遗留时段，按时段开放时忽略历史关闭说明，保留进出方向等备注。数据未提供实时通行或个人入校资格，临时安排仍应核对[校园管理办公室](https://xygl.sjtu.edu.cn/)通知。
 

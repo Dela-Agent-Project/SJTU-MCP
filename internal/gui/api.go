@@ -299,6 +299,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "logistics",
+				Group: "餐饮、运动与出行",
+				Name:  "后勤通知",
+				Tags:  "巴士调整 · 通勤班车 · 假期服务",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_logistics_notices", Description: "在后勤中心按标题搜索，按当页的发布日期筛选公开通知，返回原文链接。"},
+				},
+			},
+			{
 				ID:    "gates",
 				Group: "餐饮、运动与出行",
 				Name:  "校门通行",
