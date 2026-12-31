@@ -119,9 +119,10 @@ Agent ←── stdio ──→ sjtu-mcp ←── 请求与响应 ──→ 校
 | 环境与范围 | 结果 | 核对内容 |
 | --- | --- | --- |
 | Windows，Node 20.19.0 和 24.22.1 | 通过 | 各 45 项测试通过。检查五项服务的分步提示、窄窗口排版、隐藏输入、取消和重试。PowerShell 终端用模拟 Canvas 令牌走完三步并清理测试会话。 |
-| Windows，客户端配置 | 通过 | 在隔离目录检查 12 种客户端和 Qoder CN，验证多选、冲突与重复操作。Codex、Claude Code、OpenCode 读取了候选开发期间生成的配置，其中后两者连接了当时已发布的 0.99.100。其他客户端只验证了配置文件。 |
+| Windows，客户端配置 | 通过 | 在隔离目录检查 12 种客户端和 Qoder CN，验证多选、冲突与重复操作。用公共包重新写入 12 项隔离配置，再次导入无更改。Codex 读取到 0.100.0 的启动命令，Claude Code 和 OpenCode 连接成功。其余客户端只验证配置文件。 |
 | Windows，隔离安装 | 通过 | 安装包共 19 个文件。Chrome 和系统钥匙串真实运行，校园响应为模拟数据。验证 18 个工具、独立进程、登录与退出、权限拒绝、邮件附件下载。未用五个新账号进行真实登录，也未复测 macOS。 |
 | 依赖检查 | 通过 | `npm audit` 未发现已知漏洞。`npm audit signatures` 核对 77 个依赖的注册表签名和 31 份来源证明。 |
+| npm 公共注册表 | 通过 | `next` 已更新为 0.100.0，`latest` 保持 0.1.0。等待旧的 404 缓存到期后，匿名下载的 50,924 字节与本地验收包的 SHA-512 一致。空缓存运行 `npx -y sjtu-mcp@0.100.0 --version` 得到 0.100.0。使用该包生成的配置启动 MCP，列出 18 个工具，公开检索成功，未登录的 Canvas 查询被拒绝。 |
 
 `sha512-RUnCYpQhOenUr14uWzgoqxPvC7ZOex3f0o6M/7DdWCy2aBunYkKAjKmH4zbSYnPQDKO7XKFqR/cxFrVIDgU5Tw==`
 
