@@ -629,7 +629,7 @@ func (c *Client) ListCanvasFiles(ctx context.Context, q CanvasFolderQuery) (Canv
 		if f.FolderID > 0 {
 			folder = fmt.Sprintf("  [folder=%d]", f.FolderID)
 		}
-		return fmt.Sprintf("%s%s  %s%s", f.Name, folder, locked, f.URL)
+		return fmt.Sprintf("%s  [file=%d]%s  %s%s", f.Name, f.ID, folder, locked, f.URL)
 	})
 	return page, text, nil
 }

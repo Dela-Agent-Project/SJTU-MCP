@@ -1,6 +1,7 @@
 package services
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -411,6 +412,54 @@ func (c *Client) GetJSON(ctx context.Context, target *url.URL, headers map[strin
 		return nil, "", core.NewFailure(core.ErrResponse)
 	}
 	return body, resp.Header.Get("Link"), nil
+}
+
+// documentExtension recognizes common document containers without extracting
+// their contents. This format check cannot establish that a document is safe.
+func documentExtension(src io.ReaderAt, size int64) string {
+	var header [5]byte
+	if _, err := src.ReadAt(header[:], 0); err != nil {
+		return ""
+	}
+	if string(header[:]) == "%PDF-" {
+		return ".pdf"
+	}
+	if string(header[:4]) != "PK\x03\x04" {
+		return ""
+	}
+	doc, err := zip.NewReader(src, size)
+	if err != nil {
+		return ""
+	}
+	contentTypes := false
+	ext := ""
+	for _, f := range doc.File {
+		name := strings.ToLower(strings.ReplaceAll(f.Name, `\`, "/"))
+		if strings.HasSuffix(name, "vbaproject.bin") {
+			return ""
+		}
+		var kind string
+		switch name {
+		case "[content_types].xml":
+			contentTypes = true
+		case "word/document.xml":
+			kind = ".docx"
+		case "ppt/presentation.xml":
+			kind = ".pptx"
+		case "xl/workbook.xml":
+			kind = ".xlsx"
+		}
+		if kind != "" {
+			if ext != "" {
+				return ""
+			}
+			ext = kind
+		}
+	}
+	if !contentTypes {
+		return ""
+	}
+	return ext
 }
 
 // Publish a complete file without replacing an existing one. Only local

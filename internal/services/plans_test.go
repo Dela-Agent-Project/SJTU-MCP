@@ -31,6 +31,8 @@ func TestPlanExtension(t *testing.T) {
 	}
 	for _, body := range [][]byte{
 		archive("readme.txt"),
+		archive("[Content_Types].xml", "ppt/presentation.xml"),
+		archive("[Content_Types].xml", "xl/workbook.xml"),
 		archive("[Content_Types].xml", "word/document.xml", "word/vbaProject.bin"),
 		[]byte("PK\x03\x04bad data"),
 	} {

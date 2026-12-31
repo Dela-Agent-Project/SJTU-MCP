@@ -994,6 +994,9 @@ func serviceHelpText(svcName string) string {
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
     查课程文件链接，指定目录时只列直接包含的文件
+  canvas download --course 编号 --file 文件编号 --confirm-save
+    将 files 列出的一份课件明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
+    支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
   canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -1520,6 +1523,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		} else {
 			data, text, err = svc.CanvasAssignmentGroups(ctx, q)
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "canvas download":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true}, map[string]bool{"json": true, "confirm-save": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		file, err := parsePosInt(pf.values["file"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.DownloadCanvasFile(ctx, services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]})
 		if err != nil {
 			return err
 		}

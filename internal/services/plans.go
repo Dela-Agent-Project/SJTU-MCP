@@ -1,7 +1,6 @@
 package services
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"net/url"
@@ -239,29 +238,9 @@ func (c *Client) ProgramPlans(ctx context.Context, q ProgramQuery) (map[string]a
 }
 
 func planExtension(data []byte) string {
-	if bytes.HasPrefix(data, []byte("%PDF-")) {
-		return ".pdf"
-	}
-	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
-		return ""
-	}
-	doc, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return ""
-	}
-	var contentTypes, document bool
-	for _, f := range doc.File {
-		switch strings.ToLower(f.Name) {
-		case "[content_types].xml":
-			contentTypes = true
-		case "word/document.xml":
-			document = true
-		case "word/vbaproject.bin":
-			return ""
-		}
-	}
-	if contentTypes && document {
-		return ".docx"
+	ext := documentExtension(bytes.NewReader(data), int64(len(data)))
+	if ext == ".pdf" || ext == ".docx" {
+		return ext
 	}
 	return ""
 }

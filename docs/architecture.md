@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 101 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 102 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -111,6 +111,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **选课社区个人清单**。依照 [jCourse 官方技能](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和[选课记录查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_enrollment_query.go)，显式选择 `enrolled`、`followed` 或 `ignored`。选课记录由社区一次返回，在内存中按本人的选课学期筛选后分页。关注、忽略列表分别由服务端分页。只读本人的指定清单，省略记录编号和时间，不发起教务同步。
 
 **Canvas 文件夹**。参考 [Canvas 文件与文件夹](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Dela Wiki 文件目录](https://github.com/Chang-Yo/Dela/wiki/Canvas)。仅请求 `courses/{course}/folders` 或 `courses/{course}/files`，文件夹还要核对所属课程。保留完整路径和父目录编号，按 `parent_folder_id`、`folder_id` 筛直接子项，再分页。隐藏项跳过，锁定项注明状态。文件只返回需登录的页面入口，省略带参数的链接。仍沿用最多 20 个上游分页的限制。
+
+**Canvas 指定课件下载**。参考 [SJTU Canvas Skill](https://github.com/leinfinitr/sjtu-canvas-skill)、[Dela Wiki 下载链路](https://github.com/Chang-Yo/Dela/wiki/Recipe-Course-Downloader)、[课程文件接口](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Canvas 对查看进度的处理](https://github.com/instructure/canvas-lms/blob/master/app/controllers/files_controller.rb)。只用课程内的 `courses/{course}/files/{file}`，检查文件编号、当前用户的隐藏和锁定状态。请求同一文件在 `oc.sjtu.edu.cn` 的下载地址时才附本人令牌。仅跟随一次到 `s3.jcloud.sjtu.edu.cn` 的 HTTPS 签名链接，用无 Cookie、无令牌的新请求接收文件流。两段网址和签名不返回、不落日志。按元数据限制长度，核对实际大小与文档格式，再确认登录身份未变。只在本机保留文档，不解压、不打开。访问文件本身可能计入章节进度，工具标为非只读。
 
 **Canvas 跨课程近期公告**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的通知汇总场景和 [Announcements](https://developerdocs.instructure.com/services/canvas/resources/announcements)。与作业清单共用当前学生课程列表。按上海自然日计算时间范围，每组至多 20 门，指定课程编号、起止时间和 `active_only=true`。遇到无权限或课程不存在时，仅对该组逐门重查。校验公告所属课程、发布时间，按课程和编号去重后统一排序、分页。返回标题和链接，不输出正文、作者和附件。
 
@@ -198,6 +200,6 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 ## 刻意保持的边界
 
-- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，个人日历导出单文件上限 8 MiB。三者都先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
+- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，Canvas 课件上限 100 MiB，个人日历导出单文件上限 8 MiB。均先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
 - **请求去向**。本机直接向对应的学校站点或社区内容提供方发起请求。SJTU MCP 没有代用户查询校园数据的中转服务器。
 - **实时查询**。不在磁盘缓存课表、成绩或邮件正文。教务工具只返回所需字段。GPA 工具先读取学校的默认统计规则，收到统计成功的确认后再读取个人结果。

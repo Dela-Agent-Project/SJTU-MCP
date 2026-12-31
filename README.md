@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 101 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
+SJTU-MCP 提供 102 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
 
 **首次接入建议按需启用。** 只查校历、食堂和校园巴士时，用 `sjtu-mcp config --services jwc,dining,bus` 生成配置。要启用全部无需登录的工具，用 `sjtu-mcp config --services public`。[按服务配置 Agent](#按服务配置-agent)
 
@@ -21,7 +21,7 @@ SJTU-MCP 提供 101 个 MCP 工具。可在桌面「校园服务」中展开查�
 | 服务 | 能力概览 | 登录方式 |
 | --- | --- | --- |
 | **教学信息服务网** | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
-| **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
@@ -56,6 +56,8 @@ SJTU-MCP 提供 101 个 MCP 工具。可在桌面「校园服务」中展开查�
 找课程资料可先用 `list_canvas_modules` 和 `list_canvas_module_items` 浏览章节。没有章节的课程可直接查 `list_canvas_files` 或 `list_canvas_pages`。**单独阅读正文可能更新章节进度。** Canvas 可能把该页记为已查看。应先告知用户并取得本次确认，再用页面短名 `slug` 调用 `read_canvas_page` 并传 `confirmView=true`。目录查询不取正文。
 
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
+
+保存指定课件前，先核对课程、文件名与编号。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
 
 用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
@@ -171,8 +173,8 @@ SJTU-MCP 提供 101 个 MCP 工具。可在桌面「校园服务」中展开查�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.50 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.50 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.51 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.51 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -305,6 +307,7 @@ sjtu-mcp canvas recent --days 3 --query 考试       # 按上海日期查近三�
 sjtu-mcp canvas announcements --course 123 --query 考试
 sjtu-mcp canvas folders --course 123 --query 复习
 sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
+sjtu-mcp canvas download --course 123 --file 789 --confirm-save  # 用 files 列出的编号，确认保存和进度影响
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
 sjtu-mcp canvas pages --course 123 --query 复习
@@ -336,7 +339,8 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 - **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
-- **只接入可信客户端**，因为 Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。
+- **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
+- **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
 ---
@@ -355,7 +359,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 101 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 102 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

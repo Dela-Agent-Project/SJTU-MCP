@@ -219,6 +219,18 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	addReadTool(server, "list_canvas_files", "Canvas 课程文件",
 		"按文件名查课件，可用同一课程的 folder 限定直接包含的文件。提供需本人登录的 Canvas 页面链接，不下载文件。锁定和隐藏项目可能导致数量与目录标注不同。", svc.ListCanvasFiles)
 
+	addTool(server, &mcp.Tool{
+		Name: "download_canvas_file", Title: "Canvas · 下载指定课件",
+		Description: "仅在用户明确要求保存单份课件后，从 list_canvas_files 选择课程与文件编号。先告知文件名、会在本机明文保存、即使保存失败也可能计入查看进度，取得本次确认后传 confirmSave=true。仅支持 100 MiB 以内的 PDF、PPTX、DOCX、XLSX。不要批量下载、自动打开或上传。",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in services.CanvasDownloadQuery) (*mcp.CallToolResult, any, error) {
+		data, text, err := svc.DownloadCanvasFile(ctx, in)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
+		return textResult(text), data, nil
+	})
 	addCalendarTool(server, "export_canvas_deadline_calendar", "Canvas · 导出作业日历",
 		"仅在用户明确要求保存作业日历后调用。告知 .ics 会在本机明文保存课程名、作业名、截止时间并取得本次确认，再传 confirmSave=true。包含指定范围内的已提交作业。请转述 note 中未查到的课程和缺少截止时间的情况。导入后不会自动更新。", svc.ExportCanvasCalendar)
 	addReadTool(server, "list_canvas_deadlines", "Canvas · 跨课程作业截止时间",
