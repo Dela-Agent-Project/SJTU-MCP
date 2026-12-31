@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { Failure } from './common.js';
+import { Failure } from '../core/common.js';
+import { withCredential } from '../core/session.js';
 import {
   clean,
   field,
@@ -12,7 +13,6 @@ import {
   query,
   rows,
 } from './queries.js';
-import { withCredential } from './session.js';
 
 const origin = 'https://course.sjtu.plus';
 async function request(

@@ -12,9 +12,9 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { FetchMessageObject, ImapFlow, MessageStructureObject, SearchObject } from 'imapflow';
 import { z } from 'zod';
-import { Failure } from './common.js';
+import { Failure } from '../core/common.js';
+import { type Credential, dataHome, withCredential } from '../core/session.js';
 import { clean, keyword, limit, localTime, page, plainText, query, rows } from './queries.js';
-import { type Credential, dataHome, withCredential } from './session.js';
 
 const folder = z
   .string()

@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 export const { name, version }: { name: string; version: string } = createRequire(import.meta.url)(
-  '../package.json',
+  '../../package.json',
 );
 export const serverCommand = { command: 'npx', args: ['-y', `${name}@${version}`] };
 // 本地开发版可能先于 npm 上线。提示中不暴露项目的绝对路径。
-export const run = existsSync(new URL('../src/index.ts', import.meta.url))
+export const run = existsSync(new URL('../../src/index.ts', import.meta.url))
   ? 'node dist/index.js'
   : `npx -y ${name}@${version}`;
 

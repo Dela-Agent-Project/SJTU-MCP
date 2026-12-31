@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { Failure } from './common.js';
+import { Failure } from '../core/common.js';
+import { withCredential } from '../core/session.js';
 import {
   field,
   getJson,
@@ -13,7 +14,6 @@ import {
   query,
   rows,
 } from './queries.js';
-import { withCredential } from './session.js';
 
 const origin = 'https://oc.sjtu.edu.cn';
 const api = `${origin}/api/v1/`;

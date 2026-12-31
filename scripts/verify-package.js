@@ -48,9 +48,9 @@ function install() {
   const allowed = [
     'README.md',
     'package.json',
-    ...readdirSync('src')
-      .filter((f) => f.endsWith('.ts'))
-      .map((f) => `dist/${f.slice(0, -3)}.js`),
+    ...readdirSync('src', { recursive: true })
+      .filter((f) => typeof f === 'string' && f.endsWith('.ts'))
+      .map((f) => `dist/${f.replaceAll('\\', '/').slice(0, -3)}.js`),
   ];
   assert.deepEqual(pack.files.map((f) => f.path).sort(), allowed.sort());
   assert.equal(pack.version, manifest.version);
@@ -310,7 +310,9 @@ try {
   console.log('PASS  doctor · generated npx config · anonymous CLI, search and protected tool');
   if (live) {
     const { CookieJar } = createRequire(entry)('tough-cookie');
-    const { fetchTimetable } = await import(new URL('./timetable.js', pathToFileURL(entry)).href);
+    const { fetchTimetable } = await import(
+      new URL('./services/timetable.js', pathToFileURL(entry)).href
+    );
     await assert.rejects(fetchTimetable(new CookieJar(), {}), { code: 'expired' });
     console.log('PASS  anonymous timetable request was refused by the school');
   }

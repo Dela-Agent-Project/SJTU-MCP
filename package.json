@@ -11,26 +11,10 @@
     "node": ">=20.19.0"
   },
   "files": [
-    "dist/accounts.js",
-    "dist/agents.js",
-    "dist/browser.js",
-    "dist/canvas.js",
-    "dist/common.js",
-    "dist/directory.js",
-    "dist/guide.js",
-    "dist/home.js",
-    "dist/index.js",
-    "dist/jcourse.js",
-    "dist/mail.js",
-    "dist/queries.js",
-    "dist/server.js",
-    "dist/session.js",
-    "dist/shuiyuan.js",
-    "dist/teaching.js",
-    "dist/timetable.js"
+    "dist"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.json",
     "check": "biome check --error-on-warnings src test scripts package.json tsconfig.json biome.json",
     "prepack": "npm test 1>&2",
     "test": "npm run check && npm run build && node --test",

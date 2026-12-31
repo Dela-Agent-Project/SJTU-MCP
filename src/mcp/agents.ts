@@ -16,7 +16,7 @@ import { applyEdits, getNodeValue, modify, type ParseError, parseTree } from 'js
 import { lockSync } from 'proper-lockfile';
 import { parse as parseToml } from 'smol-toml';
 import { isSeq, parseDocument } from 'yaml';
-import { serverCommand } from './common.js';
+import { serverCommand } from '../core/common.js';
 
 // 浏览列表只检测配置目录是否存在，确认导入后才读取选中项。
 export function agentTargets(home = homedir(), env: NodeJS.ProcessEnv = process.env) {

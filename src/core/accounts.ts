@@ -1,6 +1,10 @@
 import { createInterface, type Key } from 'node:readline';
 import { Writable } from 'node:stream';
-import { checkCanvas } from './canvas.js';
+import { checkCanvas } from '../services/canvas.js';
+import { checkJcourse } from '../services/jcourse.js';
+import { checkMail } from '../services/mail.js';
+import { checkShuiyuan, revokeShuiyuan, shuiyuanAuthorization } from '../services/shuiyuan.js';
+import { fetchTimetable } from '../services/timetable.js';
 import {
   type ExtraService,
   Failure,
@@ -9,8 +13,6 @@ import {
   serviceIds,
   services,
 } from './common.js';
-import { checkJcourse } from './jcourse.js';
-import { checkMail } from './mail.js';
 import {
   checkDirectory,
   checkKeychain,
@@ -20,8 +22,6 @@ import {
   withCredential,
   withSession,
 } from './session.js';
-import { checkShuiyuan, revokeShuiyuan, shuiyuanAuthorization } from './shuiyuan.js';
-import { fetchTimetable } from './timetable.js';
 
 const prompts = {
   canvas: '仅供本人在本机使用。打开 https://oc.sjtu.edu.cn/profile/settings 获取自己的访问令牌。',

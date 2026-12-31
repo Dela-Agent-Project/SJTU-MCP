@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { type DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { z } from 'zod';
-import { Failure, readBody } from './common.js';
+import { Failure, readBody } from '../core/common.js';
 
 export const keyword = z
   .string()

@@ -10,8 +10,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import stringWidth from 'string-width';
-import { serviceIds, services } from '../dist/common.js';
-import { renderHome } from '../dist/home.js';
+import { serviceIds, services } from '../dist/core/common.js';
+import { renderHome } from '../dist/tui/index.js';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const home = join(tmpdir(), `sjtu-mcp-cli-${randomUUID()}`);
@@ -131,16 +131,21 @@ test('the terminal overview shows every state and fits small terminals without r
     '▄█████',
     '1/5 已连接',
     '❯ Canvas',
-    '登录与命令',
+    '导入到 Agent',
     '退出程序',
     '未登录',
     '需重登',
     '未验证',
     '检查中',
+    '╭─',
+    '╰─',
+    '↑↓ 移动',
+    'Enter 确认',
+    'Esc 退出',
     ...Object.values(services),
   ])
     assert.ok(plain.includes(text), text);
-  assert.doesNotMatch(plain, /L 登录|Q 退出/);
+  assert.doesNotMatch(plain, /L 登录|Q 退出|R 刷新/);
   const menu = renderHome({ ...view, action: 'login' }, 80, 24, 1);
   assert.match(menu, /▾ Canvas.*❯ 登录 Canvas.*查看命令示例.*返回服务列表/s);
   assert.match(renderHome(view, 40, 15, 1), /SJTU-MCP/);
@@ -205,7 +210,7 @@ test('no arguments on a terminal navigate the home page and restore the cursor o
     process.stdin.isRaw = false;
     process.on('exit', () => { if (process.stdin.isRaw) process.exitCode = 1 });
   `;
-  for (const quit of ['\r', 'q', '\x03']) {
+  for (const quit of ['\r', '\x1b', '\x03']) {
     const result = spawnSync(
       process.execPath,
       ['--import', `data:text/javascript,${encodeURIComponent(terminal)}`, entry],

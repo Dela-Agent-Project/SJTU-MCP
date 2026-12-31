@@ -1,14 +1,19 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
-import { canvasQueries } from './canvas.js';
-import { name, safeFailure, version } from './common.js';
-import { formatServices, search } from './directory.js';
-import { jcourseQueries } from './jcourse.js';
-import { mailQueries } from './mail.js';
-import { withSession } from './session.js';
-import { shuiyuanQueries } from './shuiyuan.js';
-import { fetchTimetable, formatTimetable, timetableInput, timetableOutput } from './timetable.js';
+import { name, safeFailure, version } from '../core/common.js';
+import { withSession } from '../core/session.js';
+import { canvasQueries } from '../services/canvas.js';
+import { formatServices, search } from '../services/directory.js';
+import { jcourseQueries } from '../services/jcourse.js';
+import { mailQueries } from '../services/mail.js';
+import { shuiyuanQueries } from '../services/shuiyuan.js';
+import {
+  fetchTimetable,
+  formatTimetable,
+  timetableInput,
+  timetableOutput,
+} from '../services/timetable.js';
 
 export const queries = [...canvasQueries, ...jcourseQueries, ...shuiyuanQueries, ...mailQueries];
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import keyring from '@napi-rs/keyring';
 import { CookieJar } from 'tough-cookie';
-import { logout, saveLogin, withSession } from '../dist/session.js';
+import { logout, saveLogin, withSession } from '../dist/core/session.js';
 
 const site = 'https://i.sjtu.edu.cn/';
 function cookies(account) {

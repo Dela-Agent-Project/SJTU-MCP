@@ -16,12 +16,12 @@ import { test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import keyring from '@napi-rs/keyring';
 import { ImapFlow } from 'imapflow';
-import { revokeAndLogout, status } from '../dist/accounts.js';
-import { safeFailure } from '../dist/common.js';
-import { home as showHome } from '../dist/home.js';
-import { queries } from '../dist/server.js';
-import { logout, saveCredential, withCredential } from '../dist/session.js';
-import { shuiyuanAuthorization } from '../dist/shuiyuan.js';
+import { revokeAndLogout, status } from '../dist/core/accounts.js';
+import { safeFailure } from '../dist/core/common.js';
+import { logout, saveCredential, withCredential } from '../dist/core/session.js';
+import { queries } from '../dist/mcp/server.js';
+import { shuiyuanAuthorization } from '../dist/services/shuiyuan.js';
+import { home as showHome } from '../dist/tui/index.js';
 import { fileBytes, mockImap, webResponse } from '../scripts/mock-services.js';
 
 mockImap(ImapFlow);
@@ -96,7 +96,7 @@ test('home hands input to the selected login, refreshes status, and never echoes
     [/❯ 教学信息服务网.*未登录/, '\x1b[B\r'],
     [/❯ 登录 Canvas/, '\r'],
     [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*在此粘贴/, 'fixture-private-canvas'],
+    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, 'fixture-private-canvas'],
     [/Canvas 访问令牌.*已输入/, '\r'],
     [/✓ Canvas 已连接.*❯ 返回服务列表/s, '\r'],
     [/❯ Canvas.*已连接/, '\r'],
@@ -104,7 +104,7 @@ test('home hands input to the selected login, refreshes status, and never echoes
     [/canvas courses/, '\r'],
     [/❯ 查看命令示例/, '\x1b[A\r'],
     [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*在此粘贴/, '\x03'],
+    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x03'],
     [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b[A\r'],
     [/❯ Canvas.*已连接/, '\x1b[B'.repeat(5)],
     [/❯ 刷新全部状态/, '\r'],
@@ -128,13 +128,13 @@ test('home hands input to the selected login, refreshes status, and never echoes
   assert.equal(fetch.mock.callCount(), 2);
 
   steps.push(
-    [/❯ 教学信息服务网.*未登录.*Canvas.*已连接.*\n +刷新全部状态/s, 'j\r'],
-    [/❯ 查看命令示例/, '\x1b'],
-    [/❯ Canvas.*已连接/, 'l'],
+    [/❯ 教学信息服务网.*未登录.*Canvas.*已连接.*刷新全部状态/s, 'qlrj\x1b[B\x1b[C'],
+    [/❯ 查看命令示例/, '\x1b[A\r'],
     [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*在此粘贴/, '\x1b'],
-    [/❯ Canvas.*已连接.*已取消登录/s, 'r'],
-    [/❯ Canvas.*已连接.*\n +刷新全部状态/s, 'q'],
+    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x1b'],
+    [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b'],
+    [/❯ Canvas.*已连接/, `${'\x1b[B'.repeat(5)}\r`],
+    [/已连接.*❯ 刷新全部状态/s, '\x1b'],
   );
   await showHome();
   assert.deepEqual(steps, []);
@@ -148,10 +148,10 @@ test('direct login guides recover from invalid keys and separate the mail addres
   const { steps, text, input } = terminal(t);
   steps.push(
     [/新建 API Key.*我已有 API Key/s, '\x1b[B\r'],
-    [/选课社区 API Key.*在此粘贴/, 'fixture-private-invalid\r'],
+    [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-invalid\r'],
     [/凭据无效或已过期.*❯ 重新尝试/s, '\r'],
     [/❯ 打开选课社区密钥页/, '\x1b[B\r'],
-    [/选课社区 API Key.*在此粘贴/, 'fixture-private-jcourse\r'],
+    [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-jcourse\r'],
     [/✓ 选课社区 已连接.*❯ 完成/s, '\r'],
   );
   await showHome({ login: 'jcourse' });

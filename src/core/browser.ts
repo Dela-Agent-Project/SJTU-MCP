@@ -1,9 +1,9 @@
 import type { Browser, Cookie as BrowserCookie, Page } from 'playwright-core';
 import { Cookie, CookieJar } from 'tough-cookie';
+import { fetchTimetable } from '../services/timetable.js';
 import { Failure, safeFailure } from './common.js';
 import { checkDirectory, checkKeychain, saveLogin } from './session.js';
 import { jaccount, loginUrl, schoolUrl, teaching } from './teaching.js';
-import { fetchTimetable } from './timetable.js';
 
 type Choice = 'chrome' | 'edge';
 const channels = { chrome: 'chrome', edge: 'msedge' };

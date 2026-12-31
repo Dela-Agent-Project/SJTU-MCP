@@ -1,8 +1,8 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { CookieJar } from 'tough-cookie';
 import { z } from 'zod';
-import { Failure } from './common.js';
-import { teachingPost } from './teaching.js';
+import { Failure } from '../core/common.js';
+import { teachingPost } from '../core/teaching.js';
 
 function shanghaiDay(now: Date) {
   const local = new Intl.DateTimeFormat('en-CA', {

@@ -19,9 +19,9 @@ import { parse as jsonc } from 'jsonc-parser';
 import { parse as toml } from 'smol-toml';
 import stringWidth from 'string-width';
 import { parse as yaml } from 'yaml';
-import { agentTargets, importServer } from '../dist/agents.js';
-import { serverCommand } from '../dist/common.js';
-import { renderHome } from '../dist/home.js';
+import { serverCommand } from '../dist/core/common.js';
+import { agentTargets, importServer } from '../dist/mcp/agents.js';
+import { renderHome } from '../dist/tui/index.js';
 
 function isolatedHome(t) {
   const home = mkdtempSync(join(tmpdir(), 'sjtu-mcp-import-'));
@@ -218,7 +218,7 @@ test('install requires confirmation, supports multi-select and writes only selec
     [/❯ ◻ Codex/, ' \x1b[B\r'],
     [/已选 2\/12/, '\x1b[C'],
     [/❯ 确认导入（2）.*仅勾选/s, '\r'],
-    [/导入结果.*✓ Codex.*✓ Claude Code.*❯ 返回主页/s, 'q'],
+    [/导入结果.*✓ Codex.*✓ Claude Code.*❯ 返回主页/s, '\x03'],
   ];
   const child = spawn(
     process.execPath,
@@ -252,7 +252,7 @@ test('install requires confirmation, supports multi-select and writes only selec
     const [, keys] = steps.shift();
     if (keys === '\r') before = readdirSync(home);
     buffer = '';
-    if (keys === 'q') child.stdin.end(keys);
+    if (keys === '\x03') child.stdin.end(keys);
     else child.stdin.write(keys);
   });
   assert.equal((await exit)[0], 0, errors + buffer.slice(-700));

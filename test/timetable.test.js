@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CookieJar } from 'tough-cookie';
-import { currentSemester, fetchTimetable, timetableInput } from '../dist/timetable.js';
+import { currentSemester, fetchTimetable, timetableInput } from '../dist/services/timetable.js';
 
 const site = 'https://i.sjtu.edu.cn';
 const sso = 'https://jaccount.sjtu.edu.cn';

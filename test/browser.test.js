@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { browserCookies } from '../dist/browser.js';
+import { browserCookies } from '../dist/core/browser.js';
 
 test('conversion keeps host-only, scope and expiry, without unrelated or partitioned browser cookies', () => {
   const row = {

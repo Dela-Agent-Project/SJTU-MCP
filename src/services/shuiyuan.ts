@@ -1,6 +1,7 @@
 import { constants, generateKeyPairSync, privateDecrypt, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { Failure } from './common.js';
+import { Failure } from '../core/common.js';
+import { type Credential, credentials, withCredential } from '../core/session.js';
 import {
   field,
   getJson,
@@ -13,7 +14,6 @@ import {
   query,
   rows,
 } from './queries.js';
-import { type Credential, credentials, withCredential } from './session.js';
 
 const origin = 'https://shuiyuan.sjtu.edu.cn';
 type Access = Credential<'shuiyuan'>;
