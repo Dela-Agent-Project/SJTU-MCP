@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 93 {
-		t.Fatalf("expected 93 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 94 {
+		t.Fatalf("expected 94 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -103,6 +103,11 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		t.Fatalf("teaching week: %+v %v", week, err)
 	}
 
+	notes, err := clientSess.CallTool(ctx, &mcp.CallToolParams{Name: "search_sjtu_course_notes", Arguments: map[string]any{"query": "高数", "category": "math"}})
+	if err != nil || notes.IsError || !strings.Contains(notes.Content[0].(*mcp.TextContent).Text, "MATH1201") {
+		t.Fatalf("course notes: %+v %v", notes, err)
+	}
+
 	// Protected tools fail cleanly with login instructions when signed out.
 	for _, call := range []struct {
 		name string
@@ -127,6 +132,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"search_sjtu_graduate_forms", map[string]any{"category": "work"}, "参数无效"},
 		{"search_sjtu_templates", map[string]any{"category": "external"}, "参数无效"},
 		{"search_sjtu_templates", map[string]any{"page": 0}, "参数无效"},
+		{"search_sjtu_course_notes", map[string]any{"page": 0}, "参数无效"},
+		{"search_sjtu_course_notes", map[string]any{"category": "wrong"}, "参数无效"},
 		{"list_sjtu_career_events", map[string]any{"kind": "other"}, "参数无效"},
 		{"list_sjtu_career_events", map[string]any{"page": 0}, "参数无效"},
 		{"search_sjtu_job_postings", map[string]any{"kind": "talk"}, "参数无效"},

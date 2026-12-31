@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 93 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 94 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -114,6 +114,8 @@ SJTU-MCP 提供 93 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ### 学生社区
 
+`search_sjtu_course_notes` 离线检索 7 个学生仓库中的 65 个课程笔记入口。支持按学科筛选，可以查课号、课名和常用简称。只列来源和 GitHub 链接，课号、教学内容和考核要求可能已变，请核对本学期课程大纲。
+
 `search_sjtu_student_guides` 搜索 [SJTU Wiki](https://sjtu.wiki/navigation) 和[《上海交通大学生存手册》](https://survivesjtu.gitbook.io/survivesjtumanual)的章节目录，附上来源和原文链接。关键词在本机筛选。学生经验可能过时，选课、推免等政策请核对学校当年通知。
 
 ### 校园网址
@@ -140,8 +142,8 @@ SJTU-MCP 提供 93 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.42 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.42 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.43 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.43 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -218,6 +220,8 @@ sjtu-mcp it read --id wifi/1215/2711 # 用列表返回的编号查正文，图�
 sjtu-mcp hpc search --query "Slurm 环境变量"   # 定位到手册小节
 sjtu-mcp hpc search --topic faq --query 最长运行时间
 sjtu-mcp guides search --query 保研    # 搜索两份学生社区目录，按原文链接阅读
+sjtu-mcp guides notes --query 高数     # 本地查高等数学笔记，不下载文件
+sjtu-mcp guides notes --category cs --query 数据结构
 sjtu-mcp guides search --source wiki --query "本科生 选课"
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
 sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
@@ -291,7 +295,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 93 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 94 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

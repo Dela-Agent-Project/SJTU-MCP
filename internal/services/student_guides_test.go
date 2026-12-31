@@ -3,6 +3,8 @@ package services
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,6 +26,43 @@ const manualIndexSample = `# Title
     - [工科](https://survivesjtu.gitbook.io/survivesjtumanual/story/major/college.md)
   - [外部](https://untrusted.invalid/path.md)
   - [非法](https://survivesjtu.gitbook.io/survivesjtumanual/story/../escape.md)`
+
+func TestCourseNoteCatalog(t *testing.T) {
+	pinned := regexp.MustCompile(`^/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+/(tree|blob)/[0-9a-f]{40}/[^/]+`)
+	seen := map[string]bool{}
+	counts := map[string]int{}
+	for page := 1; page <= 5; page++ {
+		result, _, err := SearchCourseNotes(CourseNotesQuery{Page: &page})
+		if err != nil || result.Total != 65 || len(result.Items) != min(15, 65-(page-1)*15) || page < 5 && (result.NextPage == nil || *result.NextPage != page+1) || page == 5 && result.NextPage != nil {
+			t.Fatalf("page %d: %+v %v", page, result, err)
+		}
+		for _, it := range result.Items {
+			u, err := url.Parse(it.URL)
+			if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || !pinned.MatchString(u.Path) || !strings.HasPrefix(u.Path, "/"+it.Source+"/") || strings.Contains(u.Path, "/../") || seen[it.URL] || it.Title == "" || it.Section == "" {
+				t.Fatal(it)
+			}
+			seen[it.URL] = true
+			counts[it.Section]++
+		}
+	}
+	if len(counts) != 6 || len(seen) != 65 {
+		t.Fatal(counts)
+	}
+	for term, want := range map[string]string{"数分Ⅱ": "MA1204", "高数Ⅰ": "MATH1201", "高数 II": "MATH1202", "大学物理Ⅲ": "PHY1253", "高数": "MATH1202", "计网": "CS339", "ＣＳ０５０１ 数据结构": "CS0501", "线代": "线性代数", "C++": "程序设计", "计组": "CS2307"} {
+		out, text, err := SearchCourseNotes(CourseNotesQuery{Query: term})
+		if err != nil || len(out.Items) == 0 || !strings.Contains(text, want) {
+			t.Fatalf("%s: %s %v", term, text, err)
+		}
+	}
+	first, _, err := SearchCourseNotes(CourseNotesQuery{Query: "数分Ⅰ"})
+	if err != nil || first.Total != 1 || !strings.Contains(first.Items[0].Title, "（I）") {
+		t.Fatal(first, err)
+	}
+	out, _, err := SearchCourseNotes(CourseNotesQuery{Category: "math", Query: "操作系统"})
+	if err != nil || out.Total != 0 || out.Items == nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+}
 
 func TestStudentGuideIndexes(t *testing.T) {
 	wiki, manual := wikiIndexSample, manualIndexSample

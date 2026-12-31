@@ -83,7 +83,7 @@ func HelpText() string {
   mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
   it                 查交大信息服务指南和常见问题（无需登录）
   hpc                检索交我算超算平台用户手册（无需登录）
-  guides             搜索 SJTU Wiki 和交大生存手册的目录（无需登录）
+  guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
@@ -688,6 +688,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "guides":
 		return `sjtu-mcp guides  学生社区经验目录（无需登录）
+  guides notes [--category all|math|cs|ai|ee|physics|general] [--query 课程号或名称] [--page 页码]
+    本机检索学生公开分享的往年课程笔记，返回 GitHub 来源链接。试试 guides notes --query 高数
   guides search [--query 关键词] [--source wiki|manual] [--page 页码]
     例如 guides search --query "本科生 选课" --source wiki
     默认搜索两份目录，返回标题、上级栏目和原文链接。政策请核对校方最新通知
@@ -936,8 +938,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "guides search", "hpc search", "graduate forms", "templates search":
-		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides", "topic": svcName == "hpc", "category": svcName == "graduate" || svcName == "templates", "query": true, "page": true}, map[string]bool{"json": true})
+	case "guides notes", "guides search", "hpc search", "graduate forms", "templates search":
+		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides" && action == "search", "topic": svcName == "hpc", "category": svcName == "graduate" || svcName == "templates" || action == "notes", "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -959,7 +961,11 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		case "hpc":
 			data, text, err = svc.SearchHPCDocs(ctx, services.HPCQuery{Topic: pf.values["topic"], Query: pf.values["query"], Page: pageNum})
 		case "guides":
-			data, text, err = svc.SearchStudentGuides(ctx, services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"], Page: pageNum})
+			if action == "notes" {
+				data, text, err = services.SearchCourseNotes(services.CourseNotesQuery{Category: pf.values["category"], Query: pf.values["query"], Page: pageNum})
+			} else {
+				data, text, err = svc.SearchStudentGuides(ctx, services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"], Page: pageNum})
+			}
 		}
 		if err != nil {
 			return err

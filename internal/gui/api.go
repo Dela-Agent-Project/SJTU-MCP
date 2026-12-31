@@ -344,9 +344,10 @@ func (a *API) Meta() AppMeta {
 			{
 				ID:    "guides",
 				Group: "学生社区",
-				Name:  "校园经验目录",
-				Tags:  "SJTU Wiki · 交大生存手册",
+				Name:  "课程笔记与校园经验",
+				Tags:  "课程笔记 · SJTU Wiki · 交大生存手册",
 				Tools: []ToolMeta{
+					{Name: "search_sjtu_course_notes", Description: "按学科、课程号或名称离线查学生公开分享的往年笔记。"},
 					{Name: "search_sjtu_student_guides", Description: "搜索学生编写的章节和原文链接。现行政策请以学校通知为准。"},
 				},
 			},

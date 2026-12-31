@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 93 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 94 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -158,6 +158,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **开源镜像**。按项目名合并 SJTUG [同步目录](https://mirror.sjtu.edu.cn/api/lug-summary.json)和[帮助目录](https://mirror.sjtu.edu.cn/docs)。区分上次成功与上次尝试结束，时间转为北京时间。只有帮助的项目不推测运行状态。仓库地址只使用镜像站的三个已知站点，帮助链接限镜像站和教育网镜像帮助站。不改本机软件源。
 - **信息服务指南**。按[网络信息中心](https://net.sjtu.edu.cn/)的 17 项服务做本地目录。选中服务后仅读取当前标签对应的站内文章列表，排除页面中残留的旧栏目。网络短信仅有外部帮助，保留官网入口。读文章时再次核对列表、编号与标题。只返回纯文本和更新时间，不加载图片、附件或执行页面脚本。
 
+- **往年课程笔记**。离线目录来自 [AI-SJTU](https://github.com/aisjtu/aisjtu.github.io)、[glimmeringlight](https://github.com/glimmeringlight/sjtu-notes)、[HengtaoWu](https://github.com/HengtaoWu/sjtu-cs-archive)、[UNIkeEN](https://github.com/UNIkeEN/course-notes)、[YanjieZe](https://github.com/YanjieZe/SJTU_Course_Notes)、[Galaxies99](https://github.com/Galaxies99/SJTU-course-notes)、[kxxwz](https://github.com/kxxwz/SJTU-Courses)。只保留学科、课名、来源、核对过的提交和文件或目录路径，不保存笔记正文。更新时用 [Git Trees](https://docs.github.com/en/rest/git/trees#get-a-tree) 对照路径，排除空目录与占位页。学生资料可能过时，请尊重原作者的使用条件。
 - **校园经验目录**。从 [SJTU Wiki 导航](https://sjtu.wiki/navigation)的侧栏和[生存手册公开目录](https://survivesjtu.gitbook.io/survivesjtumanual/llms.txt)提取章节层级。按[手册声明](https://survivesjtu.gitbook.io/survivesjtumanual/xu/sheng-ming)只提供检索和原文入口，不复制正文。忽略标题中明确标注 TODO 的草稿入口，保留其已命名的子章节。某个来源暂不可用时，结果标注缺失来源。
 
 ### 6. Agent 配置
