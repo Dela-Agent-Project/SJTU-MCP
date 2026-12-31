@@ -3,7 +3,9 @@ package gui
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -14,6 +16,23 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/webview"
 )
+
+const (
+	// RepoURL points to the public source repository.
+	RepoURL = "https://github.com/Dela-Agent-Project/SJTU-MCP"
+	// WebsiteURL will point to the official project website once published.
+	WebsiteURL = ""
+)
+
+// UpdateInfo reports the result of checking for application updates.
+type UpdateInfo struct {
+	CurrentVersion string `json:"currentVersion"`
+	LatestVersion  string `json:"latestVersion,omitempty"`
+	Available      bool   `json:"available"`
+	Configured     bool   `json:"configured"`
+	DownloadURL    string `json:"downloadUrl,omitempty"`
+	Message        string `json:"message"`
+}
 
 // LoginProgressEvent streams teaching WebView login updates to the frontend.
 type LoginProgressEvent struct {
@@ -43,6 +62,10 @@ type ServiceMeta struct {
 type AppMeta struct {
 	Name          string        `json:"name"`
 	Version       string        `json:"version"`
+	OS            string        `json:"os"`
+	Arch          string        `json:"arch"`
+	RepoURL       string        `json:"repoUrl"`
+	WebsiteURL    string        `json:"websiteUrl"`
 	InitialTab    string        `json:"initialTab"`
 	Command       string        `json:"command"`
 	Args          []string      `json:"args"`
@@ -93,6 +116,10 @@ func (a *API) Meta() AppMeta {
 	return AppMeta{
 		Name:          core.AppName,
 		Version:       core.Version,
+		OS:            runtime.GOOS,
+		Arch:          runtime.GOARCH,
+		RepoURL:       RepoURL,
+		WebsiteURL:    WebsiteURL,
 		InitialTab:    a.initialTab,
 		Command:       spec.Command,
 		Args:          spec.Args,
@@ -306,6 +333,53 @@ func (a *API) RunDoctor() webview.DoctorReport {
 	return webview.RunDoctor(a.svc.Store)
 }
 
+// SetZoom applies a native WebView zoom factor clamped to [0.75, 1.5].
+func (a *API) SetZoom(ctx context.Context, factor float64) float64 {
+	if math.IsNaN(factor) || math.IsInf(factor, 0) {
+		factor = 1
+	}
+	if factor < 0.75 {
+		factor = 0.75
+	}
+	if factor > 1.5 {
+		factor = 1.5
+	}
+	factor = math.Round(factor*100) / 100
+	if win := mygo.CallerWindow(ctx); win != nil && win.Page() != nil {
+		win.Page().SetZoomFactor(factor)
+	}
+	return factor
+}
+
+// GetZoom returns the current native WebView zoom factor.
+func (a *API) GetZoom(ctx context.Context) float64 {
+	if win := mygo.CallerWindow(ctx); win != nil && win.Page() != nil {
+		if z := win.Page().ZoomFactor(); z > 0 {
+			return math.Round(z*100) / 100
+		}
+	}
+	return 1
+}
+
+// CheckUpdate checks for newer releases. Until an update feed is configured,
+// it reports the current version cleanly without making unconfigured requests.
+func (a *API) CheckUpdate(_ context.Context) UpdateInfo {
+	return UpdateInfo{
+		CurrentVersion: core.Version,
+		Available:      false,
+		Configured:     false,
+		Message:        "暂未配置更新源，接入发布接口后可在此检查新版本。",
+	}
+}
+
+// OpenWebsite opens the configured official website in the default browser.
+func (a *API) OpenWebsite() error {
+	if WebsiteURL == "" {
+		return core.NewFailure(core.ErrUsage)
+	}
+	return a.OpenExternal(WebsiteURL)
+}
+
 var openExternalURL = mygo.Shell.OpenExternal
 
 func (a *API) OpenExternal(rawURL string) error {
@@ -318,6 +392,11 @@ func (a *API) OpenExternal(rawURL string) error {
 		host == "sjtu.edu.cn" ||
 		host == "course.sjtu.plus" ||
 		host == "github.com"
+	if !allowed && WebsiteURL != "" {
+		if wu, err := url.Parse(WebsiteURL); err == nil && strings.EqualFold(wu.Hostname(), host) {
+			allowed = true
+		}
+	}
 	if !allowed {
 		return core.NewFailure(core.ErrUsage)
 	}

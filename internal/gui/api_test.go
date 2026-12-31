@@ -81,6 +81,31 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
 	}
+	if meta.RepoURL == "" || meta.OS == "" || meta.Arch == "" {
+		t.Fatalf("expected repo/platform metadata, got %+v", meta)
+	}
+
+	// Verify zoom clamping, update placeholder, and unconfigured website guard.
+	ctx := context.Background()
+	if z := api.SetZoom(ctx, 0.2); z != 0.75 {
+		t.Fatalf("expected lower clamp 0.75, got %v", z)
+	}
+	if z := api.SetZoom(ctx, 2.5); z != 1.5 {
+		t.Fatalf("expected upper clamp 1.5, got %v", z)
+	}
+	if z := api.SetZoom(ctx, 1.1); z != 1.1 {
+		t.Fatalf("expected zoom 1.1, got %v", z)
+	}
+	if z := api.GetZoom(ctx); z != 1 {
+		t.Fatalf("expected fallback zoom 1 without window, got %v", z)
+	}
+	upd := api.CheckUpdate(ctx)
+	if upd.CurrentVersion != core.Version || upd.Configured || upd.Message == "" {
+		t.Fatalf("unexpected CheckUpdate result: %+v", upd)
+	}
+	if err := api.OpenWebsite(); err == nil {
+		t.Fatalf("expected OpenWebsite to return error while WebsiteURL is empty")
+	}
 
 	// Ensure MyGO's IPC type validator accepts every exported method signature on *API.
 	mygo.BindAs("TestSJTUAPI", api)
@@ -285,11 +310,10 @@ func runLiveWebViewSmoke() error {
 							_ = os.WriteFile(filepath.Join(captureDir, name), png, 0o600)
 						}
 					}
-					capture("01-services-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('[data-svc-row="canvas"]')?.click();`)
-					capture("02-services-dark.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-svc-row="teaching"]')?.click();`)
-					capture("03-agents-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('#nav button[data-tab="agents"]')?.click();`)
-					capture("04-directory-light.png", `document.querySelector('#nav button[data-tab="directory"]')?.click();`)
-					capture("05-doctor-dark.png", `document.documentElement.dataset.theme='dark'; document.querySelector('#nav button[data-tab="doctor"]')?.click();`)
+					capture("01-settings-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('#nav button[data-tab="settings"]')?.click(); setTimeout(() => document.querySelector('[data-set-action="check-update"]')?.click(), 60);`)
+					capture("02-settings-dark-crimson.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-pref-accent="crimson"]')?.click();`)
+					capture("03-settings-diagnostics.png", `document.documentElement.dataset.theme='light'; document.querySelector('[data-pref-accent="graphite"]')?.click(); document.querySelector('[data-set-tab="diagnostics"]')?.click();`)
+					capture("04-services-blue.png", `document.querySelector('[data-pref-accent="blue"]')?.click(); document.querySelector('#nav button[data-tab="services"]')?.click(); setTimeout(() => document.querySelector('[data-svc-row="canvas"]')?.click(), 60);`)
 				}
 			}()
 		})

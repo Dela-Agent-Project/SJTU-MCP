@@ -1,0 +1,27 @@
+// Typed RPC bridge wrapper over MyGO's injected window.mygo runtime.
+
+function call(method, ...args) {
+  return window.mygo.call(`API.${method}`, ...args);
+}
+
+export const api = {
+  meta: () => call("Meta"),
+  checkAll: () => call("CheckAll"),
+  checkOne: (service) => call("CheckOne", service),
+  loginTeaching: () => call("LoginTeaching"),
+  loginToken: (service, token) => call("LoginToken", service, token),
+  startShuiyuanAuth: () => call("StartShuiyuanAuth"),
+  completeShuiyuanAuth: (cipher) => call("CompleteShuiyuanAuth", cipher),
+  loginMail: (address, password) => call("LoginMail", address, password),
+  logout: (service, revoke = false) => call("Logout", service, revoke),
+  listAgents: () => call("ListAgents"),
+  importAgents: (names) => call("ImportAgents", names),
+  searchDirectory: (query) => call("SearchDirectory", query),
+  runDoctor: () => call("RunDoctor"),
+  setZoom: (factor) => call("SetZoom", factor),
+  getZoom: () => call("GetZoom"),
+  checkUpdate: () => call("CheckUpdate"),
+  openWebsite: () => call("OpenWebsite"),
+  openExternal: (url) => call("OpenExternal", url),
+  onLoginProgress: (fn) => window.mygo.on("sjtu:login-progress", fn),
+};

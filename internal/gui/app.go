@@ -3,6 +3,7 @@ package gui
 import (
 	"embed"
 	"io/fs"
+	"mime"
 
 	"github.com/egoist/mygo"
 
@@ -11,6 +12,15 @@ import (
 
 //go:embed all:web
 var webAssets embed.FS
+
+func init() {
+	// Ensure ES module scripts and stylesheets always receive standard MIME types
+	// even if the host OS registry has custom overrides (common on Windows).
+	_ = mime.AddExtensionType(".js", "text/javascript; charset=utf-8")
+	_ = mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8")
+	_ = mime.AddExtensionType(".css", "text/css; charset=utf-8")
+	_ = mime.AddExtensionType(".svg", "image/svg+xml")
+}
 
 // Run starts the MyGO desktop application with the embedded web frontend.
 func Run(svc *services.Client, initialTab string) error {
@@ -24,10 +34,10 @@ func Run(svc *services.Client, initialTab string) error {
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:           "sjtu-mcp",
-			Width:           820,
-			Height:          620,
-			MinWidth:        620,
-			MinHeight:       460,
+			Width:           840,
+			Height:          640,
+			MinWidth:        640,
+			MinHeight:       480,
 			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
 			URL:             "/",
 		})

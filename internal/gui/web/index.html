@@ -7,130 +7,22 @@
   <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#1a1a1e" media="(prefers-color-scheme: dark)" />
   <title>sjtu-mcp</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles/tokens.css" />
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/styles/layout.css" />
+  <link rel="stylesheet" href="/styles/components.css" />
+  <link rel="stylesheet" href="/styles/views.css" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 8.5 10 4l7 4.5" />
-          <path d="M5 10v5.5M10 9.5v6M15 10v5.5" />
-          <path d="M3.5 16h13" />
-        </svg>
-      </span>
-      <span class="brand-name">sjtu-mcp</span>
-      <span id="app-version" class="brand-ver"></span>
-    </div>
+  <header class="top" id="app-header"></header>
 
-    <nav class="seg" id="nav" role="tablist" aria-label="主导航">
-      <span class="thumb" id="nav-thumb" aria-hidden="true"></span>
-      <button type="button" role="tab" data-tab="services" class="on" aria-selected="true">校园服务</button>
-      <button type="button" role="tab" data-tab="agents" aria-selected="false">AI 助手</button>
-      <button type="button" role="tab" data-tab="directory" aria-selected="false">校园网址</button>
-      <button type="button" role="tab" data-tab="doctor" aria-selected="false">诊断</button>
-    </nav>
-
-    <div class="top-actions">
-      <button type="button" class="icon-btn" id="btn-refresh" title="刷新当前页面" aria-label="刷新">
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3" />
-        </svg>
-      </button>
-      <button type="button" class="icon-btn" id="btn-theme" title="切换浅色 / 深色" aria-label="切换主题">
-        <svg class="ic-sun" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="8" cy="8" r="3" />
-          <path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1" />
-        </svg>
-        <svg class="ic-moon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13.2 9.6A5.4 5.4 0 0 1 6.4 2.8a5.4 5.4 0 1 0 6.8 6.8Z" />
-        </svg>
-      </button>
-    </div>
-  </header>
-
-  <!-- View 1: 校园服务 -->
-  <main class="view" id="view-services" role="tabpanel">
-    <div class="row-head">
-      <span id="services-summary" class="head-note">正在检查连接状态…</span>
-      <div class="head-actions">
-        <button type="button" class="text-btn" id="btn-jump-agents">接入 AI 助手 ›</button>
-      </div>
-    </div>
-
-    <div class="list" id="services-list" aria-live="polite"></div>
-
-    <p class="after-note">凭据按服务独立加密保存在本机钥匙串，直连学校接口，不经第三方中转。</p>
-  </main>
-
-  <!-- View 2: AI 助手 -->
-  <main class="view" id="view-agents" role="tabpanel" hidden>
-    <div class="row-head">
-      <span id="agents-summary" class="head-note">正在扫描本机客户端…</span>
-      <div class="head-actions">
-        <button type="button" class="text-btn" id="btn-select-detected">全选已检测</button>
-        <button type="button" class="pill-btn primary" id="btn-import-agents" disabled>写入配置</button>
-      </div>
-    </div>
-
-    <div class="list" id="agents-list"></div>
-
-    <div class="section-head">
-      <span class="label">手动配置</span>
-      <button type="button" class="text-btn" id="btn-copy-snippet">复制 JSON</button>
-    </div>
-    <pre class="code-box" id="config-snippet"></pre>
-  </main>
-
-  <!-- View 3: 校园网址 -->
-  <main class="view" id="view-directory" role="tabpanel" hidden>
-    <div class="search-wrap">
-      <svg class="search-ic" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-        <circle cx="7" cy="7" r="4.25" />
-        <path d="m10.25 10.25 3.25 3.25" />
-      </svg>
-      <input id="directory-search" class="search-input" type="search" placeholder="筛选交大网址（课表、作业、录像、校历、图书馆…）" autocomplete="off" spellcheck="false" />
-      <button type="button" class="search-clear" id="btn-clear-search" hidden aria-label="清空">✕</button>
-    </div>
-
-    <div class="list" id="directory-list"></div>
-  </main>
-
-  <!-- View 4: 环境诊断 -->
-  <main class="view" id="view-doctor" role="tabpanel" hidden>
-    <div class="row-head">
-      <span class="head-note">运行环境</span>
-      <div class="head-actions">
-        <button type="button" class="text-btn" id="btn-run-doctor">重新检查</button>
-      </div>
-    </div>
-
-    <div class="list" id="doctor-checks"></div>
-
-    <div class="section-head">
-      <span class="label">路径与命令</span>
-    </div>
-    <div class="list" id="doctor-meta">
-      <div class="row kv-row">
-        <span class="kv-k">程序路径</span>
-        <code class="kv-v" id="meta-command"></code>
-        <button type="button" class="text-btn quiet" data-copy-el="meta-command">复制</button>
-      </div>
-      <div class="row kv-row">
-        <span class="kv-k">MCP 命令</span>
-        <code class="kv-v" id="meta-mcp-cmd"></code>
-        <button type="button" class="text-btn quiet" data-copy-el="meta-mcp-cmd">复制</button>
-      </div>
-      <div class="row kv-row">
-        <span class="kv-k">数据目录</span>
-        <code class="kv-v" id="meta-data-home"></code>
-        <button type="button" class="text-btn quiet" data-copy-el="meta-data-home">复制</button>
-      </div>
-    </div>
-  </main>
+  <main class="view" id="view-services" role="tabpanel"></main>
+  <main class="view" id="view-agents" role="tabpanel" hidden></main>
+  <main class="view" id="view-directory" role="tabpanel" hidden></main>
+  <main class="view" id="view-settings" role="tabpanel" hidden></main>
 
   <div class="status-pill" id="status-pill" role="status" aria-live="polite" hidden></div>
 
-  <script src="/app.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
