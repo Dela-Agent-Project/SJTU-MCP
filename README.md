@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 52 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 54 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -46,6 +46,7 @@ SJTU-MCP 提供 52 个 MCP 工具。在「校园服务」中展开任一服务�
 | --- | --- | --- |
 | **图书馆** | 查常规开放表、考试季与节假日通告、分馆在馆人数和统计时间 | `get_sjtu_library_hours`、`search_sjtu_library_notices`、`get_sjtu_library_counts` |
 | **自习教室** | 按教学楼或房间号筛选教室，查看标注座位数和上报人数。来源未注明统计时间，实际开放与空座请现场核对 | `list_sjtu_study_rooms` |
+| **校园餐饮** | 按校区查餐厅，按分区查早餐、午餐、晚餐和有统计时间的就餐指数 | `list_sjtu_canteens`、`get_sjtu_dining_index` |
 | **校园交通** | 查闵行校园巴士双向站序、分站计划时刻和执行日期，查校区间通勤班车乘车要求与时刻表原图 | `list_sjtu_bus_stops`、`get_sjtu_bus_timetable`、`get_sjtu_shuttle_guide` |
 | **校园地图** | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
 | **校园网址目录** | 本地搜索 11 个常用交大站点入口 | `search_sjtu_services` |
@@ -70,8 +71,8 @@ SJTU-MCP 提供 52 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.10 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.10 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.11 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.11 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -113,6 +114,8 @@ sjtu-mcp study rooms --building 上院 --query 201  # 楼名精确匹配，不�
 sjtu-mcp bus stops --query 包玉刚       # 先确认方向和站点编号
 sjtu-mcp bus timetable --direction 顺时针 --id 59  # 核对执行日期，非实时到站
 sjtu-mcp bus guide                    # 徐汇、张江等校区班车指南和时刻表原图
+sjtu-mcp dining list --campus 闵行 --query 二餐
+sjtu-mcp dining index --id 200        # 查看分区和供餐餐次，指数不能推算空座
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
@@ -155,7 +158,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 52 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 54 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

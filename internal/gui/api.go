@@ -219,6 +219,16 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "dining",
+				Group: "校园生活",
+				Name:  "校园餐饮",
+				Tags:  "餐厅目录 · 分区餐次 · 就餐指数",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_canteens", Description: "按校区或名称查交大生活列出的餐厅。"},
+					{Name: "get_sjtu_dining_index", Description: "查供餐餐次、就餐指数及统计时间，过期时不显示指数。"},
+				},
+			},
+			{
 				ID:    "bus",
 				Group: "校园生活",
 				Name:  "校园交通",

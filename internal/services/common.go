@@ -210,6 +210,8 @@ func (c *Client) publicHTML(ctx context.Context, target string) (*html.Node, err
 	return doc, nil
 }
 
+const campusLife = "https://campuslife.sjtu.edu.cn"
+
 // Callers construct the URL from a fixed campus address and validated IDs.
 // Keep public requests isolated even when the supplied client has a cookie jar.
 func (c *Client) publicRequest(ctx context.Context, target string, form url.Values) ([]byte, error) {
@@ -225,7 +227,11 @@ func (c *Client) publicRequest(ctx context.Context, target string, form url.Valu
 	if err != nil {
 		return nil, core.NewFailure(core.ErrUsage)
 	}
-	if form == nil {
+	if form == nil && strings.HasPrefix(target, campusLife+"/api/") {
+		// Campus Life localizes the names and rejects HTML-only requests with HTTP 406.
+		req.Header.Set("Accept-Language", "zh-CN")
+		req.Header.Set("Accept", "application/json")
+	} else if form == nil {
 		req.Header.Set("Accept", "text/html")
 	} else {
 		// Without the AJAX headers the campus map can replace Chinese text with '?'.

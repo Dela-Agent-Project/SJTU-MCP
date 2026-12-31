@@ -16,7 +16,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
-const busSite = "https://campuslife.sjtu.edu.cn/api/v1/shuttle/918484/"
+const busSite = campusLife + "/api/v1/shuttle/918484/"
 const shuttleGuideSite = "https://houqin.sjtu.edu.cn/web/fwdh/jtzn"
 
 var shuttleImage = regexp.MustCompile(`^/web/static/images/user//?[0-9]+/[0-9]{8}/[0-9]+\.(jpg|jpeg|png)$`)

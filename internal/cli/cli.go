@@ -73,6 +73,7 @@ func HelpText() string {
   library            查图书馆开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
   bus                查校园巴士站点、计划时刻和校区班车指南（无需登录）
+  dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -233,7 +234,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -568,6 +569,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "dining":
+		return `sjtu-mcp dining  校园餐饮（无需登录）
+  dining list [--campus 校区] [--query 餐厅名]
+    交大生活就餐指数覆盖的餐厅，如 --campus 闵行 --query 二餐
+  dining index --id 餐厅编号
+    查看分区、供餐餐次和校方指数。非供餐时段、缺失或过期时不推算
+  --json  输出结构化数据`
 	case "bus":
 		return `sjtu-mcp bus  校园交通（无需登录）
   bus stops [--direction 顺时针|逆时针] [--query 站名]
@@ -711,6 +719,30 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "dining list":
+		pf, err := parseStrictFlags(rest, map[string]bool{"campus": true, "query": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ListCanteens(ctx, services.CanteensQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "dining index":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.DiningIndex(ctx, services.CanteenQuery{ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "bus stops":
 		pf, err := parseStrictFlags(rest, map[string]bool{"direction": true, "query": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
