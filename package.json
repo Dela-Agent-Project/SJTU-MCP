@@ -4,6 +4,7 @@
   "description": "上海交大校园服务 CLI 与 MCP · 课表、Canvas、选课社区、水源与交大邮箱（非官方）",
   "license": "UNLICENSED",
   "type": "module",
+  "packageManager": "pnpm@12.31.0",
   "bin": {
     "sjtu-mcp": "dist/index.js"
   },
@@ -14,10 +15,15 @@
     "dist"
   ],
   "scripts": {
+    "dev": "pnpm build && node dist/index.js",
+    "format": "biome format --write src test scripts package.json tsconfig.json biome.json",
+    "format:check": "biome format --error-on-warnings src test scripts package.json tsconfig.json biome.json",
+    "lint": "biome lint --error-on-warnings src test scripts package.json tsconfig.json biome.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.json",
-    "check": "biome check --error-on-warnings src test scripts package.json tsconfig.json biome.json",
-    "prepack": "npm test 1>&2",
-    "test": "npm run check && npm run build && node --test",
+    "test": "pnpm build && node --test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "prepack": "pnpm check 1>&2",
     "verify:package": "node scripts/verify-package.js",
     "verify:live": "node scripts/verify-package.js --live"
   },
@@ -39,7 +45,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@modelcontextprotocol/client": "2.6.0",
-    "@types/node": "26.6.12",
+    "@types/node": "20.19.43",
     "@types/proper-lockfile": "4.1.4",
     "typescript": "7.1.2"
   }

@@ -134,16 +134,25 @@ src/
 
 ### 常用开发命令
 
+开发环境统一使用 Node 24（见 `.node-version`）与 `pnpm`（仍兼容 Node.js 20.19.0 及以上运行环境与 `npx` 直接调用）：
+
 ```sh
-npm ci                                # 安装依赖
-npm run build                         # 清理并编译到 dist/
-npm test                              # Biome 检查 + TypeScript 编译 + 全量单元测试
-npm run verify:package                # 打包并在隔离目录验证 npm 安装、多客户端 MCP 与凭据隔离
+pnpm install                          # 安装依赖
+pnpm dev                              # 编译并启动本地交互式主页
+pnpm format                           # 自动格式化代码
+pnpm format:check                     # 检查代码格式
+pnpm lint                             # 静态代码检查
+pnpm typecheck                        # TypeScript 类型检查
+pnpm build                            # 清理并编译生产代码到 dist/
+pnpm test                             # 编译并运行全量单元测试
+pnpm check                            # 执行格式、Lint、类型检查与单元测试
+pnpm verify:package                   # 打包并在隔离目录验证 npm 安装、多客户端 MCP 与凭据隔离
+pnpm verify:live                      # 真实账号端到端验收
 ```
 
 调试本地编译版本：
 
 ```sh
-node dist/index.js                    # 启动本地 TUI 主页
+pnpm dev                              # 编译并启动本地 TUI 主页
 node dist/index.js config --local     # 生成指向本地 dist/index.js 的 MCP 配置
 ```

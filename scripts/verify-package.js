@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { publicEncrypt } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -30,12 +30,32 @@ const failures = [];
 const privateText =
   /fixture-private-|Bearer\s+[a-z0-9_.~+/-]+|Set-Cookie:|ticket=|npm_[A-Za-z0-9]{30,}/i;
 
+function resolveNpmCli() {
+  const fromEnv = process.env.npm_execpath;
+  if (fromEnv && /npm-cli\.js$/i.test(fromEnv) && existsSync(fromEnv)) return fromEnv;
+  const binDir = dirname(process.execPath);
+  for (const candidate of [
+    join(binDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    join(binDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+const npmCli = resolveNpmCli();
+
 function npm(cwd, ...args) {
-  const result = spawnSync(process.execPath, [process.env.npm_execpath, ...args], {
-    encoding: 'utf8',
-    cwd,
-    timeout: 180000,
-  });
+  const result = npmCli
+    ? spawnSync(process.execPath, [npmCli, ...args], {
+        encoding: 'utf8',
+        cwd,
+        timeout: 180000,
+      })
+    : spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, {
+        encoding: 'utf8',
+        cwd,
+        timeout: 180000,
+      });
   if (result.status !== 0) {
     console.error(result.stderr);
     throw new Error(`npm ${args[0]} failed`);
