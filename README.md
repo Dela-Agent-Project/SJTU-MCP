@@ -2,9 +2,9 @@
 
 # sjtu-mcp
 
-**上海交通大学校园服务本地 MCP Server 与命令行工具（非官方）**
+**上海交通大学校园服务本地 MCP Server、桌面控制台与命令行工具（非官方）**
 
-在本机完成一次登录，就能让 Codex、Claude Code、Cursor、Dela 等 AI 助手直接查课表、看 Canvas 作业、搜选课社区与水源帖子、检索交大邮箱。
+单个原生可执行文件，不依赖 Node.js 或外置浏览器。在本机完成一次登录，就能让 Codex、Claude Code、Cursor、Dela 等 AI 助手直接查课表、看 Canvas 作业、搜选课社区与水源帖子、检索交大邮箱。
 
 </div>
 
@@ -12,16 +12,16 @@
 
 ## 能做什么
 
-`sjtu-mcp` 作为本地 stdio MCP Server 运行：登录凭据全部加密留在你自己的电脑里，AI 助手只通过 18 个结构化工具按需查询，碰不到你的密码、Cookie 或访问令牌。无需安装 Dela 或 Magpie，也可直接作为独立 CLI 使用。
+`sjtu-mcp` 把「校园账号鉴权」和「具体 AI 客户端」拆开：登录凭据全部加密留在你自己的电脑里，AI 助手只通过 18 个结构化 MCP 工具按需查询，碰不到密码、Cookie 或访问令牌。同一个二进制同时提供图形界面、命令行和 stdio MCP Server 三种使用方式。
 
-| 服务               | 能力概览                                         | 登录方式                                   |
-| ------------------ | ------------------------------------------------ | ------------------------------------------ |
-| **教学信息服务网** | 按学期、教学周、星期或上海日期查询本科课表       | 独立 Chrome / Edge 窗口完成 jAccount 认证  |
-| **Canvas**         | 查询课程、作业与提交状态、课程公告、课件链接     | Canvas 个人访问令牌（仅限本人本机使用）    |
-| **选课社区**       | 搜索课程与教师、查看评分分布和同学点评           | 选课社区个人 API Key                       |
-| **水源社区**       | 查看分类、最新主题、关键词搜索与分页读帖         | Discourse 只读授权（需先取得社区书面许可） |
-| **交大邮箱**       | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP）        |
-| **校园网址目录**   | 本地搜索 11 个常用交大站点入口                   | 无需登录                                   |
+| 服务 | 能力概览 | 登录方式 |
+| --- | --- | --- |
+| **教学信息服务网** | 按学期、教学周、星期或上海日期查询本科课表 | 独立原生 WebView 窗口完成 jAccount 认证 |
+| **Canvas** | 查询课程、作业与提交状态、课程公告、课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **选课社区** | 搜索课程与教师、查看评分分布和同学点评 | 选课社区个人 API Key |
+| **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
+| **交大邮箱** | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
+| **校园网址目录** | 本地搜索 11 个常用交大站点入口 | 无需登录 |
 
 > [!NOTE]
 > 除显式下载邮件附件外，所有工具均为只读，不会替你发信、删信、发帖或提交作业。
@@ -30,44 +30,28 @@
 
 ## 快速上手
 
-需要 **Node.js 20.19.0** 及以上版本（推荐 Node.js 22 / 24）。
+### 1. 打开桌面界面并连接服务
 
-### 1. 打开交互式界面并连接服务
+直接双击 `sjtu-mcp`（或在终端运行 `sjtu-mcp` / `sjtu-mcp gui`），即可打开本机桌面控制台：
 
-在终端运行下面这行命令，就会进入引导式主页：
-
-```sh
-npx -y sjtu-mcp@0.100.0
-```
-
-全程只需常用键位，不需要记命令行参数或字母快捷键：
-
-- **`↑` / `↓`**：移动光标选择服务或操作
-- **`Enter`**（或 `→`）：展开菜单、确认选择
-- **`Esc`**（或 `←`）：返回上一级或退出程序
-
-选中需要的校园服务后按 `Enter`，按照三步引导完成登录即可。只用哪项就连接哪项，未连接的服务不会影响其他服务。
+1. 在左侧「校园服务」按需连接你要用的服务（未连接的服务不会影响其他服务）。
+2. 连接教学信息服务网时，程序会弹出系统原生隔离 WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK），不触碰日常浏览器会话，登录验证通过后自动清理临时窗口数据。
+3. Canvas、选课社区、水源社区和交大邮箱均提供分步引导与页面直达按钮。
 
 ### 2. 一键导入到 AI 助手
 
-回到主页选中 **「导入到 Agent」**，或直接运行：
-
-```sh
-npx -y sjtu-mcp@0.100.0 install
-```
-
-用 `Space` 或 `Enter` 勾选信任的客户端，按 `→` 跳到「确认导入」并回车，重启客户端即可在 MCP 列表中看到 `sjtu`。
+在桌面界面切换到「接入 AI 助手」（或直接运行 `sjtu-mcp install`），勾选本机已检测到的客户端并点击「写入所选配置」，重启客户端即可在 MCP 列表中看到 `sjtu`。
 
 现已内置自动识别与无损合并的 12 款客户端：Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含国内版 Qoder CN）、OpenCode、Gemini CLI、Cursor、GitHub Copilot CLI。
 
-> WorkBuddy 用户导入后需在其 MCP 设置里手动启用 `sjtu`。其他客户端可运行 `npx -y sjtu-mcp@0.100.0 config` 获取标准配置，合并到 `mcpServers` 中：
+> WorkBuddy 用户导入后需在其 MCP 设置里手动启用 `sjtu`。其他客户端可运行 `sjtu-mcp config` 获取指向当前可执行文件的标准配置，合并到 `mcpServers` 中：
 
 ```json
 {
   "mcpServers": {
     "sjtu": {
-      "command": "npx",
-      "args": ["-y", "sjtu-mcp@0.100.0"]
+      "command": "/path/to/sjtu-mcp",
+      "args": ["mcp"]
     }
   }
 }
@@ -85,11 +69,18 @@ npx -y sjtu-mcp@0.100.0 install
 
 ## 命令行速查
 
-如果习惯全局安装，可运行 `npm install -g sjtu-mcp@0.100.0`，之后直接用 `sjtu-mcp`（不安装则将开头的 `sjtu-mcp` 替换为 `npx -y sjtu-mcp@0.100.0`）。
+除了桌面界面，所有功能也都可以通过命令行直接调用：
 
 ```sh
-# 环境检查、登录与状态
-sjtu-mcp doctor                       # 检查本地目录、系统钥匙串和浏览器
+# 界面、MCP 与环境检查
+sjtu-mcp                              # 打开桌面控制台（被管道拉起时自动进入 stdio MCP 模式）
+sjtu-mcp gui                          # 显式打开桌面控制台
+sjtu-mcp install                      # 直接打开「接入 AI 助手」标签页
+sjtu-mcp mcp                          # 显式启动 stdio MCP Server
+sjtu-mcp config                       # 打印当前可执行文件的通用 MCP JSON 配置
+sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与原生 WebView 状态
+
+# 登录、状态与退出
 sjtu-mcp login [服务]                  # 默认教务网，可选 canvas / jcourse / shuiyuan / mail
 sjtu-mcp status [服务]                 # 在线检查各服务连接状态（支持 --json）
 sjtu-mcp logout [服务]                 # 清除单项或全部本机凭据（水源远端撤销加 --revoke）
@@ -103,14 +94,14 @@ sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp mail search --unread         # 搜索未读邮件
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。所有查询命令均支持 `--json` 输出结构化结果；非教务网服务在自动化脚本中可通过 `login <服务> --stdin` 从管道读入凭据。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果；非教务网服务在脚本场景下可通过 `login <服务> --stdin` 从标准输入读入凭据。
 
 ---
 
 ## 隐私与安全边界
 
-- **凭据只留本机**：每项服务的登录凭据使用独立密钥和 AES-256-GCM 加密文件存放在 `~/.sjtu-mcp/credentials/`（可通过 `SJTU_MCP_HOME` 覆写），密钥交由操作系统钥匙串保管。
-- **不建本地数据缓存**：课表与邮件均为实时查询，仅在你主动执行附件下载时将文件保存到 `~/.sjtu-mcp/downloads/`（单文件上限 50 MiB，不覆盖同名文件）。
+- **凭据只留本机**：每项服务使用独立的系统钥匙串密钥和 AES-256-GCM 密文文件存放在 `~/.sjtu-mcp/credentials/`（可通过 `SJTU_MCP_HOME` 覆写），不写入任何 AI 客户端配置。
+- **不建本地数据缓存**：课表与邮件均为实时查询，仅在你主动执行附件下载时保存到 `~/.sjtu-mcp/downloads/`（单文件上限 50 MiB，不覆盖同名文件）。
 - **只接入可信客户端**：被导入的本地 Agent 会以当前账号权限调用已连接的只读工具，查询结果可能发往所选模型。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -118,41 +109,32 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 
 ## 本地开发
 
+项目使用纯 Go 与 [MyGO](https://github.com/egoist/mygo) 构建，默认无需 CGO、无需 Node.js，也无需安装前端构建链。
+
 ### 目录结构
 
 ```text
-src/
-├── index.ts        # 可执行入口
-├── core/           # 公共基础设施、系统钥匙串会话存储、浏览器登录、教务网续期与账号状态
-├── services/       # 校园服务适配层（课表、Canvas、选课社区、水源、邮箱、网址目录）
-├── mcp/            # Stdio MCP Server 与 Agent 客户端配置无损导入
-├── cli/            # 命令行参数解析与非交互子命令分发
-└── tui/            # 交互式终端界面（主题、引导文案、状态与多视图组件）
+cmd/sjtu-mcp/       # 单二进制入口（自动区分 stdio MCP / 桌面 GUI / CLI）
+internal/
+├── core/           # 公共错误、系统钥匙串 + AES-256-GCM 凭据存储、教务网请求与 901 单点续期
+├── services/       # 五项校园服务适配层（课表、Canvas、选课社区、水源、邮箱）与校园网址目录
+├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 18 个只读 stdio 工具
+├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
+├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
+└── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
 ```
 
 关于整体设计思路和关键实现路径，见 [架构与实现思路](docs/architecture.md)。
 
 ### 常用开发命令
 
-开发环境统一使用 Node 24（见 `.node-version`）与 `pnpm`（仍兼容 Node.js 20.19.0 及以上运行环境与 `npx` 直接调用）：
+需要 Go `1.27.3` 及以上版本（见 `go.mod`）：
 
 ```sh
-pnpm install                          # 安装依赖
-pnpm dev                              # 编译并启动本地交互式主页
-pnpm format                           # 自动格式化代码
-pnpm format:check                     # 检查代码格式
-pnpm lint                             # 静态代码检查
-pnpm typecheck                        # TypeScript 类型检查
-pnpm build                            # 清理并编译生产代码到 dist/
-pnpm test                             # 编译并运行全量单元测试
-pnpm check                            # 执行格式、Lint、类型检查与单元测试
-pnpm verify:package                   # 打包并在隔离目录验证 npm 安装、多客户端 MCP 与凭据隔离
-pnpm verify:live                      # 真实账号端到端验收
-```
-
-调试本地编译版本：
-
-```sh
-pnpm dev                              # 编译并启动本地 TUI 主页
-node dist/index.js config --local     # 生成指向本地 dist/index.js 的 MCP 配置
+go test ./...                         # 运行全部单元测试
+go vet ./...                          # 静态检查
+go build -o bin/sjtu-mcp ./cmd/sjtu-mcp  # 编译单个可执行文件（Windows 为 bin/sjtu-mcp.exe）
+go run ./cmd/sjtu-mcp                 # 直接启动桌面界面
+go run ./cmd/sjtu-mcp doctor          # 直接运行 CLI 子命令
 ```

@@ -9,31 +9,31 @@ jobs:
   verify:
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            node: 20
-            command: pnpm check
-          - os: windows-latest
-            node: 22
-            command: pnpm check
-          - os: windows-latest
-            node: 24
-            command: pnpm verify:package
-          - os: macos-latest
-            node: 26
-            command: pnpm check
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-go@v6
         with:
-          node-version: ${{ matrix.node }}
-          package-manager-cache: false
-      - uses: pnpm/action-setup@v6
-        with:
+          go-version-file: go.mod
           cache: true
-      - run: pnpm install --frozen-lockfile
-      - run: ${{ matrix.command }}
+      - name: Check formatting
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -count=1 ./...
+      - name: Build single binary
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o ./bin/sjtu-mcp ./cmd/sjtu-mcp
