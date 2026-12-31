@@ -43,8 +43,8 @@ SJTU-MCP 提供 31 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.0 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.0 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.1 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.1 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -128,4 +128,6 @@ go run ./cmd/sjtu-mcp                 # 直接启动桌面界面
 go run ./cmd/sjtu-mcp doctor          # 直接运行 CLI 子命令
 ```
 
-图标以 [web/favicon.svg](internal/gui/web/favicon.svg) 为源文件。修改后运行 `go generate ./internal/gui`（需要 Node.js 和 `npx`），即可在 `internal/gui/` 生成带底桌面图标 `icon`、透明底深色轮子 `wheel-ink`、透明底白色轮子 `wheel-white` 的 SVG 和 PNG，以及 Windows 图标资源 `icon_windows_amd64.syso`。日常运行和编译直接使用仓库中的图标。
+图标以 [web/favicon.svg](internal/gui/web/favicon.svg) 为源文件。修改后运行 `go generate ./internal/gui`（需要 Node.js 和 `npx`），可生成带底桌面图标 `icon`、透明底深色轮子 `wheel-ink`、透明底白色轮子 `wheel-white` 的 SVG 和 PNG。
+
+Windows 的 `icon_windows_amd64.syso` 同时包含图标和 [启动清单](internal/gui/app.manifest)。只修改清单时，运行 `go generate -run go-winres ./internal/gui` 并提交更新后的资源文件。日常编译直接使用仓库中的资源。

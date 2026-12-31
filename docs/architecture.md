@@ -51,6 +51,8 @@ MCP 进程读取并解密对应服务的凭据，向校园服务器发起请求�
 
 桌面端通过 MyGO 的 `RequestSingleInstanceLock` 只保留一个主窗口。重复启动时，已有窗口恢复并前置，`install` 还会切换到「接入 Agent」。命令行和 stdio MCP 进程独立运行。
 
+Windows 版保留控制台程序的启动方式，让终端能等待命令执行结束并读取退出状态。Windows 11 24H2 和 Windows Server 2025 起，内嵌的 [控制台分配策略](https://learn.microsoft.com/windows/console/console-allocation-policy) 会阻止双击程序时自动创建终端。更早的系统会忽略这项设置，桌面入口会立即释放只属于自己的控制台，启动时可能短暂闪现。已有终端、命令行和 MCP 管道不受影响。
+
 首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`。Windows 追加用户 PATH，macOS 和 Linux 更新当前 Shell 的启动文件。指定 `SJTU_MCP_HOME` 时只安装到其 `bin/` 子目录，跳过 PATH 设置。
 
 同一时间只有一个进程能更新本地副本。更新前核对版本和 SHA-256 摘要，保留较新版本和用户修改过的文件。旧版被占用时沿用已验证的安装路径。首次安装失败或发现其他同名文件时，程序会提示并临时使用当前可执行文件。

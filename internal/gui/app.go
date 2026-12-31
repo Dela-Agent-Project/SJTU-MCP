@@ -15,14 +15,14 @@ import (
 //go:embed all:web
 var webAssets embed.FS
 
-// Keep the Windows resource in this package so running main.go alone also links it.
+// Keep the Windows icon and launch policy in this package so main.go alone also links them.
 //
 //go:generate node generate-icons.mjs
 //go:generate -command render npx --yes --package=@resvg/resvg-js-cli@2.6.2-beta.1 resvg-js --no-system-font
 //go:generate render wheel-ink.svg wheel-ink.png
 //go:generate render wheel-white.svg wheel-white.png
 //go:generate render icon.svg icon.png
-//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --icon icon.png --manifest none --arch amd64 --out icon
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64 --out icon
 //go:embed icon.png
 var appIcon []byte
 
@@ -54,6 +54,8 @@ func mainWindowOptions() mygo.WindowOptions {
 
 // Run starts the MyGO desktop application with the embedded web frontend.
 func Run(svc *services.Client, initialTab string) error {
+	releaseStandaloneConsole()
+
 	// A downloaded executable and the installed copy must use the same lock.
 	mygo.App.SetName(core.DisplayName)
 	if !mygo.App.RequestSingleInstanceLock() {
