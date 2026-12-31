@@ -208,7 +208,7 @@ func (c *Client) ListCanvasMissing(ctx context.Context, q CanvasMissingQuery) (C
 				return CanvasDeadline{}, false
 			}
 			return canvasDeadline(r.CourseID, r.ID, r.Course.Name, r.Name, r.Due, "缺交")
-		}, CanvasDeadline.matchText)
+		}, func(it CanvasDeadline, needle string) bool { return canvasTextMatches(it.matchText(), needle) })
 	if err != nil {
 		return p, "", err
 	}

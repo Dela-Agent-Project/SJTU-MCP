@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 82 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 83 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -27,6 +27,8 @@ SJTU-MCP 提供 82 个 MCP 工具。在「校园服务」中展开任一服务�
 查“这周有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
 
 找课程资料可先用 `list_canvas_modules` 和 `list_canvas_module_items` 浏览章节。没有章节的课程可直接查 `list_canvas_files` 或 `list_canvas_pages`。**单独阅读正文可能更新章节进度。** Canvas 可能把该页记为已查看。应先告知用户并取得本次确认，再用页面短名 `slug` 调用 `read_canvas_page` 并传 `confirmView=true`。目录查询不取正文。
+
+查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
 查“明天哪几节没课”用 `list_sjtu_free_periods`。结果列出日期、学期、排课记录数和连续空档，不带课程名、教室或教师。它按个人本科课表计算，考试、实践课和调课还要另外确认。看具体课程与地点用 `get_sjtu_timetable`。
 
@@ -117,8 +119,8 @@ SJTU-MCP 提供 82 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.31 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.31 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.32 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.32 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -197,6 +199,8 @@ sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的�
 sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，含已提交项
 sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp canvas quizzes --course 123 # 经典测验的开放、截止、关闭和限时
+sjtu-mcp canvas folders --course 123 --query 复习
+sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
 sjtu-mcp canvas pages --course 123 --query 复习
@@ -245,7 +249,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 82 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 83 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

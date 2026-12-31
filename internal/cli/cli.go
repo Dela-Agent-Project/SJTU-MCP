@@ -754,8 +754,10 @@ func serviceHelpText(svcName string) string {
     查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程公告
-  canvas files --course <值> [--query <值>] [--page <值>] [--limit <值>]
-    查询课件与课程文件
+  canvas folders --course 编号 [--folder 父目录编号] [--query 路径关键词] [--page 页码] [--limit 条数]
+    浏览指定课程的文件夹，指定父目录时只列直接子目录
+  canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
+    查课程文件链接，指定目录时只列直接包含的文件
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
   canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -1207,8 +1209,11 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
+	case "canvas assignments", "canvas announcements", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
 		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
+		if action == "files" || action == "folders" {
+			values["folder"] = true
+		}
 		if action == "items" {
 			values["module"] = true
 		}
@@ -1239,8 +1244,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAssignments(ctx, q)
 		case "announcements":
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
-		case "files":
-			data, text, err = svc.ListCanvasFiles(ctx, q)
+		case "files", "folders":
+			folder, parseErr := intFlag(pf.values, "folder")
+			if parseErr != nil {
+				return parseErr
+			}
+			filter := services.CanvasFolderQuery{CanvasCourseQuery: services.CanvasCourseQuery(q)}
+			if folder > 0 {
+				filter.Folder = &folder
+			}
+			if action == "files" {
+				data, text, err = svc.ListCanvasFiles(ctx, filter)
+			} else {
+				data, text, err = svc.ListCanvasFolders(ctx, filter)
+			}
 		case "quizzes":
 			data, text, err = svc.ListCanvasQuizzes(ctx, services.CanvasCourseQuery(q))
 		case "modules":

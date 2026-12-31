@@ -113,13 +113,17 @@ func walkCanvas[Raw any](ctx context.Context, c *Client, token, relPath string, 
 	}
 }
 
+func canvasTextMatches(text, needle string) bool {
+	return needle == "" || strings.Contains(NormalizeSearch(text), needle)
+}
+
 func canvasFetchPage[Raw any, Out any](
 	ctx context.Context,
 	c *Client,
 	relPath string,
 	q CanvasListQuery,
 	convert func(Raw) (Out, bool),
-	matchText func(Out) string,
+	matches func(Out, string) bool,
 ) (CanvasPage[Out], error) {
 	page, needle, err := pageFilter(q.Query, q.Page)
 	if err != nil {
@@ -138,7 +142,7 @@ func canvasFetchPage[Raw any, Out any](
 			if !ok {
 				return false, core.NewFailure(core.ErrResponse)
 			}
-			if needle != "" && !strings.Contains(NormalizeSearch(matchText(item)), needle) {
+			if !matches(item, needle) {
 				return true, nil
 			}
 			if len(result.Items) == limit {
@@ -218,7 +222,9 @@ func (c *Client) ListCanvasCourses(ctx context.Context, q CanvasListQuery) (Canv
 				URL:  fmt.Sprintf("%s/courses/%d", canvasOrigin, r.ID),
 			}, true
 		},
-		func(item CanvasCourse) string { return item.Name + " " + item.Code + " " + item.Term },
+		func(item CanvasCourse, needle string) bool {
+			return canvasTextMatches(item.Name+" "+item.Code+" "+item.Term, needle)
+		},
 	)
 	if err != nil {
 		return page, "", err
@@ -320,7 +326,7 @@ func (c *Client) ListCanvasAssignments(ctx context.Context, q CanvasListQuery) (
 				URL:         fmt.Sprintf("%s/courses/%d/assignments/%d", canvasOrigin, q.Course, r.ID),
 			}, true
 		},
-		func(it CanvasAssignment) string { return it.Name },
+		func(it CanvasAssignment, needle string) bool { return canvasTextMatches(it.Name, needle) },
 	)
 	if err != nil {
 		return page, "", err
@@ -374,7 +380,7 @@ func (c *Client) ListCanvasAnnouncements(ctx context.Context, q CanvasListQuery)
 				URL:      fmt.Sprintf("%s/courses/%d/discussion_topics/%d", canvasOrigin, q.Course, r.ID),
 			}, true
 		},
-		func(it CanvasAnnouncement) string { return it.Title },
+		func(it CanvasAnnouncement, needle string) bool { return canvasTextMatches(it.Title, needle) },
 	)
 	if err != nil {
 		return page, "", err
@@ -385,9 +391,76 @@ func (c *Client) ListCanvasAnnouncements(ctx context.Context, q CanvasListQuery)
 	return page, text, nil
 }
 
+type CanvasFolderQuery struct {
+	CanvasCourseQuery
+	Folder *int `json:"folder,omitempty" jsonschema:"只看这个文件夹的直接子项，使用 list_canvas_folders 返回的同一课程文件夹 id。省略查整门课。"`
+}
+
+type CanvasFolder struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	FullName string `json:"fullName"`
+	ParentID *int   `json:"parentId,omitempty"`
+	Files    *int   `json:"filesCount,omitempty"`
+	Folders  *int   `json:"foldersCount,omitempty"`
+	Locked   bool   `json:"locked,omitempty"`
+	hidden   bool
+}
+
+// Filter within the requested course. Never use a bare folder id to fetch
+// another course, a group folder or a user's personal file area.
+func (c *Client) ListCanvasFolders(ctx context.Context, q CanvasFolderQuery) (CanvasPage[CanvasFolder], string, error) {
+	if q.Course <= 0 || q.Folder != nil && *q.Folder <= 0 {
+		return CanvasPage[CanvasFolder]{}, "", core.NewFailure(core.ErrUsage)
+	}
+	type folder struct {
+		ID          int    `json:"id"`
+		ContextType string `json:"context_type"`
+		ContextID   int    `json:"context_id"`
+		Name        string `json:"name"`
+		FullName    string `json:"full_name"`
+		ParentID    *int   `json:"parent_folder_id"`
+		Files       *int   `json:"files_count"`
+		Folders     *int   `json:"folders_count"`
+		Locked      bool   `json:"locked_for_user"`
+		Hidden      bool   `json:"hidden_for_user"`
+	}
+	path := fmt.Sprintf("courses/%d/folders", q.Course)
+	page, err := canvasFetchPage(ctx, c, path, CanvasListQuery(q.CanvasCourseQuery), func(r folder) (CanvasFolder, bool) {
+		it := CanvasFolder{ID: r.ID, Name: canvasContentText(CleanField(r.Name)), FullName: canvasContentText(CleanField(r.FullName)), ParentID: r.ParentID, Files: r.Files, Folders: r.Folders, Locked: r.Locked, hidden: r.Hidden}
+		ok := r.ContextType == "Course" && r.ContextID == q.Course && it.ID > 0 && it.Name != "" && it.FullName != "" &&
+			(it.ParentID == nil || *it.ParentID > 0 && *it.ParentID != it.ID) && (it.Files == nil || *it.Files >= 0) && (it.Folders == nil || *it.Folders >= 0)
+		return it, ok
+	}, func(it CanvasFolder, needle string) bool {
+		return !it.hidden && (q.Folder == nil || it.ParentID != nil && *it.ParentID == *q.Folder) && canvasTextMatches(it.FullName+" "+it.Name, needle)
+	})
+	if err != nil {
+		return page, "", err
+	}
+	text := FormatRows(page.Items, page.NextPage, func(it CanvasFolder) string {
+		line := fmt.Sprintf("%s  [id=%d]", it.FullName, it.ID)
+		if it.ParentID != nil {
+			line += fmt.Sprintf("  [parentId=%d]", *it.ParentID)
+		}
+		if it.Locked {
+			line += "  [锁定]"
+		}
+		if it.Files != nil {
+			line += fmt.Sprintf("  文件 %d", *it.Files)
+		}
+		if it.Folders != nil {
+			line += fmt.Sprintf("  子文件夹 %d", *it.Folders)
+		}
+		return line
+	})
+	return page, text, nil
+}
+
 // CanvasFile is a projected Canvas course file (never exposing signed verifier download URLs).
 type CanvasFile struct {
-	ID        int    `json:"id"`
+	ID        int `json:"id"`
+	FolderID  int `json:"folderId,omitempty"`
+	hidden    bool
 	Name      string `json:"name"`
 	Size      *int64 `json:"size,omitempty"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
@@ -397,6 +470,8 @@ type CanvasFile struct {
 
 type rawCanvasFile struct {
 	ID            int    `json:"id"`
+	FolderID      int    `json:"folder_id"`
+	Hidden        bool   `json:"hidden_for_user"`
 	DisplayName   string `json:"display_name"`
 	Size          *int64 `json:"size"`
 	UpdatedAt     string `json:"updated_at"`
@@ -404,26 +479,29 @@ type rawCanvasFile struct {
 }
 
 // ListCanvasFiles lists files for a Canvas course.
-func (c *Client) ListCanvasFiles(ctx context.Context, q CanvasListQuery) (CanvasPage[CanvasFile], string, error) {
-	if q.Course <= 0 {
+func (c *Client) ListCanvasFiles(ctx context.Context, q CanvasFolderQuery) (CanvasPage[CanvasFile], string, error) {
+	if q.Course <= 0 || q.Folder != nil && *q.Folder <= 0 {
 		return CanvasPage[CanvasFile]{}, "", core.NewFailure(core.ErrUsage)
 	}
 	path := fmt.Sprintf("courses/%d/files", q.Course)
-	page, err := canvasFetchPage(ctx, c, path, q,
+	page, err := canvasFetchPage(ctx, c, path, CanvasListQuery(q.CanvasCourseQuery),
 		func(r rawCanvasFile) (CanvasFile, bool) {
-			if r.ID <= 0 {
+			if r.ID <= 0 || r.FolderID < 0 || q.Folder != nil && r.FolderID == 0 {
 				return CanvasFile{}, false
 			}
 			return CanvasFile{
-				ID:        r.ID,
-				Name:      CleanField(r.DisplayName),
+				ID:       r.ID,
+				FolderID: r.FolderID, hidden: r.Hidden,
+				Name:      canvasContentText(CleanField(r.DisplayName)),
 				Size:      r.Size,
 				UpdatedAt: CleanField(r.UpdatedAt),
 				Locked:    r.LockedForUser,
 				URL:       fmt.Sprintf("%s/courses/%d/files/%d", canvasOrigin, q.Course, r.ID),
 			}, true
 		},
-		func(it CanvasFile) string { return it.Name },
+		func(it CanvasFile, needle string) bool {
+			return !it.hidden && (q.Folder == nil || it.FolderID == *q.Folder) && canvasTextMatches(it.Name, needle)
+		},
 	)
 	if err != nil {
 		return page, "", err
@@ -433,7 +511,11 @@ func (c *Client) ListCanvasFiles(ctx context.Context, q CanvasListQuery) (Canvas
 		if f.Locked {
 			locked = "[锁定] "
 		}
-		return fmt.Sprintf("%s  %s%s", f.Name, locked, f.URL)
+		folder := ""
+		if f.FolderID > 0 {
+			folder = fmt.Sprintf("  [folder=%d]", f.FolderID)
+		}
+		return fmt.Sprintf("%s%s  %s%s", f.Name, folder, locked, f.URL)
 	})
 	return page, text, nil
 }

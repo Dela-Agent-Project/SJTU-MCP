@@ -192,19 +192,10 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "list_canvas_files",
-		Title:       "Canvas 课程文件",
-		Description: "按名称查课件与课程文件，提供需本人登录的 Canvas 文件页面链接。",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in services.CanvasCourseQuery) (*mcp.CallToolResult, any, error) {
-		data, text, err := svc.ListCanvasFiles(ctx, services.CanvasListQuery(in))
-		if err != nil {
-			res, _ := errResult(err)
-			return res, nil, nil
-		}
-		return textResult(text), data, nil
-	})
+	addReadTool(server, "list_canvas_folders", "Canvas · 课程文件夹",
+		"按课程查文件夹路径、父目录编号及 Canvas 标注的文件数量。folder 只看直接子文件夹。将返回的 id 传给 list_canvas_files 的 folder 查看目录内文件。仅查指定课程，不读取个人网盘。", svc.ListCanvasFolders)
+	addReadTool(server, "list_canvas_files", "Canvas 课程文件",
+		"按文件名查课件，可用同一课程的 folder 限定直接包含的文件。提供需本人登录的 Canvas 页面链接，不下载文件。锁定和隐藏项目可能导致数量与目录标注不同。", svc.ListCanvasFiles)
 
 	addCalendarTool(server, "export_canvas_deadline_calendar", "Canvas · 导出作业日历",
 		"仅在用户明确要求保存作业日历后调用。告知 .ics 会在本机明文保存课程名、作业名、截止时间并取得本次确认，再传 confirmSave=true。包含指定范围内的已提交作业。请转述 note 中未查到的课程和缺少截止时间的情况。导入后不会自动更新。", svc.ExportCanvasCalendar)

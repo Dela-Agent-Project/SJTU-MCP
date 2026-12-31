@@ -119,7 +119,7 @@ func TestCanvasPaginationIsolationAndProjection(t *testing.T) {
 		t.Fatalf("unexpected assignment 1: %+v", assigns.Items[1])
 	}
 	// Single-course 401 checks profile and yields denied instead of expired.
-	if _, _, err := client.ListCanvasFiles(ctx, CanvasListQuery{Course: 999}); !core.IsFailureCode(err, core.ErrDenied) {
+	if _, _, err := client.ListCanvasFiles(ctx, CanvasFolderQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 999}}); !core.IsFailureCode(err, core.ErrDenied) {
 		t.Fatalf("expected denied for forbidden course, got %v", err)
 	}
 	// Foreign pagination Link must be rejected.

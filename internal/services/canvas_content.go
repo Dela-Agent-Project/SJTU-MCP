@@ -49,7 +49,7 @@ func (c *Client) ListCanvasModules(ctx context.Context, q CanvasCourseQuery) (Ca
 		it := CanvasModule{ID: r.ID, Name: canvasContentText(CleanField(r.Name)), Position: r.Position, State: CleanField(r.State), Count: r.Count,
 			URL: fmt.Sprintf("%s/courses/%d/modules#module_%d", canvasOrigin, q.Course, r.ID)}
 		return it, it.ID > 0 && it.Name != "" && it.Position >= 0 && (it.Count == nil || *it.Count >= 0)
-	}, func(it CanvasModule) string { return it.Name })
+	}, func(it CanvasModule, needle string) bool { return canvasTextMatches(it.Name, needle) })
 	if err != nil {
 		return out, "", err
 	}
@@ -109,7 +109,7 @@ func (c *Client) ListCanvasModuleItems(ctx context.Context, q CanvasModuleItemsQ
 			it.Slug = r.Slug
 		}
 		return it, true
-	}, func(it CanvasModuleItem) string { return it.Title })
+	}, func(it CanvasModuleItem, needle string) bool { return canvasTextMatches(it.Title, needle) })
 	if err != nil {
 		return p, "", err
 	}
@@ -210,7 +210,7 @@ func (c *Client) ListCanvasPages(ctx context.Context, q CanvasCourseQuery) (Canv
 	path := fmt.Sprintf("courses/%d/pages", q.Course)
 	p, err := canvasFetchPage(ctx, c, path, CanvasListQuery(q), func(r rawCanvasPage) (CanvasWikiPage, bool) {
 		return r.summary(q.Course)
-	}, func(it CanvasWikiPage) string { return it.Title })
+	}, func(it CanvasWikiPage, needle string) bool { return canvasTextMatches(it.Title, needle) })
 	if err != nil {
 		return p, "", err
 	}

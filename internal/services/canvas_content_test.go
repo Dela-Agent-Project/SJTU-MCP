@@ -9,6 +9,91 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
+func TestCanvasCourseFolderScopeAndPaging(t *testing.T) {
+	const folders = `[{"id":1,"name":"course files","full_name":"course files","context_id":8,"context_type":"Course","parent_folder_id":null},
+	{"id":2,"name":"PDF","full_name":"course files/PDF","context_id":8,"context_type":"Course","parent_folder_id":1,"folders_count":1,"files_count":2,"files_url":"secret-marker"},
+	{"id":3,"name":"复习","full_name":"course files/PDF/复习","context_id":8,"context_type":"Course","parent_folder_id":2,"locked_for_user":true},
+	{"id":5,"name":"复习","full_name":"course files/复习","context_id":8,"context_type":"Course","parent_folder_id":1},
+	{"id":4,"name":"secret-marker","full_name":"course files/secret-marker","context_id":8,"context_type":"Course","parent_folder_id":1,"hidden_for_user":true}]`
+	c := canvasFixture(t, func(req *http.Request) (*http.Response, error) {
+		switch req.URL.RequestURI() {
+		case "/api/v1/courses/8/folders?per_page=50":
+			return jsonResp(200, folders), nil
+		case "/api/v1/courses/8/files?per_page=50":
+			r := jsonResp(200, `[{"id":41,"folder_id":3,"display_name":"secret-marker.pdf"},{"id":42,"folder_id":2,"hidden_for_user":true,"display_name":"secret-marker.pdf"},
+				{"id":43,"folder_id":2,"display_name":"A.PDF https://oc.sjtu.edu.cn/files/43?verifier=secret-marker","url":"secret-marker"}]`)
+			r.Header.Set("Link", `<https://oc.sjtu.edu.cn/api/v1/courses/8/files?page=2&per_page=50>; rel="next"`)
+			return r, nil
+		case "/api/v1/courses/8/files?page=2&per_page=50":
+			return jsonResp(200, `[{"id":44,"folder_id":2,"display_name":"课件.txt"},{"id":45,"folder_id":2,"display_name":"复习.pdf","locked_for_user":true}]`), nil
+		default:
+			t.Fatal(req.URL)
+			return nil, nil
+		}
+	})
+	q := CanvasFolderQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8}}
+	p, text, err := c.ListCanvasFolders(t.Context(), q)
+	raw, _ := json.Marshal(p)
+	if err != nil || len(p.Items) != 4 || p.Items[0].ParentID != nil || p.Items[2].ParentID == nil || *p.Items[2].ParentID != 2 || !strings.Contains(text, "文件 2") || !strings.Contains(text, "[锁定]") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	q.Folder, q.Query = new(2), "复习"
+	p, text, err = c.ListCanvasFolders(t.Context(), q)
+	if err != nil || len(p.Items) != 1 || p.Items[0].ID != 3 || !strings.Contains(text, "[parentId=2]") || strings.Contains(text, "[parentId=1]") {
+		t.Fatal(p, text, err)
+	}
+	q.Folder, q.Query = new(1), "ｐｄｆ"
+	p, text, err = c.ListCanvasFolders(t.Context(), q)
+	if err != nil || len(p.Items) != 1 || p.Items[0].ID != 2 || !strings.Contains(text, "course files/PDF") {
+		t.Fatal(p, text, err)
+	}
+	q.Folder, q.Limit = new(2), 1
+	f, text, err := c.ListCanvasFiles(t.Context(), q)
+	raw, _ = json.Marshal(f)
+	if err != nil || len(f.Items) != 1 || f.Items[0].ID != 43 || f.Items[0].FolderID != 2 || f.NextPage == nil || *f.NextPage != 2 || strings.Contains(string(raw)+text, "secret-marker") || !strings.Contains(text, "https://oc.sjtu.edu.cn/courses/8/files/43") {
+		t.Fatal(f, text, err)
+	}
+	q.Page = 2
+	f, text, err = c.ListCanvasFiles(t.Context(), q)
+	if err != nil || len(f.Items) != 1 || f.Items[0].ID != 45 || !f.Items[0].Locked || f.NextPage != nil || !strings.Contains(text, "[锁定]") {
+		t.Fatal(f, text, err)
+	}
+	q.Page, q.Folder = 1, new(99)
+	f, _, err = c.ListCanvasFiles(t.Context(), q)
+	if err != nil || len(f.Items) != 0 || f.NextPage != nil {
+		t.Fatal(f, err)
+	}
+}
+
+func TestCanvasFolderContextAndInvalidID(t *testing.T) {
+	data := ""
+	calls := 0
+	c := canvasFixture(t, func(req *http.Request) (*http.Response, error) { calls++; return jsonResp(200, data), nil })
+	for _, q := range []CanvasFolderQuery{{}, {CanvasCourseQuery: CanvasCourseQuery{Course: 8}, Folder: new(0)}, {CanvasCourseQuery: CanvasCourseQuery{Course: 8}, Folder: new(-1)}} {
+		if _, _, err := c.ListCanvasFolders(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal(q, err)
+		}
+		if _, _, err := c.ListCanvasFiles(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal(q, err)
+		}
+	}
+	q := CanvasFolderQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8}, Folder: new(2)}
+	for _, data = range []string{
+		`[{"id":1,"name":"personal","full_name":"personal","context_id":8,"context_type":"User"}]`,
+		`[{"id":1,"name":"unrelated","full_name":"unrelated","context_id":9,"context_type":"Course"}]`,
+		`[{"id":1,"name":"bad","full_name":"bad","context_id":8,"context_type":"Course","parent_folder_id":1}]`,
+		`[{"id":1,"name":"bad","full_name":"bad","context_id":8,"context_type":"Course","files_count":-1}]`,
+	} {
+		if p, text, err := c.ListCanvasFolders(t.Context(), q); !core.IsFailureCode(err, core.ErrResponse) || len(p.Items) != 0 || text != "" {
+			t.Fatal(p, text, err)
+		}
+	}
+	data = `[{"id":1,"display_name":"missing-folder-id"}]`
+	if f, text, err := c.ListCanvasFiles(t.Context(), q); !core.IsFailureCode(err, core.ErrResponse) || len(f.Items) > 0 || text != "" {
+		t.Fatal(f, text, err)
+	}
+}
+
 func TestCanvasContentNavigation(t *testing.T) {
 	c := canvasFixture(t, func(req *http.Request) (*http.Response, error) {
 		if req.URL.Query().Get("per_page") != "50" || req.URL.Query().Has("student_id") || req.URL.Query().Has("include[]") {

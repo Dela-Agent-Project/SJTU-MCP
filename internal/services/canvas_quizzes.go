@@ -66,7 +66,7 @@ func (c *Client) ListCanvasQuizzes(ctx context.Context, q CanvasCourseQuery) (Ca
 			item.Kind = "调查"
 		}
 		return item, item.ID > 0 && item.Title != "" && (r.Questions == nil || *r.Questions >= 0) && (r.Minutes == nil || *r.Minutes >= 0) && (r.Attempts == nil || *r.Attempts >= -1)
-	}, func(it CanvasQuiz) string { return it.Title })
+	}, func(it CanvasQuiz, needle string) bool { return canvasTextMatches(it.Title, needle) })
 	if core.IsFailureCode(err, core.ErrNotFound) {
 		return CanvasPage[CanvasQuiz]{}, "", &core.Failure{Code: core.ErrNotFound, Message: "未找到该课程的测验列表。请核对课程编号，也可查看课程作业或章节中的测验入口。"}
 	}
