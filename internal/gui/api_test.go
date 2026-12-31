@@ -532,7 +532,8 @@ func runLiveWebViewSmoke() error {
 					toggle();
 					const list = document.querySelector('[data-editor="teaching"] .tool-list');
 					const names = [...list.querySelectorAll('dt code')].map(el => el.textContent);
-					const ok = names.length === 14 && names[0] === 'get_sjtu_timetable' &&
+					const ok = names.length === 15 && names[0] === 'get_sjtu_timetable' &&
+						names.includes('list_sjtu_free_periods') &&
 						names.includes('gpa') && names.includes('teaching_progress') &&
 						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
 					toggle();
@@ -551,6 +552,7 @@ func runLiveWebViewSmoke() error {
 						const editor = group.querySelector('[data-editor="' + id + '"]');
 						const tools = editor?.querySelectorAll('[data-copy-tool]');
 						const ok = tools?.length > 0 && (id !== 'news' || tools.length === 2) &&
+							(id !== 'jwc' || editor.querySelector('[data-copy-tool="get_sjtu_class_times"]')) &&
 							!editor.querySelector('form, input, button');
 						toggle();
 						return ok && !group.querySelector('.editor');

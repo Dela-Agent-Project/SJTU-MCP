@@ -172,8 +172,9 @@ func (a *API) Meta() AppMeta {
 				ID:    "jwc",
 				Group: "教学与资讯",
 				Name:  "教务处",
-				Tags:  "教学通知 · 办事指南 · 历年校历",
+				Tags:  "上课时间 · 教学通知 · 指南与校历",
 				Tools: []ToolMeta{
+					{Name: "get_sjtu_class_times", Description: "查看各节次起止时间和晚上三节连上安排。"},
 					{Name: "list_jwc_notices", Description: "按栏目和标题查看公开通知、指南或历年校历。"},
 					{Name: "read_jwc_notice", Description: "阅读教务处正文，查看原文与附件链接。"},
 				},
@@ -269,6 +270,7 @@ func (a *API) Meta() AppMeta {
 				Summary: "用独立窗口登录 jAccount，查询课表、考试、成绩、修业进度和开课信息，下载培养方案原件。",
 				Tools: []ToolMeta{
 					{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科课表，查看课程、教师、上课时间和地点。"},
+					{Name: "list_sjtu_free_periods", Description: "查看某天本科课表上未排课的连续节次。"},
 					{Name: "exam_schedule", Description: "查询当前或指定学期已公布的考试时间、校区、考场和考核方式。"},
 					{Name: "grades", Description: "查看本人成绩、学分及绩点，支持按学期筛选。"},
 					{Name: "grade_details", Description: "查询一门课的总评和各项成绩。"},

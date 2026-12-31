@@ -62,6 +62,8 @@ type TimetableItem struct {
 	Weekday    int    `json:"weekday"`
 	Date       string `json:"date,omitempty"`
 	Periods    string `json:"periods,omitempty"`
+	StartTime  string `json:"startTime,omitempty"`
+	EndTime    string `json:"endTime,omitempty"`
 	Weeks      string `json:"weeks,omitempty"`
 	Campus     string `json:"campus,omitempty"`
 	Classroom  string `json:"classroom,omitempty"`
@@ -377,6 +379,7 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 		if periods == "" {
 			periods = CleanField(row.JCS)
 		}
+		block, _ := parsePeriods(periods)
 		items = append(items, TimetableItem{
 			CourseName: CleanField(row.KCMC),
 			CourseCode: CleanField(row.KCH),
@@ -386,6 +389,8 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 			Weekday:    row.XQJ.val,
 			Date:       dateByDay[row.XQJ.val],
 			Periods:    periods,
+			StartTime:  block.Start,
+			EndTime:    block.End,
 			Weeks:      CleanField(row.ZCD),
 			Campus:     CleanField(row.XQMC),
 			Classroom:  CleanField(row.CDMC),
@@ -484,6 +489,8 @@ func FormatTimetable(data *Timetable) string {
 		periods := item.Periods
 		if periods == "" {
 			periods = "节次待定"
+		} else if item.StartTime != "" {
+			periods += "  " + item.StartTime + "–" + item.EndTime
 		}
 		row := []string{periods, item.CourseName}
 		if item.Classroom != "" {

@@ -27,6 +27,10 @@ func TestCLISearchHelpVersionConfigAndStatus(t *testing.T) {
 	store := &core.Store{HomeDir: t.TempDir()}
 	svc := services.NewClient(store)
 
+	if code, out, _ := runTestCLI(t, svc, "timetable", "--periods"); code != 0 || !strings.Contains(out, "18:00–20:20") {
+		t.Fatalf("class times: code=%d out=%q", code, out)
+	}
+
 	code, out, _ := runTestCLI(t, svc, "search", "Ｃａｎｖａｓ", "作业")
 	if code != 0 || strings.TrimSpace(out) != "Canvas 在线教学平台  https://oc.sjtu.edu.cn/" {
 		t.Fatalf("search: code=%d out=%q", code, out)
@@ -65,6 +69,11 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 
 	badCases := [][]string{
 		{"unsupported"},
+		{"timetable", "--periods", "--today"},
+		{"timetable", "--periods", "--free"},
+		{"timetable", "--free", "--week", "next"},
+		{"timetable", "--free", "--weekday", "0"},
+		{"timetable", "--free", "--date", "secret-marker"},
 		{"library", "databases", "--id", "secret-marker"},
 		{"library", "databases", "--page", "0"},
 		{"bus", "commute"},

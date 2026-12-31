@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -20,6 +21,65 @@ func jsonResp(status int, body string) *http.Response {
 		StatusCode: status,
 		Header:     http.Header{"Content-Type": {"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
+func TestClassPeriodRanges(t *testing.T) {
+	for raw, want := range map[string]PeriodBlock{"1": {1, 1, "08:00", "08:45"}, "第３－４节": {3, 4, "10:00", "11:40"}, "11-12节": {11, 12, "18:00", "19:40"}, "11 - 13": {11, 13, "18:00", "20:20"}} {
+		if got, ok := parsePeriods(raw); !ok || got != want {
+			t.Errorf("%s = %+v", raw, got)
+		}
+	}
+	for _, raw := range []string{"", "0", "13", "12-13", "11-14", "10-13", "2-1", "1 2", "1,4", "1-2节 另排课"} {
+		if _, ok := parsePeriods(raw); ok {
+			t.Errorf("unexpected range %s", raw)
+		}
+	}
+}
+
+func TestFreePeriodsShareTheConfirmedTimetableDate(t *testing.T) {
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	jar := core.NewCookieJar([]core.CookieRecord{{Name: "sid", Value: "fake", Domain: "i.sjtu.edu.cn", Path: "/"}})
+	if err := store.SaveTeachingSession(t.Context(), jar); err != nil {
+		t.Fatal(err)
+	}
+	const monday = `{"kbList":[],"zs":1,"rqazcList":[{"xqj":1,"rq":"2026-09-14"}]}`
+	const rows = `{"kcmc":"private course","cdmc":"private room","xqj":5,"jc":"第1-2节"},{"kcmc":"b","xqj":5,"jc":"2-3节"},{"kcmc":"c","xqj":5,"jcs":"7"},{"kcmc":"d","xqj":5,"jc":"11-13节"},{"kcmc":"e","xqj":6,"jc":"待定"}`
+	schedule := rows
+	day := `{"xqj":5,"rq":"2027-01-01"}`
+	c := &Client{Store: store, Now: func() time.Time { return time.Date(2026, 12, 31, 16, 1, 0, 0, time.UTC) }, HTTP: &http.Client{Transport: rtFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodPost || req.URL.Host != "i.sjtu.edu.cn" || req.ParseForm() != nil {
+			t.Fatal(req.URL)
+		}
+		if req.PostForm.Get("zs") == "1" {
+			return jsonResp(200, monday), nil
+		}
+		if req.PostForm.Get("zs") != "16" {
+			t.Fatal(req.PostForm.Get("zs"))
+		}
+		return jsonResp(200, `{"kbList":[`+schedule+`],"zs":16,"rqazcList":[`+day+`]}`), nil
+	})}}
+	p, text, err := c.FreePeriods(t.Context(), FreePeriodsQuery{})
+	raw, _ := json.Marshal(p)
+	if err != nil || p.Date != "2027-01-01" || p.Week != 16 || p.Scheduled != 4 || len(p.Items) != 2 || strings.Contains(text+string(raw), "private") ||
+		p.Items[0] != (PeriodBlock{4, 6, "10:55", "13:40"}) || p.Items[1] != (PeriodBlock{8, 10, "14:55", "17:40"}) {
+		t.Fatal(p, text, err)
+	}
+	schedule = `{"kcmc":"a","xqj":5,"jc":"未确认"}`
+	if _, _, err := c.FreePeriods(t.Context(), FreePeriodsQuery{}); !core.IsFailureCode(err, core.ErrInvalidData) {
+		t.Fatal(err)
+	}
+	schedule = ""
+	if p, _, err = c.FreePeriods(t.Context(), FreePeriodsQuery{}); err != nil || p.Scheduled != 0 || len(p.Items) != 1 || p.Items[0].Last != 12 || !strings.Contains(p.Note, "核对学期") {
+		t.Fatal(p, err)
+	}
+	schedule = `{"kcmc":"a","xqj":5,"jc":"1-12节"}`
+	if p, text, err = c.FreePeriods(t.Context(), FreePeriodsQuery{}); err != nil || len(p.Items) != 0 || !strings.Contains(text, "均已排课") {
+		t.Fatal(p, text, err)
+	}
+	day = `{"xqj":6,"rq":"2027-01-01"}`
+	if _, _, err := c.FreePeriods(t.Context(), FreePeriodsQuery{}); !core.IsFailureCode(err, core.ErrWrongDate) {
+		t.Fatal(err)
 	}
 }
 
@@ -64,7 +124,7 @@ func TestFetchTimetableDateAcrossNewYearAndWeekFilters(t *testing.T) {
 	if tt.Items[0].CourseName != "高等数学" || tt.Items[0].Date != "2027-01-01" {
 		t.Fatalf("unexpected item: %+v", tt.Items[0])
 	}
-	if !strings.Contains(FormatTimetable(tt), "高等数学") {
+	if !strings.Contains(FormatTimetable(tt), "高等数学") || !strings.Contains(FormatTimetable(tt), "08:00–09:40") || tt.Items[0].EndTime != "09:40" {
 		t.Fatal("formatted timetable missing course name")
 	}
 

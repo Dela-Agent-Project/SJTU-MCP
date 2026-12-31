@@ -77,7 +77,7 @@ func HelpText() string {
   gates              查校门时段、临时关闭与通行限制（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
-  timetable          查询本人本科课表，默认本学期
+  timetable          查询本人本科课表、每日空档和上课时间表
   canvas             查课程、作业、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -97,6 +97,8 @@ func HelpText() string {
   logout shuiyuan --revoke    同时撤销水源的远端授权
 
 查课示例
+  sjtu-mcp timetable --periods      常规上课时间（无需登录）
+  sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
   sjtu-mcp timetable --today
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-12-31
@@ -500,7 +502,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	pf, err := parseStrictFlags(
 		args,
 		map[string]bool{"semester": true, "week": true, "weekday": true, "date": true},
-		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true},
+		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true},
 	)
 	if err != nil || len(pf.positionals) > 0 {
 		return core.NewFailure(core.ErrUsage)
@@ -550,6 +552,23 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		q.Date = pf.values["date"]
 	}
 
+	if pf.bools["periods"] {
+		if len(pf.values) != 0 || dateCount > 0 || pf.bools["free"] {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text := services.ClassTimes()
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	}
+	if pf.bools["free"] {
+		if q.Week != nil || pf.values["weekday"] != "" {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.FreePeriods(ctx, services.FreePeriodsQuery{Date: q.Date, Semester: q.Semester})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	}
 	data, err := svc.FetchTimetable(ctx, q)
 	if err != nil {
 		return err

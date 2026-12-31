@@ -89,6 +89,17 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(services.FormatTimetable(data)), data, nil
 	})
 
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "get_sjtu_class_times", Title: "教务处 · 常规上课时间",
+		Description: "查询本科各节次起止时间和晚间三节连上安排。内置教务处时间表，附来源链接，无需登录。",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, services.ClassTimesResult, error) {
+		data, text := services.ClassTimes()
+		return textResult(text), data, nil
+	})
+	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",
+		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次，不返回课程名称或教室。考试、实践课、调课等需另查，未排课不代表本人有空。", svc.FreePeriods)
+
 	// Canvas tools
 	type canvasListIn struct {
 		Query string `json:"query,omitempty" jsonschema:"按名称或标题筛选"`

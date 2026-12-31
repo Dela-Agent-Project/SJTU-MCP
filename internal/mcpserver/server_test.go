@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 57 {
-		t.Fatalf("expected 57 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 59 {
+		t.Fatalf("expected 59 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page"
@@ -93,6 +93,11 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		t.Fatalf("unexpected directory content: %+v", dirRes.Content)
 	}
 
+	periods, err := clientSess.CallTool(ctx, &mcp.CallToolParams{Name: "get_sjtu_class_times", Arguments: map[string]any{}})
+	if err != nil || periods.IsError || !strings.Contains(periods.Content[0].(*mcp.TextContent).Text, "18:00–20:20") {
+		t.Fatalf("class times: %+v %v", periods, err)
+	}
+
 	// Protected tools fail cleanly with login instructions when signed out.
 	for _, call := range []struct {
 		name string
@@ -100,6 +105,7 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		want string
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"list_sjtu_free_periods", map[string]any{"date": "tomorrow"}, "login"},
 		{"grades", map[string]any{}, "login"},
 		{"study_progress", map[string]any{}, "login"},
 		{"download_plan", map[string]any{"cohort": "2024", "programId": "plan"}, "login"},
