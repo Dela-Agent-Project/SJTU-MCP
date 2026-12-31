@@ -11,10 +11,10 @@ export function renderPicker(picker: Picker, columns: number, rows: number, them
   const working = Boolean(results && results.size < checked.size);
   const enableWorkBuddy = Boolean(
     results &&
-      [...results].some(
-        ([target, result]) =>
-          target.name === 'WorkBuddy' && (result === '已导入' || result === '已存在'),
-      ),
+    [...results].some(
+      ([target, result]) =>
+        target.name === 'WorkBuddy' && (result === '已导入' || result === '已存在'),
+    ),
   );
 
   const heading = results ? (working ? '正在导入到 Agent' : '导入结果') : '导入到 Agent';

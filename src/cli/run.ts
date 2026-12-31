@@ -145,9 +145,8 @@ export async function runCli(args: string[]) {
       );
     }
     case 'timetable': {
-      const { timetableInput, fetchTimetable, formatTimetable } = await import(
-        '../services/timetable.js'
-      );
+      const { timetableInput, fetchTimetable, formatTimetable } =
+        await import('../services/timetable.js');
       const parsed = timetableInput.safeParse({
         semester: values.semester,
         week:

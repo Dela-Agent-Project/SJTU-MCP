@@ -88,88 +88,96 @@ function terminal(t) {
   return { input, output, steps, text: () => transcript, raw: () => rawOutput };
 }
 
-test('home hands input to the selected login, refreshes status, and never echoes secrets', {
-  timeout: 8000,
-}, async (t) => {
-  const { fetch } = setup(t);
-  const { input, output, steps, text, raw } = terminal(t);
-  steps.push(
-    [/❯ 教学信息服务网.*未登录/, '\x1b[B\r'],
-    [/❯ 登录 Canvas/, '\r'],
-    [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, 'fixture-private-canvas'],
-    [/Canvas 访问令牌.*已输入/, '\r'],
-    [/✓ Canvas 已连接.*❯ 返回服务列表/s, '\r'],
-    [/❯ Canvas.*已连接/, '\r'],
-    [/❯ 查看命令示例/, '\r'],
-    [/canvas courses/, '\r'],
-    [/❯ 查看命令示例/, '\x1b[A\r'],
-    [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x03'],
-    [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b[A\r'],
-    [/❯ Canvas.*已连接/, '\x1b[B'.repeat(5)],
-    [/❯ 刷新全部状态/, '\r'],
-    [/❯ 刷新全部状态/, '\x1b[B'],
-    [/❯ 退出程序/, '\r'],
-  );
-  await showHome();
-  const transcript = text();
-  const rawOutput = raw();
-  assert.deepEqual(steps, []);
-  assert.equal(input.isRaw, false);
-  assert.equal(input.listenerCount('keypress'), 0);
-  assert.equal(output.listenerCount('resize'), 0);
-  assert.doesNotMatch(transcript, /fixture-private-/);
-  assert.match(transcript, /允许融入使用的外部软件.*创建新的访问许可证/s);
-  assert.match(transcript, /第 1\/3 步.*第 2\/3 步.*第 3\/3 步.*✓ Canvas 已连接/s);
-  if (process.env.TERM !== 'dumb') {
-    assert.equal(rawOutput.split('\x1b[?1049h').length, 2);
-    assert.equal(rawOutput.split('\x1b[?1049l').length, 2);
-  }
-  assert.equal(fetch.mock.callCount(), 2);
+test(
+  'home hands input to the selected login, refreshes status, and never echoes secrets',
+  {
+    timeout: 8000,
+  },
+  async (t) => {
+    const { fetch } = setup(t);
+    const { input, output, steps, text, raw } = terminal(t);
+    steps.push(
+      [/❯ 教学信息服务网.*未登录/, '\x1b[B\r'],
+      [/❯ 登录 Canvas/, '\r'],
+      [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
+      [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, 'fixture-private-canvas'],
+      [/Canvas 访问令牌.*已输入/, '\r'],
+      [/✓ Canvas 已连接.*❯ 返回服务列表/s, '\r'],
+      [/❯ Canvas.*已连接/, '\r'],
+      [/❯ 查看命令示例/, '\r'],
+      [/canvas courses/, '\r'],
+      [/❯ 查看命令示例/, '\x1b[A\r'],
+      [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
+      [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x03'],
+      [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b[A\r'],
+      [/❯ Canvas.*已连接/, '\x1b[B'.repeat(5)],
+      [/❯ 刷新全部状态/, '\r'],
+      [/❯ 刷新全部状态/, '\x1b[B'],
+      [/❯ 退出程序/, '\r'],
+    );
+    await showHome();
+    const transcript = text();
+    const rawOutput = raw();
+    assert.deepEqual(steps, []);
+    assert.equal(input.isRaw, false);
+    assert.equal(input.listenerCount('keypress'), 0);
+    assert.equal(output.listenerCount('resize'), 0);
+    assert.doesNotMatch(transcript, /fixture-private-/);
+    assert.match(transcript, /允许融入使用的外部软件.*创建新的访问许可证/s);
+    assert.match(transcript, /第 1\/3 步.*第 2\/3 步.*第 3\/3 步.*✓ Canvas 已连接/s);
+    if (process.env.TERM !== 'dumb') {
+      assert.equal(rawOutput.split('\x1b[?1049h').length, 2);
+      assert.equal(rawOutput.split('\x1b[?1049l').length, 2);
+    }
+    assert.equal(fetch.mock.callCount(), 2);
 
-  steps.push(
-    [/❯ 教学信息服务网.*未登录.*Canvas.*已连接.*刷新全部状态/s, 'qlrj\x1b[B\x1b[C'],
-    [/❯ 查看命令示例/, '\x1b[A\r'],
-    [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
-    [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x1b'],
-    [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b'],
-    [/❯ Canvas.*已连接/, `${'\x1b[B'.repeat(5)}\r`],
-    [/已连接.*❯ 刷新全部状态/s, '\x1b'],
-  );
-  await showHome();
-  assert.deepEqual(steps, []);
-  assert.equal(fetch.mock.callCount(), 4);
-});
+    steps.push(
+      [/❯ 教学信息服务网.*未登录.*Canvas.*已连接.*刷新全部状态/s, 'qlrj\x1b[B\x1b[C'],
+      [/❯ 查看命令示例/, '\x1b[A\r'],
+      [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
+      [/Canvas 访问令牌.*(等待粘贴|在此粘贴)/, '\x1b'],
+      [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b'],
+      [/❯ Canvas.*已连接/, `${'\x1b[B'.repeat(5)}\r`],
+      [/已连接.*❯ 刷新全部状态/s, '\x1b'],
+    );
+    await showHome();
+    assert.deepEqual(steps, []);
+    assert.equal(fetch.mock.callCount(), 4);
+  },
+);
 
-test('direct login guides recover from invalid keys and separate the mail address and password', {
-  timeout: 8000,
-}, async (t) => {
-  const { fetch } = setup(t);
-  const { steps, text, input } = terminal(t);
-  steps.push(
-    [/新建 API Key.*我已有 API Key/s, '\x1b[B\r'],
-    [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-invalid\r'],
-    [/凭据无效或已过期.*❯ 重新尝试/s, '\r'],
-    [/❯ 打开选课社区密钥页/, '\x1b[B\r'],
-    [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-jcourse\r'],
-    [/✓ 选课社区 已连接.*❯ 完成/s, '\r'],
-  );
-  await showHome({ login: 'jcourse' });
-  assert.deepEqual(steps, []);
-  assert.equal(fetch.mock.callCount(), 2);
-  steps.push(
-    [/❯ 开始输入邮箱地址/, '\r'],
-    [/交大邮箱地址.*等待输入/, `${login.address}\r`],
-    [/第 2\/3 步.*邮箱密码.*等待输入/s, `${login.password}\r`],
-    [/✓ 交大邮箱 已连接.*❯ 完成/s, '\r'],
-  );
-  await showHome({ login: 'mail' });
-  assert.deepEqual(steps, []);
-  assert.equal(input.listenerCount('keypress'), 0);
-  assert.equal(fetch.mock.callCount(), 2);
-  assert.doesNotMatch(text(), /user@sjtu\.edu\.cn|fixture-private-/);
-});
+test(
+  'direct login guides recover from invalid keys and separate the mail address and password',
+  {
+    timeout: 8000,
+  },
+  async (t) => {
+    const { fetch } = setup(t);
+    const { steps, text, input } = terminal(t);
+    steps.push(
+      [/新建 API Key.*我已有 API Key/s, '\x1b[B\r'],
+      [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-invalid\r'],
+      [/凭据无效或已过期.*❯ 重新尝试/s, '\r'],
+      [/❯ 打开选课社区密钥页/, '\x1b[B\r'],
+      [/选课社区 API Key.*(等待粘贴|在此粘贴)/, 'fixture-private-jcourse\r'],
+      [/✓ 选课社区 已连接.*❯ 完成/s, '\r'],
+    );
+    await showHome({ login: 'jcourse' });
+    assert.deepEqual(steps, []);
+    assert.equal(fetch.mock.callCount(), 2);
+    steps.push(
+      [/❯ 开始输入邮箱地址/, '\r'],
+      [/交大邮箱地址.*等待输入/, `${login.address}\r`],
+      [/第 2\/3 步.*邮箱密码.*等待输入/s, `${login.password}\r`],
+      [/✓ 交大邮箱 已连接.*❯ 完成/s, '\r'],
+    );
+    await showHome({ login: 'mail' });
+    assert.deepEqual(steps, []);
+    assert.equal(input.listenerCount('keypress'), 0);
+    assert.equal(fetch.mock.callCount(), 2);
+    assert.doesNotMatch(text(), /user@sjtu\.edu\.cn|fixture-private-/);
+  },
+);
 
 test('mail searches by UID, reads only the body, and never caches messages or changes flags', async (t) => {
   const { home } = setup(t);

@@ -232,79 +232,83 @@ test('no arguments on a terminal navigate the home page and restore the cursor o
   }
 });
 
-test('stdio discovers all services and stays signed out until a separate local login', {
-  timeout: 15000,
-}, async () => {
-  const client = new Client({ name: 'sjtu-mcp-test', version: '1.0.0' });
-  try {
-    await client.connect(
-      new StdioClientTransport({ command: process.execPath, args: [entry], env }),
-    );
-    const { tools } = await client.listTools();
-    const name = 'search_sjtu_services';
-    const expected = {
-      canvas: [
-        ['list_canvas_courses', {}],
-        ['list_canvas_assignments', { course: 1 }],
-        ['list_canvas_announcements', { course: 1 }],
-        ['list_canvas_files', { course: 1 }],
-      ],
-      jcourse: [
-        ['search_jcourse_courses', {}],
-        ['get_jcourse_course', { course: 1 }],
-        ['list_jcourse_reviews', { course: 1 }],
-        ['search_jcourse_teachers', {}],
-      ],
-      shuiyuan: [
-        ['list_shuiyuan_categories', {}],
-        ['list_shuiyuan_topics', {}],
-        ['search_shuiyuan_topics', { query: '课程' }],
-        ['read_shuiyuan_topic', { topic: 1 }],
-      ],
-      mail: [
-        ['list_sjtu_mail_folders', {}],
-        ['search_sjtu_mail', {}],
-        ['read_sjtu_mail', { id: '1-0123456789abcdef' }],
-        ['download_sjtu_mail_attachment', { id: '1-0123456789abcdef', part: '2' }],
-      ],
-    };
-    assert.equal(tools.length, 18);
-    for (const [service, entries] of Object.entries(expected)) {
-      for (const [name, args] of entries) {
-        const registered = tools.find((t) => t.name === name);
-        assert.equal(registered.annotations.readOnlyHint, !name.startsWith('download_'));
-        assert.equal(registered.annotations.destructiveHint, false);
-        assert.equal(registered.inputSchema.additionalProperties, false);
-        assert.doesNotMatch(
-          JSON.stringify(registered.inputSchema.properties),
-          /"(?:key|token|password|url|path)"\s*:/,
-        );
-        const result = await client.callTool({ name, arguments: args });
-        assert.equal(result.isError, true);
-        assert.equal(result.structuredContent, undefined);
-        assert.ok(result.content[0].text.includes(`login ${service}`));
+test(
+  'stdio discovers all services and stays signed out until a separate local login',
+  {
+    timeout: 15000,
+  },
+  async () => {
+    const client = new Client({ name: 'sjtu-mcp-test', version: '1.0.0' });
+    try {
+      await client.connect(
+        new StdioClientTransport({ command: process.execPath, args: [entry], env }),
+      );
+      const { tools } = await client.listTools();
+      const name = 'search_sjtu_services';
+      const expected = {
+        canvas: [
+          ['list_canvas_courses', {}],
+          ['list_canvas_assignments', { course: 1 }],
+          ['list_canvas_announcements', { course: 1 }],
+          ['list_canvas_files', { course: 1 }],
+        ],
+        jcourse: [
+          ['search_jcourse_courses', {}],
+          ['get_jcourse_course', { course: 1 }],
+          ['list_jcourse_reviews', { course: 1 }],
+          ['search_jcourse_teachers', {}],
+        ],
+        shuiyuan: [
+          ['list_shuiyuan_categories', {}],
+          ['list_shuiyuan_topics', {}],
+          ['search_shuiyuan_topics', { query: '课程' }],
+          ['read_shuiyuan_topic', { topic: 1 }],
+        ],
+        mail: [
+          ['list_sjtu_mail_folders', {}],
+          ['search_sjtu_mail', {}],
+          ['read_sjtu_mail', { id: '1-0123456789abcdef' }],
+          ['download_sjtu_mail_attachment', { id: '1-0123456789abcdef', part: '2' }],
+        ],
+      };
+      assert.equal(tools.length, 18);
+      for (const [service, entries] of Object.entries(expected)) {
+        for (const [name, args] of entries) {
+          const registered = tools.find((t) => t.name === name);
+          assert.equal(registered.annotations.readOnlyHint, !name.startsWith('download_'));
+          assert.equal(registered.annotations.destructiveHint, false);
+          assert.equal(registered.inputSchema.additionalProperties, false);
+          assert.doesNotMatch(
+            JSON.stringify(registered.inputSchema.properties),
+            /"(?:key|token|password|url|path)"\s*:/,
+          );
+          const result = await client.callTool({ name, arguments: args });
+          assert.equal(result.isError, true);
+          assert.equal(result.structuredContent, undefined);
+          assert.ok(result.content[0].text.includes(`login ${service}`));
+        }
       }
+      assert.equal(tools[0].annotations.readOnlyHint, true);
+      assert.equal(tools[1].annotations.readOnlyHint, true);
+      assert.equal(tools[1].annotations.openWorldHint, true);
+      const result = await client.callTool({ name: 'get_sjtu_timetable', arguments: {} });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /login/);
+      assert.equal(result.structuredContent, undefined);
+      assert.equal(existsSync(home), false);
+      const all = await client.callTool({ name, arguments: {} });
+      const { services } = all.structuredContent;
+      assert.equal(new Set(services.map((service) => service.url)).size, 11);
+      for (const { url } of services)
+        assert.match(url, /^https:\/\/(?:[a-z.]+\.sjtu\.edu\.cn|course\.sjtu\.plus)\/$/);
+      const mail = await client.callTool({ name, arguments: { query: '邮箱' } });
+      assert.deepEqual(mail.structuredContent.services, [
+        { name: '交大邮箱', url: 'https://mail.sjtu.edu.cn/' },
+      ]);
+      const empty = await client.callTool({ name, arguments: { query: 'no-such-service' } });
+      assert.deepEqual(empty.structuredContent.services, []);
+    } finally {
+      await client.close();
     }
-    assert.equal(tools[0].annotations.readOnlyHint, true);
-    assert.equal(tools[1].annotations.readOnlyHint, true);
-    assert.equal(tools[1].annotations.openWorldHint, true);
-    const result = await client.callTool({ name: 'get_sjtu_timetable', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /login/);
-    assert.equal(result.structuredContent, undefined);
-    assert.equal(existsSync(home), false);
-    const all = await client.callTool({ name, arguments: {} });
-    const { services } = all.structuredContent;
-    assert.equal(new Set(services.map((service) => service.url)).size, 11);
-    for (const { url } of services)
-      assert.match(url, /^https:\/\/(?:[a-z.]+\.sjtu\.edu\.cn|course\.sjtu\.plus)\/$/);
-    const mail = await client.callTool({ name, arguments: { query: '邮箱' } });
-    assert.deepEqual(mail.structuredContent.services, [
-      { name: '交大邮箱', url: 'https://mail.sjtu.edu.cn/' },
-    ]);
-    const empty = await client.callTool({ name, arguments: { query: 'no-such-service' } });
-    assert.deepEqual(empty.structuredContent.services, []);
-  } finally {
-    await client.close();
-  }
-});
+  },
+);
