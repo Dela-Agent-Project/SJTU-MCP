@@ -82,7 +82,7 @@ func HelpText() string {
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
-  canvas             查课程、作业、公告和文件
+  canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
   mail               在线查询邮件、阅读和下载附件
@@ -718,6 +718,8 @@ func serviceHelpText(svcName string) string {
     查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
+  canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程公告
   canvas files --course <值> [--query <值>] [--page <值>] [--limit <值>]
@@ -1088,7 +1090,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages":
+	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
 		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
 		if action == "items" {
 			values["module"] = true
@@ -1122,6 +1124,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
 		case "files":
 			data, text, err = svc.ListCanvasFiles(ctx, q)
+		case "quizzes":
+			data, text, err = svc.ListCanvasQuizzes(ctx, services.CanvasCourseQuery(q))
 		case "modules":
 			data, text, err = svc.ListCanvasModules(ctx, services.CanvasCourseQuery(q))
 		case "items":
