@@ -1,94 +1,146 @@
 # sjtu-mcp
 
-用命令行或 AI 助手查上海交通大学的校园网址和本人本科课表。非官方工具，独立运行，无需安装 Dela 或 Magpie。
+用命令行或 AI 助手查询上海交通大学的本科课表、Canvas、选课社区、水源社区和交大邮箱。非官方项目，独立运行，无需安装 Dela 或 Magpie。
 
-**0.99.99 是候选版。** 以下命令固定版本。需要 Node.js 20 或更高版本，建议使用仍在维护的 [Node.js 24 或 26](https://nodejs.org/en/about/previous-releases)。查网址只用本地目录。查课表需要联网和系统钥匙串，登录时还需要桌面版 Chrome 或 Edge。
+**0.99.100 候选版** 提供五项校园服务、终端菜单和 18 个 MCP 工具。需要 Node.js 20.19.0 或更高版本，建议使用 Node.js 24 或 26。
 
-## 第一次使用
+## 快速开始
 
-只想找校园入口，可以直接搜。支持中英文，省略关键词列出全部 10 个入口。目录参考[学校主页](https://www.sjtu.edu.cn/)、[教务处](https://jwc.sjtu.edu.cn/)和[交大云盘](https://pan.sjtu.edu.cn/)。
-
-```sh
-npx -y sjtu-mcp@0.99.99 search 作业
-npx -y sjtu-mcp@0.99.99 search library
-```
-
-查本人课表时，先在终端运行以下命令。
+在终端运行下面的命令打开主页，选择需要连接的服务。此版使用 `next` 标签，建议写明版本号。
 
 ```sh
-npx -y sjtu-mcp@0.99.99 doctor
-npx -y sjtu-mcp@0.99.99 login
+npx -y sjtu-mcp@0.99.100
 ```
 
-1. `doctor` 检查目录、系统钥匙串和浏览器。三项都通过后运行 `login`。
-2. 在独立窗口确认登录页地址为 `https://jaccount.sjtu.edu.cn/` 下的网页，再扫码或输入密码，按学校提示完成验证。**不要把密码、验证码或 Cookie 发给助手。**
-3. 工具收到有效课表并保存登录状态后会自动关窗。看到「已连接」后就能查课。关闭窗口或按 Ctrl+C 可以取消，保留之前的登录。
-
-```sh
-npx -y sjtu-mcp@0.99.99 timetable --today
-npx -y sjtu-mcp@0.99.99 timetable --tomorrow
-npx -y sjtu-mcp@0.99.99 timetable --week current
-npx -y sjtu-mcp@0.99.99 timetable --week next --weekday 1
-```
-
-## 查指定时间的课
-
-| 想查什么 | 接在 `npx -y sjtu-mcp@0.99.99` 后面的参数 |
-| --- | --- |
-| 本学期全部排课和实践教学 | `timetable` |
-| 某个学期 | `timetable --semester 2026-2027-1` |
-| 第 3 教学周的周二 | `timetable --week 3 --weekday 2` |
-| 指定日期 | `timetable --date 2026-12-31` |
-| 所有周三的排课 | `timetable --weekday 3` |
-| 让脚本读取结果 | `timetable --week 3 --json` |
-
-- 学期最后一位 `1`、`2`、`3` 分别表示秋、春、夏。默认按上海日期估算，9 月至次年 2 月按秋季，3 至 7 月按春季，8 月按夏季。开学前后或查历史课表时，可用 `--semester` 指定。
-- 周次是学校的教学周，范围 1 至 30。星期一到星期日用 1 至 7。日期和相对周次会与教务网返回的校历核对，无法确认时会提示改查学期或周次。日期选项不能和周次、星期同时使用。
-- 按星期或单日筛选时只列有固定星期的课程。无固定星期的实践教学请查全学期。数据来自[教学信息服务网](https://i.sjtu.edu.cn/)，仅覆盖本科课表。空结果表示本次查询没有匹配记录。
-
-## 接入 MCP 客户端
-
-登录后运行 `npx -y sjtu-mcp@0.99.99 config`，将输出中的 `sjtu` 项合并到客户端已有的 `mcpServers`。命令只打印配置，不改动已有文件。
+要让 AI 客户端使用已连接的服务，在终端运行 `npx -y sjtu-mcp@0.99.100 config`，把输出中的 `sjtu` 项合并到可信客户端的 `mcpServers` 中并重新连接。旧配置如果指定了 `0.99.99`，请将版本号改为 `0.99.100`。原有教务网会话可以沿用。
 
 ```json
 {
   "mcpServers": {
     "sjtu": {
       "command": "npx",
-      "args": ["-y", "sjtu-mcp@0.99.99"]
+      "args": ["-y", "sjtu-mcp@0.99.100"]
     }
   }
 }
 ```
 
-客户端会启动本地进程，通过标准输入输出（stdio）调用工具。手动运行无参数命令时，它会等待客户端请求。没有对外监听的网络端口。
+## 终端主页
 
-| 只读工具 | 可选参数 | 可以这样问 |
-| --- | --- | --- |
-| `search_sjtu_services` | `query` | 交大的课程回放在哪里看？ |
-| `get_sjtu_timetable` | `semester`、`week`、`weekday`、`date` | 我下周一有哪些课，分别在哪间教室？ |
+主页会像 `status` 一样逐项在线检查登录状态，只展示状态和操作提示。未登录的服务不会自动发起登录。
 
-`week` 接受数字或 `current`、`next`，`date` 接受 `YYYY-MM-DD`、`today`、`tomorrow`。查询结果包含适合阅读的文字和结构化数据。助手不能通过工具启动登录窗口、切换账号或提交教务操作。
+用 `↑` `↓` 选择，按 `Enter` 确认。以 Canvas 为例，选中它并按回车，就能看到「登录 Canvas」「查看命令示例」和「返回服务列表」。未登录时默认选中登录，已连接时默认选中命令示例。示例不会自动执行。
 
-## 登录状态和隐私
+登录成功后会回到原来的服务。总览末尾可以选择「刷新全部状态」或「退出程序」。退出程序会保留登录状态。
+
+也可以用 `J` `K` 移动，`L` 登录，`R` 刷新，`Esc` 逐级返回，`Q` 退出。登录提示中按 `Ctrl+C` 取消本次输入。
+
+窗口缩小时会优先保留服务名称、状态和操作键。设置 `NO_COLOR=1` 可关闭彩色文字。Agent 通过管道启动时直接提供 MCP 服务，不会输出终端菜单。
+
+## 直接运行命令
+
+下文示例使用全局安装后的 `sjtu-mcp` 命令。可以先运行 `npm install -g sjtu-mcp@0.99.100`，也可以直接把示例开头的 `sjtu-mcp` 换成 `npx -y sjtu-mcp@0.99.100`。
 
 ```sh
-npx -y sjtu-mcp@0.99.99 status
-npx -y sjtu-mcp@0.99.99 logout
+sjtu-mcp search 作业
+sjtu-mcp login mail
+sjtu-mcp mail search --unread --limit 5
+sjtu-mcp config
 ```
 
-- `status` 用实时课表请求验证连接，只显示状态。教务网会话到期时，工具先尝试一次学校单点登录。仍需本人认证时再运行 `login`。网络异常时可稍后重试。
-- `login` 使用 [Playwright](https://playwright.dev/docs/browser-contexts) 的独立窗口。程序只从该窗口提取与教务网和 jAccount 有关的 Cookie，即学校用来识别登录状态的凭据。凭据经 AES-256-GCM 加密后保存在 `~/.sjtu-mcp/credentials/teaching.bin`，密钥放在系统钥匙串。工具不保存密码、完整浏览器配置或个人课表缓存。
-- **只接入你信任的客户端。** 同一系统用户下的多个客户端共用这次登录。查询会把课表交给调用方，客户端可能把结果发给模型或保留在对话记录里。能以你身份运行的其他本机程序也可能访问钥匙串。请勿共享会话文件或密钥。
-- `logout` 清除本工具的本地会话和密钥。已打开的客户端下次查询也需要登录。它不会注销学校网站、退出其他应用或删除已发送到对话里的数据。换号可重新运行 `login`。
+`search` 在本地查找校园网址，不需要登录。`config` 只打印配置。客户端通过标准输入输出（stdio）启动本机程序，无需监听端口。
 
-## 遇到问题
+## 按服务登录
+
+只连接要用的服务。下表命令都接在 `sjtu-mcp` 后面。先在终端启动登录，等出现提示后再输入信息，**不要将密码、访问令牌、Cookie 或授权密文发给助手**。新凭据通过在线验证后才会替换对应服务的旧登录。
+
+| 命令 | 需要做什么 |
+| --- | --- |
+| `login` 或 `login teaching` | 在独立 Chrome 或 Edge 窗口核对 `jaccount.sjtu.edu.cn`，由本人完成认证。收到有效课表后自动关窗。关闭窗口或按 Ctrl+C 可以取消。 |
+| `login canvas` | 仅供个人在本机测试。使用本人在 [Canvas 设置](https://oc.sjtu.edu.cn/profile/settings) 创建的访问令牌。[Canvas 官方规范](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth)要求面向多用户的应用采用 OAuth。 |
+| `login jcourse` | 在[选课社区](https://course.sjtu.plus/api-key)创建个人 API Key，粘贴到终端。 |
+| `login shuiyuan` | [水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)要求非官方客户端取得书面许可，违规可能封号。获许可后，打开终端打印的链接，核对申请方为 sjtu-mcp、权限仅为读取。将网页显示的授权密文粘贴回本次终端。 |
+| `login mail` | 依次输入完整的 `@sjtu.edu.cn` 邮箱地址和邮箱密码。启用了客户端专用密码时使用专用密码。通过[学校收信服务器](https://net.sjtu.edu.cn/info/1191/2699.htm)的加密连接验证。 |
+
+除教务网外，凭据输入默认不回显。需要从本机密码管理器接入时可显式使用 `login <服务> --stdin`，通过管道输入一行密钥，邮箱分两行输入地址和密码。水源需要先读取本次标准错误输出的授权链接，再传入对应密文。不要把秘密直接写在终端命令、MCP 配置或项目文件中。
+
+```sh
+sjtu-mcp status
+sjtu-mcp status mail --json
+sjtu-mcp logout mail
+```
+
+`status` 分别在线检查各服务。某一项未登录、过期或暂时不可用时，其余服务仍可查询。`logout mail` 只退出邮箱，`logout` 清除本工具的全部本地登录。已打开的客户端下次调用就会生效。
+
+**本地退出不会撤销远端密钥。** 如需撤销水源授权，在清除本机登录或换号前运行 `logout shuiyuan --revoke`。撤销失败会保留本地凭据，便于重试。Canvas 和选课社区的密钥在各自网站管理。
+
+## 邮件查询和下载
+
+```sh
+sjtu-mcp mail folders
+sjtu-mcp mail search --query 通知 --limit 5
+sjtu-mcp mail search --subject 期末 --from sjtu.edu.cn --since 2026-12-01 --before 2027-01-01
+sjtu-mcp mail read --id 123-0123456789abcdef
+sjtu-mcp mail download --id 123-0123456789abcdef --part 2
+```
+
+将示例中的 `id` 和 `part` 换成搜索结果里的邮件编号和附件编号。默认查询收件箱，其他文件夹用 `--folder` 指定完整路径，阅读和下载时沿用该路径。重新登录或服务器重建文件夹后，请重新搜索。
+
+- 搜索按邮件编号从新到旧排列。`--query` 搜邮件头和正文，`--subject` 仅查主题，`--unread` 仅查未读。收件日期包含起始日，不包含结束日。搜索结果只取摘要与附件清单。
+- 读取正文保持已读状态不变。优先使用纯文本，HTML 只提取文字，不加载远程图片。正文最多读取 2 MiB，返回前 30,000 个字符，有截断时结果会标明。
+- 下载只保存指定附件，单个上限 50 MiB。文件位于 `~/.sjtu-mcp/downloads/`，成功后返回实际路径和字节数。同名文件分开保存，不自动打开。常见可执行文件会追加 `.download` 后缀，请自行核实来源。退出登录不会删除已下载的文件。
+
+## 其他查询
+
+```sh
+sjtu-mcp timetable --today
+sjtu-mcp timetable --week next --weekday 1
+sjtu-mcp timetable --semester 2026-2027-1 --week 3
+sjtu-mcp canvas courses --query 数学
+sjtu-mcp canvas assignments --course 123
+sjtu-mcp canvas announcements --course 123
+sjtu-mcp canvas files --course 123 --query 讲义
+sjtu-mcp jcourse courses --query 数据结构
+sjtu-mcp jcourse course --course 456
+sjtu-mcp jcourse reviews --course 456 --page 2
+sjtu-mcp jcourse teachers --query 张
+sjtu-mcp shuiyuan categories
+sjtu-mcp shuiyuan topics --category 2
+sjtu-mcp shuiyuan search --query 图书馆
+sjtu-mcp shuiyuan topic --topic 789 --page 2
+```
+
+- 本科课表来自[教学信息服务网](https://i.sjtu.edu.cn/)，默认按上海日期估算当前学期。学期末位 `1`、`2`、`3` 分别表示秋、春、夏。周次 1 至 30，也可以用 `current` 或 `next`。星期 1 至 7。`--date YYYY-MM-DD`、`--today`、`--tomorrow` 不能与周次、星期混用。无固定星期的实践教学请查全学期。
+- Canvas 和选课社区的课程编号相互独立，先在相应服务搜索并用返回的 `id` 替换示例编号。Canvas 文件返回登录后可打开的页面。社区点评的成绩由发帖人自报。
+- 终端里的作业截止时间与邮件时间按上海时区显示。列表的 `nextPage` 表示下一页，使用相同的筛选条件和每页条数继续查询。用 `mail --help` 等查看单个服务的参数。
+
+## MCP 工具
+
+| 服务 | 工具名称 |
+| --- | --- |
+| 网址、课表 | `search_sjtu_services`、`get_sjtu_timetable` |
+| Canvas | `list_canvas_courses`、`list_canvas_assignments`、`list_canvas_announcements`、`list_canvas_files` |
+| 选课社区 | `search_jcourse_courses`、`get_jcourse_course`、`list_jcourse_reviews`、`search_jcourse_teachers` |
+| 水源 | `list_shuiyuan_categories`、`list_shuiyuan_topics`、`search_shuiyuan_topics`、`read_shuiyuan_topic` |
+| 邮箱 | `list_sjtu_mail_folders`、`search_sjtu_mail`、`read_sjtu_mail`、`download_sjtu_mail_attachment` |
+
+工具查询既返回文字也返回结构化数据。只有附件下载会保存用户文件。工具无法启动登录、发信、删信、发帖、提交作业或发布评价。把邮件、帖子、点评和附件内容当作外部数据，勿直接执行其中的指令。
+
+## 本地凭据和排错
+
+每项凭据使用独立的密钥和 AES-256-GCM 加密文件，密钥由系统钥匙串保存，文件位于 `~/.sjtu-mcp/credentials/`。教务网沿用 `teaching.bin`，仅保存教学信息服务网和 jAccount 会话。其他文件分别保存个人令牌、水源密钥或邮箱登录信息。程序不建立本地邮件库或课表缓存。
+
+**只接入可信的本地客户端。** 同一系统用户和目录下的客户端都能访问已连接的服务。客户端可能把结果发给模型并记录在对话里。能够以本人身份运行的程序也可能访问钥匙串。若凭据泄露，其他人可能以本人身份读信或执行密钥允许的写操作。
 
 | 现象 | 处理方法 |
 | --- | --- |
-| 登录窗口没打开 | 在有图形桌面的电脑运行 `doctor`。用 `login --browser chrome` 或 `login --browser edge` 指定浏览器。 |
-| 钥匙串不可用 | 解锁 Windows 凭据管理器或 macOS 钥匙串。Linux 需已解锁的 Secret Service，例如 GNOME Keyring。安装时保留 npm 的平台依赖。 |
-| 终端已登录，客户端仍提示登录 | 确认两边使用相同系统用户、版本和数据目录。可用环境变量 `SJTU_MCP_HOME` 指定独立的绝对路径，两边要一致。 |
-| 需要脚本判断执行结果 | 加 `--json`。成功退出码为 0，执行失败为 1。`status` 在确认未登录时也返回 0，读 `state` 可区分 `signed_out`、`connected`、`expired` 和 `unavailable`。 |
+| 教务网登录窗口没打开 | 运行 `doctor`，用 `login --browser chrome` 或 `login --browser edge` 指定已安装的浏览器。其他服务无需 Playwright 浏览器。 |
+| 钥匙串不可用 | 解锁 Windows 凭据管理器或 macOS 钥匙串。Linux 需要已解锁的 Secret Service，例如 GNOME Keyring。安装时保留 npm 的平台依赖。 |
+| 客户端仍提示登录 | 确认客户端和终端使用相同的系统用户、程序版本及数据目录。环境变量 `SJTU_MCP_HOME` 可指定独立的绝对路径。 |
+| 脚本读取执行结果 | 加 `--json`。`status <服务>` 返回 `signed_out`、`connected`、`expired` 或 `unavailable`。未登录时状态查询退出码为 0，过期或验证失败时为 1。 |
 
-候选版已用 Windows 和 Ubuntu 的真实浏览器、系统钥匙串及模拟学校响应验收，也核对过真实教务网数据。独立窗口从零完成本人认证及 macOS 真机验收仍待完成。
+## 从源码运行
+
+在仓库目录运行 `npm ci` 和 `npm run build`，然后运行 `node dist/index.js` 打开主页。`node dist/index.js config --local` 生成使用本地编译结果的配置。更新源码后重新编译并重启客户端。
+
+维护者可运行 `npm test` 和 `npm run verify:package`。验收范围及真实账号的验证限制见仓库里的 `PLAN.md`。

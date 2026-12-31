@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { publicEncrypt } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { fileBytes } from './mock-services.js';
 
 const live = process.argv.includes('--live');
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -25,7 +27,8 @@ for (const key of [
   if (process.env[key]) env[key] = process.env[key];
 const clients = new Set();
 const failures = [];
-const privateText = /fixture-private-|Bearer |Set-Cookie:|ticket=|npm_[A-Za-z0-9]{30,}/i;
+const privateText =
+  /fixture-private-|Bearer\s+[a-z0-9_.~+/-]+|Set-Cookie:|ticket=|npm_[A-Za-z0-9]{30,}/i;
 
 function npm(cwd, ...args) {
   const result = spawnSync(process.execPath, [process.env.npm_execpath, ...args], {
@@ -41,7 +44,7 @@ function npm(cwd, ...args) {
 }
 
 function install() {
-  const [pack] = JSON.parse(npm(process.cwd(), 'pack', '--json'));
+  const [pack] = JSON.parse(npm(process.cwd(), 'pack', '--json', '--pack-destination', dir));
   const allowed = [
     'README.md',
     'package.json',
@@ -52,7 +55,7 @@ function install() {
   assert.deepEqual(pack.files.map((f) => f.path).sort(), allowed.sort());
   assert.equal(pack.version, manifest.version);
   writeFileSync(join(dir, 'package.json'), '{"private":true}');
-  npm(dir, 'install', resolve(pack.filename));
+  npm(dir, 'install', resolve(dir, pack.filename));
   for (const file of allowed) {
     const source = readFileSync(join(dir, 'node_modules', 'sjtu-mcp', file), 'utf8');
     assert.ok(!privateText.test(source), `sensitive text in ${file}`);
@@ -62,7 +65,7 @@ function install() {
   console.log(pack.integrity);
 }
 
-function cli(args, expected = 0, scenario) {
+function cli(args, expected = 0, scenario, input) {
   const interactive = live && args[0] === 'login';
   const argv = [...(scenario ? preload : []), entry, ...args, ...(interactive ? [] : ['--json'])];
   const result = spawnSync(process.execPath, argv, {
@@ -71,6 +74,7 @@ function cli(args, expected = 0, scenario) {
     encoding: 'utf8',
     timeout: interactive ? 340000 : 60000,
     stdio: interactive ? 'inherit' : 'pipe',
+    input,
     maxBuffer: 8 * 1024 * 1024,
   });
   assert.equal(result.status, expected, `unexpected exit for ${args[0]} (${scenario ?? 'native'})`);
@@ -79,7 +83,7 @@ function cli(args, expected = 0, scenario) {
   return JSON.parse(result.stdout);
 }
 
-async function connect(useConfig = false) {
+async function connect(useConfig = false, scenario = 'persisted') {
   const client = new Client({ name: 'sjtu-package-check', version: manifest.version });
   clients.add(client);
   const options = useConfig
@@ -96,7 +100,7 @@ async function connect(useConfig = false) {
       ? { ...env, npm_config_offline: 'true' }
       : live
         ? env
-        : { ...env, FIXTURE: 'persisted' },
+        : { ...env, FIXTURE: scenario },
   });
   transport.stderr.on('data', (chunk) => {
     if (privateText.test(chunk.toString())) failures.push('sensitive stderr');
@@ -105,11 +109,13 @@ async function connect(useConfig = false) {
   await client.connect(transport);
   assert.equal(client.getServerVersion().version, manifest.version);
   const { tools } = await client.listTools();
+  assert.equal(tools.length, 18);
+  assert.equal(tools[0].name, 'search_sjtu_services');
+  assert.equal(tools[1].name, 'get_sjtu_timetable');
   assert.deepEqual(
-    tools.map((tool) => tool.name),
-    ['search_sjtu_services', 'get_sjtu_timetable'],
+    tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name),
+    ['download_sjtu_mail_attachment'],
   );
-  assert.ok(tools.every((tool) => tool.annotations.readOnlyHint));
   return client;
 }
 
@@ -141,6 +147,124 @@ function signIn(scenario) {
   assert.deepEqual(readdirSync(home), ['credentials']);
   assert.deepEqual(readdirSync(join(home, 'credentials')), ['teaching.bin']);
   assert.ok(!readFileSync(join(home, 'credentials', 'teaching.bin')).includes('fixture-private-'));
+}
+
+async function simulateShuiyuanLogin() {
+  const child = spawn(
+    process.execPath,
+    [...preload, entry, 'login', 'shuiyuan', '--json', '--stdin'],
+    {
+      cwd: dir,
+      env: { ...env, FIXTURE: 'services' },
+      timeout: 20000,
+      stdio: 'pipe',
+    },
+  );
+  let stderr = '',
+    stdout = '',
+    sent = false;
+  child.stdout.on('data', (chunk) => {
+    stdout += chunk;
+  });
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+    const line = stderr.match(
+      /https:\/\/shuiyuan\.sjtu\.edu\.cn\/user-api-key\/new\?\S+\r?\n/,
+    )?.[0];
+    if (!line || sent) return;
+    const params = new URL(line.trim()).searchParams;
+    assert.equal(params.get('scopes'), 'read');
+    assert.equal(params.get('padding'), 'oaep');
+    const payload = JSON.stringify({ key: 'fixture-private-water', nonce: params.get('nonce') });
+    child.stdin.end(
+      publicEncrypt(params.get('public_key'), Buffer.from(payload)).toString('base64'),
+    );
+    sent = true;
+  });
+  const exit = await new Promise((resolve, reject) => {
+    child.once('close', resolve);
+    child.once('error', reject);
+  });
+  assert.equal(exit, 0);
+  assert.ok(sent && !privateText.test(stdout + stderr));
+  assert.equal(JSON.parse(stdout).state, 'connected');
+}
+
+async function checkServices() {
+  const serviceCli = (args, input, expected = 0) => cli(args, expected, 'services', input);
+  const a = await connect(false, 'services');
+  const b = await connect(false, 'services');
+  const read = async (client, name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(!result.isError && !!result.structuredContent, `failed ${name}`);
+    assert.ok(!privateText.test(JSON.stringify(result)), 'private field in service result');
+    return result.structuredContent;
+  };
+  for (const [service, secret] of [
+    ['canvas', 'fixture-private-canvas'],
+    ['jcourse', 'fixture-private-jcourse'],
+    ['mail', 'student@sjtu.edu.cn\nfixture-private-password'],
+  ]) {
+    const signIn = ['login', service, '--stdin'];
+    assert.equal(serviceCli(signIn, secret).state, 'connected');
+    const file = join(home, 'credentials', `${service}.bin`);
+    const original = readFileSync(file);
+    assert.ok(!original.includes('fixture-private-'));
+    assert.equal(serviceCli(signIn, `${secret}-wrong`, 1).error.code, 'expired');
+    assert.deepEqual(readFileSync(file), original);
+  }
+  await simulateShuiyuanLogin();
+  assert.ok(!readFileSync(join(home, 'credentials', 'shuiyuan.bin')).includes('fixture-private-'));
+  assert.ok(serviceCli(['status']).services.every((item) => item.state === 'connected'));
+  const course = (await read(a, 'list_canvas_courses')).items[0].id;
+  assert.equal((await read(b, 'list_canvas_assignments', { course })).items[0].status, '缺交');
+  assert.equal(
+    (await read(a, 'list_canvas_announcements', { course })).items[0].text,
+    '正文 & 内容',
+  );
+  assert.equal((await read(a, 'list_canvas_files', { course })).items[0].name, '课件.pdf');
+  assert.equal(serviceCli(['canvas', 'courses', '--query', '操作']).items[0].id, 3);
+  const teacher = (await read(b, 'search_jcourse_teachers')).items[0].id;
+  const id = (await read(a, 'search_jcourse_courses', { teacher })).items[0].id;
+  assert.equal((await read(b, 'get_jcourse_course', { course: id })).distribution.length, 5);
+  assert.equal((await read(a, 'list_jcourse_reviews', { course: id })).items[0].rating, 5);
+  const category = (await read(a, 'list_shuiyuan_categories')).items[0].id;
+  const topic = (await read(b, 'list_shuiyuan_topics', { category })).items[0].id;
+  assert.equal((await read(a, 'search_shuiyuan_topics', { query: '校历' })).items[0].id, topic);
+  assert.equal(
+    (await read(b, 'read_shuiyuan_topic', { topic, page: 2, limit: 1 })).items[0].number,
+    3,
+  );
+  assert.equal((await read(a, 'list_sjtu_mail_folders')).items[0].path, 'INBOX');
+  const message = (await read(a, 'search_sjtu_mail', { unread: true, limit: 1 })).items[0];
+  const input = { id: message.id, part: message.attachments[0].part };
+  assert.equal((await read(b, 'read_sjtu_mail', { id: message.id })).body, '正文 & 内容');
+  assert.deepEqual(readdirSync(home), ['credentials']);
+  const file = await read(b, 'download_sjtu_mail_attachment', input);
+  assert.deepEqual(readFileSync(file.path), fileBytes);
+  const copy = serviceCli(['mail', 'download', '--id', input.id, '--part', input.part]);
+  assert.notEqual(file.path, copy.path);
+  assert.deepEqual(readFileSync(copy.path), fileBytes);
+  serviceCli(['logout', 'mail']);
+  for (const client of [a, b]) {
+    const denied = await client.callTool({ name: 'read_sjtu_mail', arguments: { id: message.id } });
+    assert.ok(
+      denied.isError && !denied.structuredContent && /login mail/.test(denied.content[0].text),
+    );
+    await read(client, 'list_canvas_courses');
+    await read(client, 'get_sjtu_timetable');
+  }
+  assert.equal(serviceCli(['status', 'mail']).state, 'signed_out');
+  assert.ok(serviceCli(['status', 'canvas']).state === 'connected');
+  serviceCli(['logout', 'shuiyuan', '--revoke']);
+  serviceCli(['logout', 'jcourse']);
+  serviceCli(['logout', 'canvas']);
+  assert.deepEqual(readdirSync(join(home, 'credentials')), ['teaching.bin']);
+  assert.deepEqual(readFileSync(file.path), fileBytes);
+  await Promise.all([a.close(), b.close()]);
+  console.log(
+    'PASS  4 isolated logins · 16 tools · real keychain · account isolation · mail downloads',
+  );
 }
 
 function checkFailures() {
@@ -220,6 +344,7 @@ try {
   if (!live) {
     signIn('first');
     await read(b, 'A');
+    await checkServices();
   }
   assert.deepEqual(failures, []);
   console.log('PASS  fresh login and long-running clients · no private markers or protocol errors');

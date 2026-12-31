@@ -1,17 +1,43 @@
 #!/usr/bin/env node
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Failure, name, run, safeFailure, version } from './common.js';
+import {
+  Failure,
+  name,
+  run,
+  type Service,
+  safeFailure,
+  serverCommand,
+  serviceIds,
+  services,
+  version,
+} from './common.js';
 import { formatServices, search } from './directory.js';
 
 const help = `sjtu-mcp ${version}  上海交通大学校园服务 · 非官方
 
+  sjtu-mcp           在终端打开校园服务总览，↑↓ 选择服务
   search [关键词]    搜索校园网址，省略关键词列出全部
-  login              在独立浏览器窗口登录 jAccount
-  status             在线检查教务网登录状态
+  login [服务]        默认登录教务网，也可单独连接其他服务
+  status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
-  logout             清除本工具在本机的登录状态
+  canvas             查课程、作业、公告和文件
+  jcourse            查课程、点评和教师
+  shuiyuan           查看分类、主题、楼层和搜索
+  mail               在线查询邮件、阅读和下载附件
+  logout [服务]       清除指定服务的本机凭据，省略时退出全部
   doctor             检查浏览器、钥匙串和本地目录
-  config             输出 MCP 客户端配置
+  config [--local]   输出 MCP 配置，--local 使用当前可执行文件
+
+服务名   teaching / canvas / jcourse / shuiyuan / mail
+  ${run} login canvas
+  ${run} canvas courses --query 数学
+  ${run} jcourse courses --query 数据结构
+  ${run} shuiyuan search --query 图书馆
+  ${run} mail search --unread --limit 5
+  ${run} mail --help     查看某个服务的命令
+  login <服务> --stdin     从管道读入凭据（教务网除外）
+  logout shuiyuan --revoke 同时撤销水源的远端授权
 
 查课示例
   ${run} timetable --today
@@ -32,8 +58,8 @@ const help = `sjtu-mcp ${version}  上海交通大学校园服务 · 非官方
   -h, --help             查看用法
   -v, --version          查看版本
 
-无参数时通过标准输入输出启动 MCP 服务。
-仅在学校登录页面认证，请勿将密码或 Cookie 发给助手。`;
+无参数时，交互式终端打开总览，管道连接启动 MCP 服务。
+请仅在学校页面或本机登录提示中输入凭据，勿将密码、密钥或 Cookie 发给助手。`;
 
 function options(args: string[]) {
   try {
@@ -46,6 +72,9 @@ function options(args: string[]) {
         version: { type: 'boolean', short: 'v' },
         json: { type: 'boolean' },
         browser: { type: 'string' },
+        stdin: { type: 'boolean' },
+        revoke: { type: 'boolean' },
+        local: { type: 'boolean' },
         semester: { type: 'string' },
         week: { type: 'string' },
         weekday: { type: 'string' },
@@ -61,7 +90,19 @@ function options(args: string[]) {
     } = result;
     const used = new Set<string>();
     const allowed = ['json', 'help', 'version'];
-    if (command === 'login' || command === 'doctor') allowed.push('browser');
+    let service: Service | undefined;
+    if (command === 'login' || command === 'status' || command === 'logout') {
+      if (rest.length > 1) throw new Failure('usage');
+      if (rest.length) {
+        service = serviceIds.find((id) => id === rest[0]);
+        if (!service) throw new Failure('usage');
+      }
+      if (command === 'login')
+        allowed.push(service && service !== 'teaching' ? 'stdin' : 'browser');
+      if (command === 'logout' && service === 'shuiyuan') allowed.push('revoke');
+    } else if (command !== 'search' && rest.length) throw new Failure('usage');
+    if (command === 'doctor') allowed.push('browser');
+    if (command === 'config') allowed.push('local');
     if (command === 'timetable')
       allowed.push('semester', 'week', 'weekday', 'today', 'tomorrow', 'date');
     for (const token of tokens) {
@@ -69,30 +110,66 @@ function options(args: string[]) {
       if (!allowed.includes(token.name) || used.has(token.name)) throw new Failure('usage');
       used.add(token.name);
     }
-    if (command !== 'search' && rest.length) throw new Failure('usage');
     if ([values.date, values.today, values.tomorrow].filter((v) => v !== undefined).length > 1)
       throw new Failure('usage');
     const { browser } = values;
     if (browser !== undefined && browser !== 'chrome' && browser !== 'edge')
       throw new Failure('usage');
-    return { command, rest, values, browser } as const;
+    return { command, rest, values, browser, service } as const;
   } catch {
     throw new Failure('usage');
   }
 }
 
-async function status() {
-  const { withSession } = await import('./session.js');
-  const { fetchTimetable } = await import('./timetable.js');
+async function runService(args: string[]) {
+  const { queries } = await import('./server.js');
+  const [service, action, ...flags] = args;
+  const tools = queries.filter((tool) => tool.command.startsWith(`${service} `));
+  const tool = tools.find((t) => t.command === `${service} ${action}`);
+  if (!action || args.includes('--help') || args.includes('-h')) {
+    const help = tools
+      .map((t) => {
+        const required = t.inputSchema.toJSONSchema().required ?? [];
+        const params = Object.keys(t.inputSchema.shape).map((key) => {
+          const flag = `--${key}${key === 'unread' ? '' : ' <值>'}`;
+          return required.includes(key) ? flag : `[${flag}]`;
+        });
+        return `  ${t.command} ${params.join(' ')}\n    ${t.description}`;
+      })
+      .join('\n');
+    const text = `${run} login ${service}  连接服务\n${help}\n  --json  输出结构化数据`;
+    return console.log(args.includes('--json') ? JSON.stringify({ help: text }) : text);
+  }
+  if (!tool) throw new Failure('usage');
+  const input: Record<string, unknown> = {};
+  let json = false;
   try {
-    await withSession((jar) => fetchTimetable(jar, {}));
-    return { state: 'connected', message: '已连接，可实时查询本科课表。' };
-  } catch (error) {
-    const { code, message } = safeFailure(error);
-    if (code === 'signed_out') return { state: code, message };
-    process.exitCode = 1;
-    if (code === 'expired') return { state: code, message };
-    return { state: 'unavailable', code, message: `暂时无法验证。${message}` };
+    const options: Record<string, { type: 'boolean' | 'string' }> = { json: { type: 'boolean' } };
+    for (const field of Object.keys(tool.inputSchema.shape))
+      options[field] = { type: field === 'unread' ? 'boolean' : 'string' };
+    const { values, tokens } = parseArgs({ args: flags, options, tokens: true });
+    if (tokens.length !== Object.keys(values).length) throw new Failure('usage');
+    json = values.json === true;
+    for (const [key, value] of Object.entries(values)) {
+      if (key === 'json') continue;
+      if (['page', 'limit', 'course', 'teacher', 'category', 'topic'].includes(key)) {
+        if (typeof value !== 'string' || !/^\d+$/.test(value)) throw new Failure('usage');
+        input[key] = Number(value);
+      } else input[key] = value;
+    }
+  } catch {
+    throw new Failure('usage');
+  }
+  const cancel = new AbortController();
+  const stop = () => cancel.abort();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  try {
+    const { data, text } = await tool.run(input, cancel.signal);
+    console.log(json ? JSON.stringify(data) : text);
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
   }
 }
 
@@ -104,13 +181,16 @@ function numberFlag(value?: string) {
 
 async function main(args: string[]) {
   if (!args.length) {
+    if (process.stdin.isTTY && process.stdout.isTTY) {
+      const { home } = await import('./home.js');
+      return home();
+    }
     const { serve } = await import('./server.js');
-    if (process.stdin.isTTY && process.stderr.isTTY)
-      console.error(`正在等待 MCP 客户端。按 Ctrl+C 退出，运行 ${run} --help 查看命令。`);
     serve();
     return;
   }
-  const { command, rest, values, browser } = options(args);
+  if (serviceIds.some((id) => id !== 'teaching' && id === args[0])) return runService(args);
+  const { command, rest, values, browser, service } = options(args);
   const print = (data: unknown, text: string) =>
     console.log(values.json ? JSON.stringify(data) : text);
   if (values.help || command === 'help') return print({ help }, help);
@@ -122,7 +202,11 @@ async function main(args: string[]) {
     }
     case 'config': {
       const config = {
-        mcpServers: { sjtu: { command: 'npx', args: ['-y', `${name}@${version}`] } },
+        mcpServers: {
+          sjtu: values.local
+            ? { command: process.execPath, args: [fileURLToPath(import.meta.url)] }
+            : serverCommand,
+        },
       };
       return print(config, JSON.stringify(config, null, 2));
     }
@@ -136,21 +220,39 @@ async function main(args: string[]) {
       );
     }
     case 'login': {
+      if (!values.json && !values.stdin && process.stdin.isTTY && process.stdout.isTTY) {
+        const { home } = await import('./home.js');
+        return home({ login: service ?? 'teaching', browser });
+      }
+      if (service && service !== 'teaching') {
+        const { loginService } = await import('./accounts.js');
+        await loginService(service, !!values.stdin);
+        return print(
+          { state: 'connected', service },
+          `已连接${services[service]}。运行 ${run} ${service} --help 查看命令。`,
+        );
+      }
       const { login } = await import('./browser.js');
       if (!values.json) console.error('正在检查本机环境。只在学校页面输入凭据。');
       await login(browser, (step) => console.error(step));
       return print({ state: 'connected' }, `已连接教学信息服务网。\n试试 ${run} timetable --today`);
     }
     case 'status': {
-      const data = await status();
-      return print(data, `教学信息服务网  ${data.message}`);
+      const { status } = await import('./accounts.js');
+      const { data, text } = await status(service);
+      return print(data, text);
     }
     case 'logout': {
       const { logout } = await import('./session.js');
-      await logout();
+      if (values.revoke) {
+        const { revokeAndLogout } = await import('./accounts.js');
+        await revokeAndLogout();
+      } else await logout(service);
       return print(
         { state: 'signed_out' },
-        '已清除 sjtu-mcp 的本机登录状态。学校和其他应用的会话保持不变。',
+        values.revoke
+          ? '已撤销水源授权并清除本机登录状态。'
+          : `已清除${service ? services[service] : '全部服务'}的本机登录状态。学校和其他应用的会话保持不变。`,
       );
     }
     case 'timetable': {

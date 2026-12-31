@@ -1,10 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
+import { canvasQueries } from './canvas.js';
 import { name, safeFailure, version } from './common.js';
 import { formatServices, search } from './directory.js';
+import { jcourseQueries } from './jcourse.js';
+import { mailQueries } from './mail.js';
 import { withSession } from './session.js';
+import { shuiyuanQueries } from './shuiyuan.js';
 import { fetchTimetable, formatTimetable, timetableInput, timetableOutput } from './timetable.js';
+
+export const queries = [...canvasQueries, ...jcourseQueries, ...shuiyuanQueries, ...mailQueries];
 
 function createServer() {
   const server = new McpServer({ name, version });
@@ -54,6 +60,26 @@ function createServer() {
       }
     },
   );
+  for (const tool of queries) {
+    const download = tool.command === 'mail download';
+    server.registerTool(
+      tool.name,
+      {
+        title: tool.title,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        annotations: { readOnlyHint: !download, destructiveHint: false, openWorldHint: true },
+      },
+      async (input, ctx) => {
+        try {
+          const result = await tool.run(input, ctx.mcpReq.signal);
+          return { content: [{ type: 'text', text: result.text }], structuredContent: result.data };
+        } catch (error) {
+          return { isError: true, content: [{ type: 'text', text: safeFailure(error).message }] };
+        }
+      },
+    );
+  }
   return server;
 }
 

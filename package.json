@@ -1,22 +1,30 @@
 {
   "name": "sjtu-mcp",
-  "version": "0.99.99",
-  "description": "上海交大校园入口搜索与实时本科课表 · Unofficial SJTU timetable and campus directory for CLI and MCP",
+  "version": "0.99.100",
+  "description": "上海交大校园服务 CLI 与 MCP · 课表、Canvas、选课社区、水源与交大邮箱（非官方）",
   "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "sjtu-mcp": "dist/index.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
   },
   "files": [
+    "dist/accounts.js",
     "dist/browser.js",
+    "dist/canvas.js",
     "dist/common.js",
     "dist/directory.js",
+    "dist/guide.js",
+    "dist/home.js",
     "dist/index.js",
+    "dist/jcourse.js",
+    "dist/mail.js",
+    "dist/queries.js",
     "dist/server.js",
     "dist/session.js",
+    "dist/shuiyuan.js",
     "dist/teaching.js",
     "dist/timetable.js"
   ],
@@ -31,8 +39,12 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
     "@napi-rs/keyring": "2.1.3",
+    "imapflow": "2.15.3",
+    "open": "10.2.0",
+    "parse5": "8.1.1",
     "playwright-core": "1.66.1",
     "proper-lockfile": "4.1.2",
+    "string-width": "8.3.0",
     "tough-cookie": "6.1.1",
     "zod": "4.6.7"
   },

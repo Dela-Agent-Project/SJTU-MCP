@@ -91,7 +91,10 @@ async function waitForLogin(page: Page) {
   return browserCookies(await page.context().cookies());
 }
 
-export async function login(choice: Choice | undefined, progress: (step: string) => void) {
+export async function login(
+  choice: Choice | undefined,
+  progress: (message: string, checking: boolean) => void,
+) {
   checkDirectory();
   await checkKeychain();
   const controller = new AbortController();
@@ -126,10 +129,10 @@ export async function login(choice: Choice | undefined, progress: (step: string)
       )
         controller.abort(new Failure('network'));
     });
-    progress(`请在 ${opened.name} 的学校页面完成认证。关闭窗口或按 Ctrl+C 可取消。`);
+    progress(`请在 ${opened.name} 的学校页面完成认证。关闭窗口或按 Ctrl+C 可取消。`, false);
     const jar = await waitForLogin(page);
     controller.signal.throwIfAborted();
-    progress('正在向教学信息服务网验证课表访问权限…');
+    progress('正在向教学信息服务网验证课表访问权限…', true);
     await fetchTimetable(jar, {}, controller.signal);
     await saveLogin(jar, controller.signal);
     page.off('close', cancel);

@@ -1,5 +1,7 @@
 // 由验收脚本用 Node --import 预加载。常规流程只模拟学校响应，另有缺少浏览器及钥匙串锁定的用例。
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { mockImap, webResponse } from './mock-services.js';
 
 const installed = createRequire(process.argv[1]);
 const { chromium } = installed('playwright-core');
@@ -8,6 +10,12 @@ const auth = 'https://jaccount.sjtu.edu.cn';
 const scenario = process.env.FIXTURE;
 const marker = 'fixture-private-';
 const account = scenario === 'second' ? 'B' : 'A';
+
+if (scenario === 'services') {
+  const manifest = pathToFileURL(installed.resolve('imapflow/package.json'));
+  const entry = installed('imapflow/package.json').exports['.'].import;
+  mockImap((await import(new URL(entry, manifest).href)).ImapFlow);
+}
 
 if (scenario === 'locked') {
   installed('@napi-rs/keyring').AsyncEntry = class LockedEntry {
@@ -67,6 +75,8 @@ chromium.launch = async (options) => {
 
 globalThis.fetch = async (url, options) => {
   const { origin, pathname } = new URL(url);
+  if (scenario === 'services' && origin !== site && origin !== auth)
+    return webResponse(url, options);
   const cookie = new Headers(options.headers).get('cookie') ?? '';
   const redirect = (Location) => new Response(null, { status: 302, headers: { Location } });
   const denied = () => {

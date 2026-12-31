@@ -1,5 +1,5 @@
 import type { CookieJar } from 'tough-cookie';
-import { Failure } from './common.js';
+import { Failure, readBody } from './common.js';
 
 export const teaching = 'https://i.sjtu.edu.cn';
 export const jaccount = 'https://jaccount.sjtu.edu.cn';
@@ -55,30 +55,13 @@ async function renew(jar: CookieJar, signal: AbortSignal) {
   throw new Failure('expired');
 }
 
-async function readBody(response: Response) {
-  if (!response.body) throw new Failure('invalid_data');
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(parts).toString('utf8');
-    size += value.byteLength;
-    if (size > 4 * 1024 * 1024) {
-      await reader.cancel();
-      throw new Failure('invalid_data');
-    }
-    parts.push(value);
-  }
-}
-
 async function query(jar: CookieJar, url: URL, options: RequestInit) {
   const response = await send(jar, url, options);
   if (response.status !== 200) {
     await response.body?.cancel();
     throw new Failure(rejected(response.status) ? 'expired' : 'network');
   }
-  const text = (await readBody(response)).trim();
+  const text = (await readBody(response, 4 * 1024 * 1024, 'invalid_data')).trim();
   if (text.startsWith('<') && /jaccount|type\s*=\s*["']?password|统一身份认证/i.test(text))
     throw new Failure('expired');
   try {
