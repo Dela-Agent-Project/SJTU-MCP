@@ -212,6 +212,23 @@ func (c *Client) publicHTML(ctx context.Context, target string) (*html.Node, err
 
 const campusLife = "https://campuslife.sjtu.edu.cn"
 
+func campusLifeFilter(campus, query string) (string, string, error) {
+	var err error
+	if campus != "" {
+		campus, err = ValidateKeyword(strings.TrimSuffix(strings.TrimSpace(campus), "校区"))
+		if err != nil {
+			return "", "", err
+		}
+	}
+	if query != "" {
+		query, err = ValidateKeyword(query)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	return campus, NormalizeSearch(query), nil
+}
+
 // Callers construct the URL from a fixed campus address and validated IDs.
 // Keep public requests isolated even when the supplied client has a cookie jar.
 func (c *Client) publicRequest(ctx context.Context, target string, form url.Values) ([]byte, error) {

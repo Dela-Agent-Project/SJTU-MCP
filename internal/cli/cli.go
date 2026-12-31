@@ -74,6 +74,7 @@ func HelpText() string {
   study              按教学楼和教室号查自习教室（无需登录）
   bus                查校园巴士站点、计划时刻和校区班车指南（无需登录）
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
+  gates              查校门时段、临时关闭与通行限制（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -234,7 +235,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -569,6 +570,12 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "gates":
+		return `sjtu-mcp gates  校门通行（无需登录）
+  gates list [--campus 校区] [--query 门名或地址]
+    查看交大生活公布的关闭标记、分时段安排、车辆限制和进出方向
+    例如 gates list --campus 闵行 --query 校医院
+  --json  输出结构化数据`
 	case "dining":
 		return `sjtu-mcp dining  校园餐饮（无需登录）
   dining list [--campus 校区] [--query 餐厅名]
@@ -719,12 +726,18 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "dining list":
+	case "dining list", "gates list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"campus": true, "query": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.ListCanteens(ctx, services.CanteensQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
+		var data any
+		var text string
+		if svcName == "gates" {
+			data, text, err = svc.ListGates(ctx, services.GatesQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
+		} else {
+			data, text, err = svc.ListCanteens(ctx, services.CanteensQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
+		}
 		if err != nil {
 			return err
 		}

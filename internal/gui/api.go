@@ -200,7 +200,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "library",
-				Group: "校园生活",
+				Group: "学习空间",
 				Name:  "图书馆",
 				Tags:  "分馆时段 · 临时通知 · 在馆人数",
 				Tools: []ToolMeta{
@@ -211,7 +211,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "study",
-				Group: "校园生活",
+				Group: "学习空间",
 				Name:  "自习教室",
 				Tags:  "教学楼 · 教室号 · 上报人数",
 				Tools: []ToolMeta{
@@ -220,7 +220,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "dining",
-				Group: "校园生活",
+				Group: "餐饮与出行",
 				Name:  "校园餐饮",
 				Tags:  "餐厅目录 · 分区餐次 · 就餐指数",
 				Tools: []ToolMeta{
@@ -230,7 +230,7 @@ func (a *API) Meta() AppMeta {
 			},
 			{
 				ID:    "bus",
-				Group: "校园生活",
+				Group: "餐饮与出行",
 				Name:  "校园交通",
 				Tags:  "巴士站点 · 计划时刻 · 班车指南",
 				Tools: []ToolMeta{
@@ -240,8 +240,17 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "gates",
+				Group: "餐饮与出行",
+				Name:  "校门通行",
+				Tags:  "校门地址 · 开放时段 · 车辆限制",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_gates", Description: "按校区、门名或地址查通行安排和校方限制说明。"},
+				},
+			},
+			{
 				ID:    "map",
-				Group: "校园生活",
+				Group: "餐饮与出行",
 				Name:  "校园地图",
 				Tags:  "校区 · 教学楼 · 食堂 · 校门",
 				Tools: []ToolMeta{

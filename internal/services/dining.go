@@ -52,20 +52,11 @@ type DiningResult struct {
 }
 
 func (c *Client) ListCanteens(ctx context.Context, q CanteensQuery) (*CanteensResult, string, error) {
-	var err error
-	if q.Campus != "" {
-		q.Campus, err = ValidateKeyword(strings.TrimSuffix(strings.TrimSpace(q.Campus), "校区"))
-		if err != nil {
-			return nil, "", err
-		}
+	wanted, filter, err := campusLifeFilter(q.Campus, q.Query)
+	if err != nil {
+		return nil, "", err
 	}
-	if q.Query != "" {
-		q.Query, err = ValidateKeyword(q.Query)
-		if err != nil {
-			return nil, "", err
-		}
-	}
-	filter := NormalizeSearch(strings.ReplaceAll(q.Query, "食堂", "餐厅"))
+	filter = strings.ReplaceAll(filter, "食堂", "餐厅")
 	body, err := c.publicRequest(ctx, campusLife+"/api/jczs/main", nil)
 	if err != nil {
 		return nil, "", err
@@ -91,7 +82,7 @@ func (c *Client) ListCanteens(ctx context.Context, q CanteensQuery) (*CanteensRe
 			return nil, "", core.NewFailure(core.ErrResponse)
 		}
 		seen[row.ID] = true
-		if (q.Campus == "" || strings.TrimSuffix(campus, "校区") == q.Campus) && strings.Contains(NormalizeSearch(name), filter) {
+		if (wanted == "" || strings.TrimSuffix(campus, "校区") == wanted) && strings.Contains(NormalizeSearch(name), filter) {
 			out.Items = append(out.Items, Canteen{ID: row.ID, Campus: campus, Name: name, Paused: *row.Open == 0, Note: CleanField(row.Note), URL: campusLife + "/ui/restaurant?id=" + strconv.Itoa(row.ID)})
 		}
 	}
