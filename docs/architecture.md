@@ -49,7 +49,9 @@ MCP 进程读取并解密对应服务的凭据，向校园服务器发起请求�
 | 双击、终端无参数启动、`gui` 或 `install` | 打开桌面界面，`install` 直达「接入 Agent」 |
 | 其他子命令 | 在终端执行，完成后退出 |
 
-桌面界面和命令行启动时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`。Windows 追加用户 PATH，macOS 和 Linux 更新当前 Shell 的启动文件。指定 `SJTU_MCP_HOME` 时只安装到其 `bin/` 子目录，跳过 PATH 设置。
+桌面端通过 MyGO 的 `RequestSingleInstanceLock` 只保留一个主窗口。重复启动时，已有窗口恢复并前置，`install` 还会切换到「接入 Agent」。命令行和 stdio MCP 进程独立运行。
+
+首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`。Windows 追加用户 PATH，macOS 和 Linux 更新当前 Shell 的启动文件。指定 `SJTU_MCP_HOME` 时只安装到其 `bin/` 子目录，跳过 PATH 设置。
 
 同一时间只有一个进程能更新本地副本。更新前核对版本和 SHA-256 摘要，保留较新版本和用户修改过的文件。旧版被占用时沿用已验证的安装路径。首次安装失败或发现其他同名文件时，程序会提示并临时使用当前可执行文件。
 
@@ -81,6 +83,16 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
 
 导入器只修改用户勾选的客户端配置，支持 JSON、JSONC、TOML 和 YAML。已有的同名 `sjtu` 条目会保留。
+
+### 6. 自动检查与发布
+
+推送分支时，[check.yml](../.github/workflows/check.yml) 检查提交本身。拉取请求还会检查与目标分支合并后的代码。普通分支和拉取请求有新提交时，取消同一分支或请求上过时的检查。`main` 保留每个提交的独立结果，供发布时按提交编号核对。
+
+- Linux 统一检查 Go 格式、依赖文件、模块完整性和工作流语法。
+- Linux、Windows 和 macOS 分别运行 `go test -count=1 -vet=all ./...`。其中 `TestBinaryCLIAndStdioMCP` 会关闭 CGO，编译本机程序并运行命令行和 MCP 测试。
+- Windows 还会设置 `SJTU_MCP_LIVE_WEBVIEW=1`，在常规测试之后用真实窗口验证页面加载、导航和缩放。
+
+推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程生成五个目标平台的文件，并从同一批文件生成校验值和下载清单。只有正式版会更新官网和应用内检查更新使用的 `latest.json`。
 
 ---
 

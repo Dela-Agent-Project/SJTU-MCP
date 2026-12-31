@@ -391,14 +391,16 @@ func TestAPITokenLoginAndLogout(t *testing.T) {
 }
 
 func TestMain(m *testing.M) {
+	if code := m.Run(); code != 0 {
+		os.Exit(code)
+	}
 	if os.Getenv("SJTU_MCP_LIVE_WEBVIEW") != "1" {
-		os.Exit(m.Run())
+		return
 	}
 	if err := runLiveWebViewSmoke(); err != nil {
 		fmt.Fprintf(os.Stderr, "live WebView GUI smoke failed: %v\n", err)
 		os.Exit(1)
 	}
-	os.Exit(0)
 }
 
 func runLiveWebViewSmoke() error {
@@ -489,6 +491,18 @@ func runLiveWebViewSmoke() error {
 					document.querySelectorAll('#settings-panel .external svg').length === 3`)
 				if err != nil || settingsOK != true || win.Page().ZoomFactor() != defaultZoom {
 					evalErr = fmt.Errorf("unexpected default settings: ok=%v, zoom=%v, error=%v", settingsOK, win.Page().ZoomFactor(), err)
+					return
+				}
+				navOK, err := win.Page().Eval(`['#nav', '.sub-tabs'].every(selector => {
+					const nav = document.querySelector(selector);
+					const active = nav.querySelector('button.on[aria-selected="true"]');
+					const other = nav.querySelector('button:not(.on)');
+					const highlight = nav.querySelector('.thumb') || active;
+					return getComputedStyle(active).fontWeight === getComputedStyle(other).fontWeight &&
+						getComputedStyle(highlight).boxShadow !== 'none';
+				})`)
+				if err != nil || navOK != true {
+					evalErr = fmt.Errorf("unexpected navigation highlight: ok=%v, error=%v", navOK, err)
 					return
 				}
 				shortcutsOK, err := win.Page().Eval(`(() => {
