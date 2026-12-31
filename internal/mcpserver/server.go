@@ -433,6 +433,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"通过交大电子地图查指定校区的地点与设施，如教学楼、食堂、校门。只发送公开地点关键词。同名地点可能属于不同类别，选好后用 get_sjtu_place 查详情。", svc.SearchPlaces)
 	addReadTool(server, "get_sjtu_place", "校园地图 · 地点详情",
 		"用 search_sjtu_places 返回的 id 查看地址、地图标注的常规时段或简介。sections 只列地图单独标注的部分餐厅。实时开放与拥挤情况请另行核对。", svc.GetPlace)
+	addReadTool(server, "search_sjtu_library_databases", "图书馆 · 电子数据库",
+		"在本机搜索图书馆数据库目录。学科、文献类型、资源类型、语种按完整标签匹配，如工学 会议文献。其他词在名称中查找。返回馆方详情入口。工具不查单篇文献或纸本馆藏。", svc.LibraryDatabases)
 	addReadTool(server, "get_sjtu_library_hours", "图书馆 · 常规开放时间",
 		"查看分馆、阅览室的常规时段和备注。考试季、节假日或指定日期（含今天）另用 search_sjtu_library_notices 查开放通知，以对应日期最新通告为准。", svc.LibraryHours)
 	addReadTool(server, "search_sjtu_library_notices", "图书馆 · 新闻通告",

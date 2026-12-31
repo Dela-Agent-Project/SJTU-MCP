@@ -70,7 +70,7 @@ func HelpText() string {
   jwc                查教务处通知、办事指南与校历（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
-  library            查图书馆开放时间、通告和在馆人数（无需登录）
+  library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
   bus                查校园巴士站点、通勤时刻和校区班车指南（无需登录）
   dining             查餐厅、各楼层供餐餐次和就餐指数（无需登录）
@@ -608,6 +608,8 @@ func serviceHelpText(svcName string) string {
     在图书馆新闻通告栏搜索，每篇最多返回前 1000 字
   library counts
     在馆人数和馆方统计时间，过期数据只供历史参考
+  library databases [--query 关键词] [--page 页码]
+    在本机按名称、学科、文献类型和语种筛选。示例 --query "工学 会议文献"
   --json  输出结构化数据`
 	case "map":
 		return `sjtu-mcp map  交大电子地图（无需登录）
@@ -832,7 +834,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "library notices":
+	case "library notices", "library databases":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -841,7 +843,13 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.LibraryNotices(ctx, services.LibraryNoticesQuery{Query: pf.values["query"], Page: page})
+		var data any
+		var text string
+		if action == "databases" {
+			data, text, err = svc.LibraryDatabases(ctx, services.LibraryDatabasesQuery{Query: pf.values["query"], Page: page})
+		} else {
+			data, text, err = svc.LibraryNotices(ctx, services.LibraryNoticesQuery{Query: pf.values["query"], Page: page})
+		}
 		if err != nil {
 			return err
 		}

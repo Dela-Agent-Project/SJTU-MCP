@@ -17,6 +17,112 @@ import (
 
 const librarySite = "https://old.lib.sjtu.edu.cn/f/content/"
 
+type LibraryDatabasesQuery struct {
+	Query string `json:"query,omitempty" jsonschema:"在本机按空格分词，须全部匹配，如工学 会议文献。馆方列出的学科、文献类型、资源类型或语种按完整标签匹配，其余词匹配中英文名称。留空浏览目录。"`
+	Page  int    `json:"page,omitempty" jsonschema:"页码，从 1 开始，每页 10 条。"`
+}
+
+type LibraryDatabase struct {
+	Name        string `json:"name"`
+	EnglishName string `json:"englishName,omitempty"`
+	Subjects    string `json:"subjects,omitempty"`
+	Resources   string `json:"resources,omitempty"`
+	Documents   string `json:"documents,omitempty"`
+	Languages   string `json:"languages,omitempty"`
+	URL         string `json:"url"`
+}
+
+type LibraryDatabasesPage struct {
+	Items    []LibraryDatabase `json:"items"`
+	Page     int               `json:"page"`
+	NextPage *int              `json:"nextPage,omitempty"`
+	Total    int               `json:"total"`
+	Note     string            `json:"note"`
+}
+
+func (c *Client) LibraryDatabases(ctx context.Context, q LibraryDatabasesQuery) (*LibraryDatabasesPage, string, error) {
+	page, filter, err := pageFilter(q.Query, q.Page)
+	if err != nil {
+		return nil, "", err
+	}
+	const site = "https://old.lib.sjtu.edu.cn/f/database/"
+	body, err := c.publicRequest(ctx, site+"getsearchdata.shtml", url.Values{"pageIndex": {"1"}})
+	if err != nil {
+		return nil, "", err
+	}
+	// A blank search returns the entire catalog. Do not expose off-site
+	// links, arbitrary HTML descriptions or vendor login parameters.
+	var resp struct {
+		Count int `json:"allcount"`
+		Rows  []struct {
+			ID          int    `json:"id"`
+			Name        string `json:"name"`
+			EnglishName string `json:"ename"`
+			Subjects    string `json:"themeNames"`
+			Resources   string `json:"resourceTypeNames"`
+			Documents   string `json:"wenxianTypeNames"`
+			Languages   string `json:"languageNames"`
+		} `json:"detailinfo"`
+	}
+	if json.Unmarshal(body, &resp) != nil || resp.Count < 1 || resp.Count > 2000 || resp.Count != len(resp.Rows) {
+		return nil, "", core.NewFailure(core.ErrResponse)
+	}
+	// Recognize the library's own tags first. A substring search for 理学
+	// would otherwise also match 管理学, including in a database title.
+	tags := map[string]map[int]bool{}
+	for _, row := range resp.Rows {
+		for _, tag := range strings.Split(NormalizeSearch(row.Subjects+","+row.Resources+","+row.Documents+","+row.Languages), ",") {
+			tag = strings.TrimSpace(tag)
+			if tags[tag] == nil {
+				tags[tag] = map[int]bool{}
+			}
+			tags[tag][row.ID] = true
+		}
+	}
+	terms := strings.Fields(filter)
+	out := &LibraryDatabasesPage{Items: []LibraryDatabase{}, Page: page, Note: "这是图书馆的数据库目录。收录范围、试用期限及校外访问方式请查馆方详情页。"}
+	const size = 10
+	start := (page - 1) * size
+	seen := map[int]bool{}
+records:
+	for _, row := range resp.Rows {
+		item := LibraryDatabase{Name: CleanField(row.Name), EnglishName: CleanField(row.EnglishName), Subjects: CleanField(row.Subjects), Resources: CleanField(row.Resources), Documents: CleanField(row.Documents), Languages: CleanField(row.Languages)}
+		if row.ID <= 0 || row.ID > 999999999 || seen[row.ID] || item.Name == "" {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		seen[row.ID] = true
+		name := NormalizeSearch(item.Name + " " + item.EnglishName)
+		for _, term := range terms {
+			if ids := tags[term]; ids != nil {
+				if !ids[row.ID] {
+					continue records
+				}
+			} else if !strings.Contains(name, term) {
+				continue records
+			}
+		}
+		if out.Total >= start && len(out.Items) < size {
+			item.URL = site + "database_detail.shtml?id=" + strconv.Itoa(row.ID)
+			out.Items = append(out.Items, item)
+		}
+		out.Total++
+	}
+	if out.Total > start+size {
+		out.NextPage = new(page + 1)
+	}
+	text := FormatRows(out.Items, out.NextPage, func(db LibraryDatabase) string {
+		name := db.Name
+		if db.EnglishName != "" && db.Name != db.EnglishName {
+			name += "  " + db.EnglishName
+		}
+		return name + "\n" + strings.TrimSpace(db.Subjects+"  "+db.Resources+"  "+db.Documents+"  "+db.Languages) + "\n" + db.URL
+	})
+	if len(out.Items) == 0 && out.Total > 0 {
+		text = "页码超出范围，请查看前面的页码。"
+	}
+	return out, fmt.Sprintf("共 %d 项  %s\n%s", out.Total, out.Note, text), nil
+}
+
 type LibraryNoticesQuery struct {
 	Query string `json:"query,omitempty" jsonschema:"提交给图书馆新闻通告栏的关键词，如开放、闭馆、考试季；省略查最新一页。"`
 	Page  int    `json:"page,omitempty" jsonschema:"页码，从 1 开始。"`
