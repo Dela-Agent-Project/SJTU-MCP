@@ -740,8 +740,9 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "jcourse":
 		return `sjtu-mcp login jcourse  连接服务
-  jcourse filters [--scope courses|teachers] [--query 关键词]
+  jcourse filters [--scope courses|teachers|reviews] [--course 课程编号] [--query 关键词]
     列出社区当前维护的筛选项和数量
+    查询 reviews 时需提供课程编号，查看点评学期与各星级的条数
   jcourse courses [--query 关键词] [--department 院系] [--teacher 主讲教师编号] [--page 页码] [--limit 条数]
     支持 --credit 学分、--language 授课语言、--categories 类别列表、--years 年级列表
     列表用英文逗号分隔。可加 --has-review true|false 筛选是否有点评
@@ -752,8 +753,14 @@ func serviceHelpText(svcName string) string {
     查看本周或本月的社区活跃榜，默认周榜前 5 名
   jcourse trend --course 课程编号
     查各学期平均星级和点评条数，仅统计标明学期的点评
-  jcourse reviews --course <值> [--query <值>] [--semester <值>] [--page <值>] [--limit <值>]
-    查看同学点评
+  jcourse reviews --course 课程编号
+    查看单门课的点评
+  jcourse feed [--followed]
+    搜全站可见点评，加 --followed 只查本人关注课程。全站结果排除本人已忽略课程
+    reviews 和 feed 都支持 --query 关键词、--semester 学期、--rating 星级、--page 页码、--limit 条数
+    可用 --order-by created_at|updated_at|like_count|rating 排序，加 --ascend 改为升序
+  jcourse review --id 点评编号
+    按列表中的点评编号阅读单条长评，最多 12000 字
   jcourse teachers [--query <值>] [--department <值>] [--title 职称] [--page <值>] [--limit <值>]
     搜索教师
   --json  输出结构化数据`
@@ -1197,11 +1204,19 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
 	case "jcourse filters":
-		pf, err := parseStrictFlags(rest, map[string]bool{"scope": true, "query": true}, map[string]bool{"json": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"scope": true, "query": true, "course": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.JCourseFilters(ctx, services.JCourseFiltersQuery{Scope: pf.values["scope"], Query: pf.values["query"]})
+		course, err := intFlag(pf.values, "course")
+		if err != nil {
+			return err
+		}
+		q := services.JCourseFiltersQuery{Scope: pf.values["scope"], Query: pf.values["query"]}
+		if course > 0 {
+			q.Course = &course
+		}
+		data, text, err := svc.JCourseFilters(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -1292,12 +1307,26 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "jcourse reviews":
-		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "query": true, "semester": true, "page": true, "limit": true}, map[string]bool{"json": true})
+	case "jcourse review":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		course, err := parsePosInt(pf.values["course"])
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.GetJCourseReview(ctx, services.JCourseReviewQuery{ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "jcourse reviews", "jcourse feed":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": action == "reviews", "query": true, "semester": true, "page": true, "limit": true, "order-by": true, "rating": true}, map[string]bool{"json": true, "ascend": true, "followed": action == "feed"})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		rating, err := intFlag(pf.values, "rating")
 		if err != nil {
 			return err
 		}
@@ -1309,9 +1338,21 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.ListJCourseReviews(ctx, services.JCourseReviewsQuery{
-			Course: course, Query: pf.values["query"], Semester: pf.values["semester"], Page: page, Limit: limit,
-		})
+		q := services.JCourseReviewSearch{Query: pf.values["query"], Semester: pf.values["semester"], Page: page, Limit: limit, OrderBy: pf.values["order-by"], Ascend: pf.bools["ascend"]}
+		if rating > 0 {
+			q.Rating = &rating
+		}
+		var data any
+		var text string
+		if action == "reviews" {
+			course, parseErr := parsePosInt(pf.values["course"])
+			if parseErr != nil {
+				return parseErr
+			}
+			data, text, err = svc.ListJCourseReviews(ctx, services.JCourseReviewsQuery{Course: course, JCourseReviewSearch: q})
+		} else {
+			data, text, err = svc.SearchJCourseReviews(ctx, services.JCourseFeedQuery{FollowedOnly: pf.bools["followed"], JCourseReviewSearch: q})
+		}
 		if err != nil {
 			return err
 		}

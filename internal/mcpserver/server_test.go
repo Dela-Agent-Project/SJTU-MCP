@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 73 {
-		t.Fatalf("expected 73 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 75 {
+		t.Fatalf("expected 75 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -138,6 +138,10 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_jcourse_hot_courses", map[string]any{"period": "month", "limit": 3}, "login jcourse"},
 		{"list_jcourse_hot_courses", map[string]any{"limit": 0}, "参数无效"},
 		{"get_jcourse_review_trend", map[string]any{"course": 42}, "login jcourse"},
+		{"list_jcourse_filters", map[string]any{"scope": "reviews", "course": 42}, "login jcourse"},
+		{"list_jcourse_reviews", map[string]any{"course": 42, "rating": 5, "orderBy": "like_count"}, "login jcourse"},
+		{"search_jcourse_reviews", map[string]any{"followedOnly": true, "query": "项目", "orderBy": "created_at"}, "login jcourse"},
+		{"get_jcourse_review", map[string]any{"id": 72}, "login jcourse"},
 		{"list_shuiyuan_categories", map[string]any{}, "login shuiyuan"},
 		{"list_sjtu_mail_folders", map[string]any{}, "login mail"},
 	} {

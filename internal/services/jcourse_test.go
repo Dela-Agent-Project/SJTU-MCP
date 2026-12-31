@@ -25,6 +25,87 @@ func jcourseFixture(t *testing.T, transport rtFunc) *Client {
 	return &Client{Store: store, HTTP: client}
 }
 
+func TestJCourseReviewSourcesAndRedaction(t *testing.T) {
+	wantPath := "/api/course/9/review"
+	row := `{"id":72,"course_id":9,"semester":"2025-2026-1","rating":4,"score":"A","content":"小组项目","created_at":"2025-08-31T16:00:00Z","updated_at":"2025-09-01T16:00:00Z",
+	"user_id":987654,"vote":{"like_count":12,"my_vote":1},"moderator_remark":"secret-marker","course":{"id":9,"name":"计算机","main_teacher":{"name":"教师甲"}}}`
+	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/api/course/9/review/filter":
+			return jsonResp(200, `{"semesters":[{"name":"2025-2026-1","count":5}],"ratings":[{"name":"4","count":2},{"name":"2","count":0}]}`), nil
+		case "/api/review/72":
+			if len(q) != 0 {
+				t.Fatal(q)
+			}
+			return jsonResp(200, row), nil
+		case "/api/course/9/review", "/api/review", "/api/review/followed":
+			if r.URL.Path != wantPath {
+				t.Fatalf("got %s want %s", r.URL.Path, wantPath)
+			}
+			if q.Get("rating") != "4" || q.Get("order_by") != "like_count" || q.Get("q") != "项目" || q.Get("semester") != "2025-2026-1" || q.Get("ascend") != "1" {
+				t.Fatal(q)
+			}
+			value := row
+			if wantPath == "/api/course/9/review" {
+				if start, _, ok := strings.Cut(row, `,"course":`); ok {
+					value = start + "}"
+				}
+			}
+			return jsonResp(200, `{"page":1,"page_size":10,"total":1,"items":[`+value+`]}`), nil
+		default:
+			t.Fatal(r.URL)
+			return nil, nil
+		}
+	})
+	options, text, err := c.JCourseFilters(t.Context(), JCourseFiltersQuery{Scope: "reviews", Course: new(9)})
+	if err != nil || len(options.Groups) != 2 || !strings.Contains(text, "2（0）") {
+		t.Fatal(options, text, err)
+	}
+	q := JCourseReviewSearch{Rating: new(4), Query: "项目", Semester: "2025-2026-1", OrderBy: "like_count", Ascend: true}
+	list, text, err := c.ListJCourseReviews(t.Context(), JCourseReviewsQuery{Course: 9, JCourseReviewSearch: q})
+	raw, _ := json.Marshal(list)
+	if err != nil || len(list.Items) != 1 || list.Items[0].CourseName != "" || !strings.Contains(text, "自报成绩 A") || !strings.Contains(text, "12 人赞同") || !strings.Contains(text, "更新 2025/09/02 00:00") {
+		t.Fatal(list, text, err)
+	}
+	for _, v := range []string{"user_id", "987654", "my_vote", "moderator_remark", "secret-marker"} {
+		if strings.Contains(text+string(raw), v) {
+			t.Fatal(text, string(raw))
+		}
+	}
+	for _, follow := range []bool{false, true} {
+		wantPath = "/api/review"
+		if follow {
+			wantPath += "/followed"
+		}
+		p, text, err := c.SearchJCourseReviews(t.Context(), JCourseFeedQuery{FollowedOnly: follow, JCourseReviewSearch: q})
+		if err != nil || len(p.Items) != 1 || p.Items[0].CourseName != "计算机" || strings.Contains(text, "本人关注") != follow || strings.Contains(text, "已忽略") == follow {
+			t.Fatal(p, text, err)
+		}
+	}
+	wantPath = "/api/course/9/review"
+	row = strings.Replace(row, "小组项目", strings.Repeat("字", 12005), 1)
+	item, text, err := c.GetJCourseReview(t.Context(), JCourseReviewQuery{ID: 72})
+	if err != nil || item.CourseID != 9 || len([]rune(item.Content)) != 12001 || strings.Contains(text, "secret-marker") {
+		t.Fatal(err)
+	}
+	list, _, err = c.ListJCourseReviews(t.Context(), JCourseReviewsQuery{Course: 9, JCourseReviewSearch: q})
+	if err != nil || len(list.Items) != 1 || len([]rune(list.Items[0].Content)) != 4001 {
+		t.Fatal(err)
+	}
+	row = `{"id":72,"course_id":9,"rating":4,"course":{"id":8}}`
+	if p, _, err := c.GetJCourseReview(t.Context(), JCourseReviewQuery{ID: 72}); p != nil || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, err)
+	}
+	row = `{"id":73,"course_id":8,"rating":4,"semester":"2025-2026-1"}`
+	if p, _, err := c.GetJCourseReview(t.Context(), JCourseReviewQuery{ID: 72}); p != nil || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, err)
+	}
+	if p, _, err := c.ListJCourseReviews(t.Context(), JCourseReviewsQuery{Course: 9, JCourseReviewSearch: q}); len(p.Items) > 0 || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, err)
+	}
+}
+
 func TestJCourseOptionsAndCombinedFilters(t *testing.T) {
 	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
 		q := r.URL.Query()

@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 73 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 75 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -97,6 +97,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **选课社区热度和评分**。参照 [jCourse 官方 skill](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和后端的[热度周期](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/domain/course/hot.go)、[评分趋势](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/infrastructure/repository/review.go)。复用个人 API Key，仅 GET `course/hot` 和 `course/{id}/review/trend`。榜单保留服务端顺序和周期编号，活跃分与课程平均星级分别展示。分学期统计排除未标学期的点评。
 
 **选课社区筛选**。按[课程筛选实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/infrastructure/repository/course.go)和[教师课程查询](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_query.go)处理。类别和年级各用重复参数传递，同一字段内取并集。课程和主讲教师的课程均可按关键词、院系等条件查询。排序仅开放后端明确实现的综合分和点评条数，未采用文档中会回退到按课号排序的 `rating_avg`。筛选项及计数直接读服务端，历史学期仅作参考。
+
+**选课社区点评**。依据[点评查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/review_query.go)和 [Dela Wiki 实测](https://github.com/Chang-Yo/Dela/wiki/Course-Community)。单课、全站、本人关注三个范围各走指定的只读接口。全站查询由服务端排除已忽略课程。单课点评可先查看有评价的学期和各星级数量。校验点评与课程编号，列表正文限 4,000 字，单条限 12,000 字，不返回作者编号、本人投票或管理备注。
 
 ### 5. 公开查询
 

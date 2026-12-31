@@ -103,17 +103,6 @@ type JCourseDetail struct {
 	Alternatives []JCourseSummary `json:"alternatives"`
 }
 
-// JCourseReview is a student course review.
-type JCourseReview struct {
-	ID        int     `json:"id"`
-	CourseID  int     `json:"course_id"`
-	Semester  string  `json:"semester,omitempty"`
-	Rating    float64 `json:"rating"`
-	Score     string  `json:"score,omitempty"`
-	Content   string  `json:"content"`
-	CreatedAt string  `json:"created_at,omitempty"`
-}
-
 // JCourseTeacher is a projected teacher record.
 type JCourseTeacher struct {
 	ID         int    `json:"id"`
@@ -397,43 +386,6 @@ func (c *Client) GetJCourseDetail(ctx context.Context, courseID int) (JCourseDet
 		lines = append(lines, "同课号  "+jcourseLine(alt))
 	}
 	return detail, strings.Join(lines, "\n"), nil
-}
-
-// JCourseReviewsQuery filters list_jcourse_reviews.
-type JCourseReviewsQuery struct {
-	Course   int    `json:"course"`
-	Query    string `json:"query,omitempty"`
-	Semester string `json:"semester,omitempty"`
-	Page     int    `json:"page,omitempty"`
-	Limit    int    `json:"limit,omitempty"`
-}
-
-// ListJCourseReviews lists student reviews for a JCourse course.
-func (c *Client) ListJCourseReviews(ctx context.Context, q JCourseReviewsQuery) (JCourseListPage[JCourseReview], string, error) {
-	if q.Course <= 0 {
-		return JCourseListPage[JCourseReview]{}, "", core.NewFailure(core.ErrUsage)
-	}
-	rawPage, err := jcourseListPage[JCourseReview](ctx, c, fmt.Sprintf("course/%d/review", q.Course), q.Query, q.Page, q.Limit, url.Values{"semester": {q.Semester}})
-	if err != nil {
-		return JCourseListPage[JCourseReview]{}, "", err
-	}
-	for i := range rawPage.Items {
-		if rawPage.Items[i].ID <= 0 || rawPage.Items[i].CourseID != q.Course {
-			return JCourseListPage[JCourseReview]{}, "", core.NewFailure(core.ErrResponse)
-		}
-		rawPage.Items[i].Semester = CleanField(rawPage.Items[i].Semester)
-		rawPage.Items[i].Score = CleanField(rawPage.Items[i].Score)
-		rawPage.Items[i].Content = CleanText(rawPage.Items[i].Content, 4000)
-		rawPage.Items[i].CreatedAt = CleanField(rawPage.Items[i].CreatedAt)
-	}
-	text := FormatRows(rawPage.Items, rawPage.NextPage, func(r JCourseReview) string {
-		score := ""
-		if r.Score != "" {
-			score = "  自报成绩 " + r.Score
-		}
-		return fmt.Sprintf("%s  %v 星%s\n%s", r.Semester, r.Rating, score, r.Content)
-	})
-	return rawPage, text, nil
 }
 
 // JCourseTeachersQuery filters search_jcourse_teachers.

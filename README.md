@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 73 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 75 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -37,6 +37,8 @@ SJTU-MCP 提供 73 个 MCP 工具。在「校园服务」中展开任一服务�
 选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
 
 按年级、授课语言、学分或院系选课时，先用 `list_jcourse_filters` 查可用值，再传给 `search_jcourse_courses`。类别或年级可以多选，同一条件内命中任意一项即可。`search_jcourse_teachers` 支持职称筛选。查询条件会发给选课社区。
+
+`search_jcourse_reviews` 可以跨课程搜索点评，默认排除当前账号已忽略的课程。只想看本人关注的课程可设 `followedOnly=true`。`get_jcourse_review` 用点评编号读长评。发帖人填写的成绩仅供参考。查询词会发给社区，结果可能包含你的关注偏好。
 
 ### 教学与资讯
 
@@ -109,8 +111,8 @@ SJTU-MCP 提供 73 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.25 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.25 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.26 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.26 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -189,6 +191,10 @@ sjtu-mcp jcourse courses --credit 2.5 --has-review true --order-by rating_count
 sjtu-mcp jcourse filters --scope teachers --query 职称
 sjtu-mcp jcourse hot --period month --limit 5  # 活跃榜和五星评分分别展示
 sjtu-mcp jcourse trend --course 123   # 使用选课社区课程编号
+sjtu-mcp jcourse filters --scope reviews --course 123  # 查有点评的学期与星级
+sjtu-mcp jcourse reviews --course 123 --rating 4 --order-by like_count
+sjtu-mcp jcourse feed --query 小组项目 --order-by created_at
+sjtu-mcp jcourse review --id 456       # 用点评编号阅读较长的正文
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp mail search --unread         # 搜索未读邮件
 ```
@@ -221,7 +227,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 73 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 75 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

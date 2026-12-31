@@ -10,8 +10,9 @@ import (
 )
 
 type JCourseFiltersQuery struct {
-	Scope string `json:"scope,omitempty" jsonschema:"courses 课程（默认），teachers 教师。"`
-	Query string `json:"query,omitempty" jsonschema:"在本机筛选栏目或可选值，例如 学分、计算机、职称。留空列出全部。"`
+	Scope  string `json:"scope,omitempty" jsonschema:"courses 课程（默认），teachers 教师，reviews 单门课点评。"`
+	Course *int   `json:"course,omitempty" jsonschema:"仅 reviews 要求传选课社区的课程编号。"`
+	Query  string `json:"query,omitempty" jsonschema:"在本机筛选栏目或可选值，例如 学分、计算机、职称。留空列出全部。"`
 }
 
 type JCourseFilterOption struct {
@@ -35,6 +36,9 @@ func (c *Client) JCourseFilters(ctx context.Context, q JCourseFiltersQuery) (*JC
 	if q.Scope == "" {
 		q.Scope = "courses"
 	}
+	if (q.Scope == "reviews") != (q.Course != nil) || (q.Course != nil && *q.Course <= 0) {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
 	filter := ""
 	if q.Query != "" {
 		keyword, err := ValidateKeyword(q.Query)
@@ -53,6 +57,10 @@ func (c *Client) JCourseFilters(ctx context.Context, q JCourseFiltersQuery) (*JC
 		path = "teacher/filter"
 		fields = []field{{"departments", "教师院系", "department"}, {"titles", "职称", "title"}}
 		note = "数字表示社区收录的教师数。"
+	case "reviews":
+		path = fmt.Sprintf("course/%d/review/filter", *q.Course)
+		fields = []field{{"semesters", "点评学期", "semester"}, {"ratings", "星级", "rating"}}
+		note = "数字表示该课程的点评条数。未标明学期的点评只计入星级统计。"
 	default:
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
