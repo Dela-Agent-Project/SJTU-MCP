@@ -9,6 +9,70 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
+func TestCanvasPostedGradesAreSeparateAndPersonal(t *testing.T) {
+	const first = `[{"id":1,"course_id":8,"published":true,"muted":true,"name":"Lab 零分","points_possible":100,"submission":{"user_id":99,"assignment_id":1,"grade":"0","score":0,"posted_at":"2026-11-02T16:01:00Z","grade_matches_current_submission":true,"body":"secret-marker","entered_grade":"secret-marker"}},
+	{"id":2,"course_id":8,"published":true,"name":"Lab 暂不公布","submission":{"user_id":99,"assignment_id":2,"workflow_state":"graded","score":37.125,"grade":"secret-marker","posted_at":null}},
+	{"id":3,"course_id":8,"published":true,"name":"Lab 将来","submission":{"user_id":99,"assignment_id":3,"score":37.125,"grade":"secret-marker","posted_at":"2027-01-01T16:10:00Z"}},
+	{"id":4,"course_id":8,"published":true,"name":"Lab 豁免","submission":{"user_id":99,"assignment_id":4,"score":37.125,"posted_at":"2026-11-02T16:01:00Z","excused":true}},
+	{"id":5,"course_id":8,"published":false,"name":"Lab 草稿","submission":{"user_id":99,"assignment_id":5,"score":37.125,"posted_at":"2026-11-02T16:01:00Z"}},
+	{"id":6,"course_id":8,"published":true,"muted":true,"name":"Lab 隐藏","submission":{"user_id":99,"assignment_id":6,"score":37.125,"posted_at":null}},
+	{"id":7,"course_id":8,"published":true,"name":"Lab 暂无","submission":{"user_id":99,"assignment_id":7,"score":null,"posted_at":"2026-11-02T16:01:00Z"}}]`
+	const last = `[{"id":8,"course_id":8,"published":true,"name":"Lab 等级","submission":{"user_id":99,"assignment_id":8,"grade":"B+","score":null,"posted_at":"2026-12-01T16:01:00Z","grade_matches_current_submission":false,"submission_comments":["secret-marker"]}},
+	{"id":9,"course_id":8,"published":true,"name":"期中","submission":{"user_id":99,"assignment_id":9,"grade":"A-","score":82.25,"posted_at":"2026-12-01T16:01:00Z"}}]`
+	payload := last
+	calls := 0
+	c := canvasFixture(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		switch r.URL.RequestURI() {
+		case "/api/v1/users/self/profile":
+			return jsonResp(200, `{"id":99,"email":"secret-marker"}`), nil
+		case "/api/v1/courses/8/assignments?include%5B%5D=submission&per_page=50":
+			res := jsonResp(200, first)
+			res.Header.Set("Link", `<https://oc.sjtu.edu.cn/api/v1/courses/8/assignments?include%5B%5D=submission&page=2&per_page=50>; rel="next"`)
+			return res, nil
+		case "/api/v1/courses/8/assignments?include%5B%5D=submission&page=2&per_page=50":
+			return jsonResp(200, payload), nil
+		default:
+			t.Fatal(r.URL)
+			return nil, nil
+		}
+	})
+	for _, q := range []CanvasCourseQuery{{}, {Course: 8, Limit: 51}, {Course: 8, Query: " "}} {
+		if _, _, err := c.ListCanvasAssignmentGrades(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal(q, err)
+		}
+	}
+	q := CanvasCourseQuery{Course: 8, Query: "ＬＡＢ", Limit: 1}
+	p, text, err := c.ListCanvasAssignmentGrades(t.Context(), q)
+	raw, _ := json.Marshal(p)
+	if err != nil || calls != 3 || len(p.Items) != 1 || p.NextPage == nil || *p.NextPage != 2 || p.Items[0].PostedAt != "2026-11-03T00:01:00+08:00" || p.Items[0].Score == nil || *p.Items[0].Score != 0 || !strings.Contains(text, "得分 0") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	q.Page = 2
+	p, text, err = c.ListCanvasAssignmentGrades(t.Context(), q)
+	raw, _ = json.Marshal(p)
+	if err != nil || len(p.Items) != 1 || p.NextPage != nil || p.Items[0].ID != 8 || p.Items[0].Score != nil || !strings.Contains(text, "B+") || !strings.Contains(text, "之前的提交") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	q = CanvasCourseQuery{Course: 8}
+	p, text, err = c.ListCanvasAssignmentGrades(t.Context(), q)
+	raw, _ = json.Marshal(p)
+	if err != nil || len(p.Items) != 3 || !strings.Contains(text, "82.25") || strings.Contains(text+string(raw), "37.125") || strings.Contains(text+string(raw), "user_id") {
+		t.Fatal(p, text, err)
+	}
+	ordinary, text, err := c.ListCanvasAssignments(t.Context(), CanvasListQuery(q))
+	raw, _ = json.Marshal(ordinary)
+	if err != nil || strings.Contains(text+string(raw), "82.25") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(ordinary, text, err)
+	}
+	for _, bad := range []string{strings.Replace(last, `"user_id":99`, `"user_id":999`, 1), strings.Replace(last, `"course_id":8`, `"course_id":18`, 1), strings.Replace(last, `"assignment_id":8`, `"assignment_id":18`, 1)} {
+		payload = bad
+		if p, text, err := c.ListCanvasAssignmentGrades(t.Context(), q); !core.IsFailureCode(err, core.ErrResponse) || len(p.Items) > 0 || text != "" {
+			t.Fatal(p, text, err)
+		}
+	}
+}
+
 func TestCanvasOutlineLinksAndLength(t *testing.T) {
 	for _, raw := range []string{
 		"教材：https://files.invalid/a?token=secret，期末占60%。",

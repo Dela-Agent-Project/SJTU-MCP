@@ -379,6 +379,7 @@ func (a *API) Meta() AppMeta {
 					{Name: "export_canvas_deadline_calendar", Description: "确认后把有截止时间的作业导出到本机明文 .ics 文件。"},
 					{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},
 					{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
+					{Name: "list_canvas_assignment_grades", Description: "仅在你要求查分时，列出指定课程已向你公布的作业分数和等级。"},
 					{Name: "list_canvas_quizzes", Description: "查经典测验安排、限时与尝试次数设置。不进入答题或读取试题。"},
 					{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},
 					{Name: "list_canvas_discussions", Description: "列出主题、回复数与本人未读状态。不读取回复内容。"},

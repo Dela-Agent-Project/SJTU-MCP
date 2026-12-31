@@ -195,6 +195,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_canvas_assignment_grades", "Canvas · 本人作业评分",
+		"只在用户明确要求查看指定课程的本人作业成绩时调用。查已向本人公布的分数或等级。matchesCurrentSubmission 为 false 时评分属于之前的提交。缺项不代表零分，不推算总评。查询提交状态用 list_canvas_assignments。", svc.ListCanvasAssignmentGrades)
 	addReadTool(server, "list_canvas_discussions", "Canvas · 课程讨论",
 		"列出指定课程讨论标题、平台标注的最近活动时间、回复数和本人未读状态。可只看明确标记的未读主题或有未读回复的讨论。不打开单个讨论、不查回复内容、不发言。访问列表可能被平台记录。", svc.ListCanvasDiscussions)
 	addReadTool(server, "list_canvas_folders", "Canvas · 课程文件夹",

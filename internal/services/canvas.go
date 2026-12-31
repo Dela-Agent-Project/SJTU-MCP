@@ -26,18 +26,23 @@ func canvasAuth(token string) map[string]string {
 
 // CheckCanvas verifies a Canvas personal access token online.
 func (c *Client) CheckCanvas(ctx context.Context, token string) error {
+	_, err := c.canvasSelfID(ctx, token)
+	return err
+}
+
+func (c *Client) canvasSelfID(ctx context.Context, token string) (int, error) {
 	u, _ := url.Parse(canvasAPI + "users/self/profile")
 	body, _, err := c.GetJSON(ctx, u, canvasAuth(token))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var profile struct {
 		ID int `json:"id"`
 	}
 	if err := json.Unmarshal(body, &profile); err != nil || profile.ID <= 0 {
-		return core.NewFailure(core.ErrResponse)
+		return 0, core.NewFailure(core.ErrResponse)
 	}
-	return nil
+	return profile.ID, nil
 }
 
 // CanvasListQuery holds common list/search/pagination parameters for Canvas endpoints.

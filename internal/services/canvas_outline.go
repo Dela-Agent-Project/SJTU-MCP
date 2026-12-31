@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
@@ -39,6 +40,106 @@ func (c *Client) CanvasSyllabus(ctx context.Context, q CanvasOutlineQuery) (*Can
 		return nil, "", err
 	}
 	return out, out.Name + "\n" + out.Body + "\n图片与附件请看课程原页。\n" + out.URL, nil
+}
+
+type CanvasAssignmentGrade struct {
+	ID       int      `json:"assignmentId"`
+	Name     string   `json:"name"`
+	Grade    string   `json:"grade,omitempty"`
+	Score    *float64 `json:"score,omitempty"`
+	Points   *float64 `json:"pointsPossible,omitempty"`
+	PostedAt string   `json:"postedAt"`
+	Matches  *bool    `json:"matchesCurrentSubmission,omitempty"`
+	URL      string   `json:"url"`
+}
+
+// Keep scores out of the shared assignment and deadline types. Only this
+// query reads grades, and it verifies the submission owner under one login.
+func (c *Client) ListCanvasAssignmentGrades(ctx context.Context, q CanvasCourseQuery) (CanvasPage[CanvasAssignmentGrade], string, error) {
+	page, needle, err := pageFilter(q.Query, q.Page)
+	limit, limitErr := ValidateLimit(q.Limit, 15, 50)
+	if q.Course <= 0 || err != nil || limitErr != nil {
+		return CanvasPage[CanvasAssignmentGrade]{}, "", core.NewFailure(core.ErrUsage)
+	}
+	type assignment struct {
+		ID         int      `json:"id"`
+		CourseID   int      `json:"course_id"`
+		Name       string   `json:"name"`
+		Points     *float64 `json:"points_possible"`
+		Published  bool     `json:"published"`
+		Submission *struct {
+			UserID       int        `json:"user_id"`
+			AssignmentID int        `json:"assignment_id"`
+			Score        *float64   `json:"score"`
+			Grade        string     `json:"grade"`
+			PostedAt     *time.Time `json:"posted_at"`
+			Matches      *bool      `json:"grade_matches_current_submission"`
+			Excused      bool       `json:"excused"`
+		} `json:"submission"`
+	}
+	out, err := core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (CanvasPage[CanvasAssignmentGrade], error) {
+		p := CanvasPage[CanvasAssignmentGrade]{Items: []CanvasAssignmentGrade{}}
+		self, err := c.canvasSelfID(ctx, token)
+		if err != nil {
+			return p, err
+		}
+		now := c.now()
+		path := fmt.Sprintf("courses/%d/assignments", q.Course)
+		toSkip := (page - 1) * limit
+		err = walkCanvas(ctx, c, token, path+"?include[]=submission", func(a assignment) (bool, error) {
+			if a.ID < 1 || a.CourseID != q.Course {
+				return false, core.NewFailure(core.ErrResponse)
+			}
+			s := a.Submission
+			// The assignment can still be muted for classmates. Only the
+			// signed-in student's posting date describes their release.
+			if !a.Published || s == nil || s.Excused || s.PostedAt == nil || s.PostedAt.IsZero() || s.PostedAt.After(now) {
+				return true, nil
+			}
+			if s.UserID != self || s.AssignmentID != a.ID {
+				return false, core.NewFailure(core.ErrResponse)
+			}
+			name, grade := canvasContentText(CleanField(a.Name)), canvasContentText(CleanField(s.Grade))
+			if name == "" {
+				return false, core.NewFailure(core.ErrResponse)
+			}
+			if s.Score == nil && grade == "" || !canvasTextMatches(name, needle) {
+				return true, nil
+			}
+			if toSkip > 0 {
+				toSkip--
+				return true, nil
+			}
+			if len(p.Items) == limit {
+				p.NextPage = new(page + 1)
+				return false, nil
+			}
+			p.Items = append(p.Items, CanvasAssignmentGrade{ID: a.ID, Name: name, Grade: grade, Score: s.Score, Points: a.Points,
+				PostedAt: s.PostedAt.In(shanghaiLoc).Format(time.RFC3339), Matches: s.Matches, URL: fmt.Sprintf("%s/%s/%d", canvasOrigin, path, a.ID)})
+			return true, nil
+		})
+		return p, err
+	})
+	if err != nil {
+		return CanvasPage[CanvasAssignmentGrade]{}, "", err
+	}
+	text := FormatRows(out.Items, out.NextPage, func(it CanvasAssignmentGrade) string {
+		parts := []string{it.Name}
+		if it.Score != nil {
+			parts = append(parts, fmt.Sprintf("得分 %g", *it.Score))
+		}
+		if it.Points != nil {
+			parts = append(parts, fmt.Sprintf("满分 %g", *it.Points))
+		}
+		if it.Grade != "" && (it.Score == nil || it.Grade != fmt.Sprint(*it.Score)) {
+			parts = append(parts, "平台标记 "+it.Grade)
+		}
+		if it.Matches != nil && !*it.Matches {
+			parts = append(parts, "对应之前的提交")
+		}
+		return strings.Join(parts, "  ") + "\n公布于 " + LocalTime(it.PostedAt) + "（上海）  " + it.URL
+	})
+	return out, text + "\n只列 Canvas 标为已向本人公布的作业评分。未列出不代表零分，课程总评请查教务网。", nil
 }
 
 type CanvasAssignmentGroup struct {

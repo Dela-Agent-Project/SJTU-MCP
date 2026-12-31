@@ -817,6 +817,8 @@ func serviceHelpText(svcName string) string {
     查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
+  canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
@@ -1283,7 +1285,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
+	case "canvas assignments", "canvas grades", "canvas announcements", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
 		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
@@ -1316,6 +1318,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		switch action {
 		case "assignments":
 			data, text, err = svc.ListCanvasAssignments(ctx, q)
+		case "grades":
+			data, text, err = svc.ListCanvasAssignmentGrades(ctx, services.CanvasCourseQuery(q))
 		case "announcements":
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
 		case "discussions":
