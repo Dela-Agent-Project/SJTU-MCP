@@ -63,7 +63,7 @@ func HelpText() string {
 
   sjtu-mcp           直接运行打开桌面引导界面；管道连接时自动提供 stdio MCP 服务
   gui                打开桌面引导界面
-  install            打开桌面界面并直达「接入 AI 助手」导入页
+  install            打开桌面界面并直达「AI 助手」导入页
   mcp                显式以 stdio 模式启动本地 MCP Server
   search [关键词]    搜索校园网址，省略关键词列出全部
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
@@ -99,6 +99,7 @@ func HelpText() string {
   -h, --help             查看用法
   -v, --version          查看版本
 
+官网与下载  https://sjtumcp.changyo.me
 请仅在学校官方页面或本机登录提示中输入凭据，勿将密码、密钥或 Cookie 发给助手。`, core.Version)
 }
 

@@ -6,6 +6,8 @@
 
 单个原生可执行文件，不依赖 Node.js 或外置浏览器。在本机完成一次登录，就能让 Codex、Claude Code、Cursor、Dela 等 AI 助手直接查课表、看 Canvas 作业、搜选课社区与水源帖子、检索交大邮箱。
 
+[官网与下载](https://sjtumcp.changyo.me) · [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases)
+
 </div>
 
 ---
@@ -30,17 +32,20 @@
 
 ## 快速上手
 
+从 [官网 sjtumcp.changyo.me](https://sjtumcp.changyo.me) 或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载对应平台的可执行文件（Windows / macOS / Linux），软件内支持通过 R2 更新源在线检查新版本。
+
 ### 1. 打开桌面界面并连接服务
 
 直接双击 `sjtu-mcp`（或在终端运行 `sjtu-mcp` / `sjtu-mcp gui`），即可打开本机桌面控制台：
 
-1. 在左侧「校园服务」按需连接你要用的服务（未连接的服务不会影响其他服务）。
+1. 在顶部「校园服务」按需展开要用的服务行，原地完成登录（未连接的服务不会影响其他服务）。
 2. 连接教学信息服务网时，程序会弹出系统原生隔离 WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK），不触碰日常浏览器会话，登录验证通过后自动清理临时窗口数据。
-3. Canvas、选课社区、水源社区和交大邮箱均提供分步引导与页面直达按钮。
+3. Canvas、选课社区、水源社区和交大邮箱均提供简洁引导与页面直达按钮。
+4. 顶部「设置」页可切换外观模式、强调色、界面缩放（`Ctrl + / − / 0`），查看环境诊断、检查更新与访问官网。
 
 ### 2. 一键导入到 AI 助手
 
-在桌面界面切换到「接入 AI 助手」（或直接运行 `sjtu-mcp install`），勾选本机已检测到的客户端并点击「写入所选配置」，重启客户端即可在 MCP 列表中看到 `sjtu`。
+在桌面界面切换到「AI 助手」（或直接运行 `sjtu-mcp install`），勾选本机已检测到的客户端并点击「写入配置」，重启客户端即可在 MCP 列表中看到 `sjtu`。
 
 现已内置自动识别与无损合并的 12 款客户端：Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含国内版 Qoder CN）、OpenCode、Gemini CLI、Cursor、GitHub Copilot CLI。
 

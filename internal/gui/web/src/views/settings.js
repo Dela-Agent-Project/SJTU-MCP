@@ -61,7 +61,7 @@ function renderGeneralTab(meta) {
 
   const hasWebsite = Boolean(meta?.websiteUrl);
   const websiteSub = hasWebsite ? meta.websiteUrl.replace(/^https:\/\//, "").replace(/\/$/, "") : "官网地址待配置";
-  const repoLabel = (meta?.repoUrl || "https://github.com/Dela-Agent-Project/SJTU-MCP").replace(/^https:\/\//, "");
+  const repoLabel = (meta?.repoUrl || "").replace(/^https:\/\//, "");
 
   return `
     <div class="section-head"><span class="label">外观与显示</span></div>
