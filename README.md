@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 66 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 67 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -73,6 +73,10 @@ SJTU-MCP 提供 66 个 MCP 工具。在「校园服务」中展开任一服务�
 | **开源镜像** | 查 SJTUG 各镜像的同步状态、上次成功时间和使用帮助链接，区分只有帮助的项目 | `search_sjtu_mirrors` |
 | **网络信息中心** | 查校园网、账号、邮箱等 17 项信息服务，查找常见问题和使用说明，阅读站内文章 | `list_sjtu_it_guides`、`read_sjtu_it_guide` |
 
+### 学生社区
+
+`search_sjtu_student_guides` 搜索 [SJTU Wiki](https://sjtu.wiki/navigation) 和[《上海交通大学生存手册》](https://survivesjtu.gitbook.io/survivesjtumanual)的章节目录，附上来源和原文链接。关键词在本机筛选。学生经验可能过时，选课、推免等政策请核对学校当年通知。
+
 ### 校园网址
 
 桌面端的「校园网址」是单独的标签页。用 `search_sjtu_services` 可以在本地搜索 11 个常用交大站点入口。
@@ -97,8 +101,8 @@ SJTU-MCP 提供 66 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.20 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.20 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.21 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.21 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -153,6 +157,8 @@ sjtu-mcp mirrors list --query pip    # 查 PyPI 镜像与对应帮助，不改�
 sjtu-mcp it list                     # 查看服务标识，例如 wifi、vpn、account
 sjtu-mcp it list --service wifi --query eduroam
 sjtu-mcp it read --id wifi/1215/2711 # 用列表返回的编号查正文，图示请看原页
+sjtu-mcp guides search --query 保研    # 搜索两份学生社区目录，按原文链接阅读
+sjtu-mcp guides search --source wiki --query "本科生 选课"
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
 sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
 sjtu-mcp timetable --free --tomorrow  # 查看明天本科课表未排课的节次
@@ -199,7 +205,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 66 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 67 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

@@ -290,6 +290,15 @@ func (a *API) Meta() AppMeta {
 					{Name: "read_sjtu_it_guide", Description: "阅读站内指南、更新时间和原文链接。图片和附件请看原页。"},
 				},
 			},
+			{
+				ID:    "guides",
+				Group: "学生社区",
+				Name:  "校园经验目录",
+				Tags:  "SJTU Wiki · 交大生存手册",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_student_guides", Description: "搜索学生编写的章节和原文链接。现行政策请以学校通知为准。"},
+				},
+			},
 		},
 		Services: []ServiceMeta{
 			{

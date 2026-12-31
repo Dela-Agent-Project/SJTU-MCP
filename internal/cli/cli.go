@@ -78,6 +78,7 @@ func HelpText() string {
   software           查校园正版软件、系统支持和授权说明（无需登录）
   mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
   it                 查交大信息服务指南和常见问题（无需登录）
+  guides             搜索 SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
@@ -241,7 +242,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -608,6 +609,12 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "guides":
+		return `sjtu-mcp guides  学生社区经验目录（无需登录）
+  guides search [--query 关键词] [--source wiki|manual] [--page 页码]
+    例如 guides search --query "本科生 选课" --source wiki
+    默认搜索两份目录，返回标题、上级栏目和原文链接。政策请核对校方最新通知
+  --json  输出结构化数据`
 	case "it":
 		return `sjtu-mcp it  网络信息中心（无需登录）
   it list [--service 服务标识] [--query 关键词]
@@ -790,6 +797,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "guides search":
+		pf, err := parseStrictFlags(rest, map[string]bool{"source": true, "query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		q := services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"]}
+		if page > 0 {
+			q.Page = &page
+		}
+		data, text, err := svc.SearchStudentGuides(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "it list", "it read":
 		pf, err := parseStrictFlags(rest, map[string]bool{"service": action == "list", "query": action == "list", "id": action == "read"}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
