@@ -11,9 +11,8 @@ on:
         required: true
         type: string
 
-permissions:
-  actions: read
-  contents: write
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 concurrency:
   # All versions share the same latest.json.
@@ -23,10 +22,12 @@ concurrency:
 jobs:
   release:
     name: Build, upload to R2, and publish release
+    permissions:
+      actions: read
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
       R2_PREFIX: download/sjtumcp
       PUBLIC_BASE_URL: https://sjtumcp.changyo.me
     steps:
@@ -73,6 +74,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Cross-compile release binaries
         env:
@@ -139,6 +141,26 @@ jobs:
           NODE
           cat dist/latest.json
 
+      - name: Pack and run the npm CLI from the release binaries
+        run: |
+          set -euo pipefail
+          node scripts/pack-npm.mjs "$VERSION" "$RUNNER_TEMP/npm-release"
+          export SJTU_MCP_HOME="$RUNNER_TEMP/npm-home"
+          npm install --prefix "$RUNNER_TEMP/npm-smoke" "$RUNNER_TEMP/npm-release/sjtu-mcp-${VERSION}.tgz"
+          actual=$("$RUNNER_TEMP/npm-smoke/node_modules/.bin/sjtu-mcp" --version)
+          if [[ "$actual" != "$VERSION" ]]; then
+            echo "::error::npm CLI returned $actual instead of $VERSION"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/npm-release/*.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Install the R2 upload tool
         run: npm install --global wrangler@4.177.0
 
@@ -188,4 +210,48 @@ jobs:
               flags+=(--prerelease)
             fi
             gh release create "$TAG" dist/* --title "SJTU-MCP ${TAG}" "${flags[@]}"
+          fi
+
+  npm:
+    name: Publish the tested package to npm
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish with npm trusted publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          package="sjtu-mcp-${version}.tgz"
+          channel=latest
+          if [[ "$version" == *-* ]]; then
+            channel=next
+          fi
+
+          # A retry may find an immutable version already on npm. Require the exact tarball.
+          previous=$(curl -fsS --retry 3 https://registry.npmjs.org/sjtu-mcp |
+            jq -r --arg v "$version" '.versions[$v].dist.integrity // empty')
+          if [[ -n "$previous" ]]; then
+            integrity="sha512-$(openssl dgst -sha512 -binary "$package" | openssl base64 -A)"
+            if [[ "$previous" != "$integrity" ]]; then
+              echo "::error::sjtu-mcp@$version already exists with different contents"
+              exit 1
+            fi
+            echo "Confirmed identical sjtu-mcp@$version on npm."
+          else
+            npm publish "$package" --access public --tag "$channel" --provenance
           fi

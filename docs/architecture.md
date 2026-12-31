@@ -94,6 +94,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程生成五个目标平台的文件，并从同一批文件生成校验值和下载清单。只有正式版会更新官网和应用内检查更新使用的 `latest.json`。
 
+`scripts/pack-npm.mjs` 将同一批 Go 程序装进 `sjtu-mcp` 包，`scripts/sjtu-mcp.cjs` 按本机平台启动程序并转发参数和输入输出。发布前先在独立目录安装并核对版本。GitHub Release 完成后，独立任务通过 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/) 上传验证过的包。正式版使用 `latest`，预发布版使用 `next`。重试时若同一版本已存在，必须与待发布包的校验值一致。
+
 ---
 
 ## 刻意保持的边界

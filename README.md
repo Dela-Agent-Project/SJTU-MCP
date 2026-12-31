@@ -37,6 +37,16 @@ SJTU-MCP 提供 31 个 MCP 工具。在「校园服务」中展开任一服务�
 
 首次启动会自动安装到 `~/.sjtu-mcp/bin/`，并将该目录加入用户 PATH。**重开终端后，可在任意目录运行 `sjtu-mcp --version` 验证安装。** 关闭桌面窗口后，命令行和 Agent 仍可使用。
 
+### 通过 npx 启动
+
+已安装 Node.js 的用户也可以用下面的命令。npm 包内含五个平台的 Go 程序，首次下载较大。只需要本机版本时，可直接从官网下载。
+
+```sh
+npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
+npx -y sjtu-mcp@1.0.0 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.0 mcp            # 供 Agent 启动 MCP 服务
+```
+
 ### Agent 配置
 
 支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。

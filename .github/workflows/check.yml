@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
-      - name: Check formatting, modules and workflows
+      - name: Check formatting, modules and release scripts
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -40,6 +40,8 @@ jobs:
           go mod tidy -diff
           go mod verify
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          node --check scripts/pack-npm.mjs
+          node --check scripts/sjtu-mcp.cjs
 
       # TestBinaryCLIAndStdioMCP builds the CGO-free executable and runs it on each OS.
       - name: Vet, test and exercise the native binary
