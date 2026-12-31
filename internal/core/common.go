@@ -120,7 +120,7 @@ func baseMessage(code FailureCode) string {
 	case ErrNetwork:
 		return "连接失败或学校服务异常。请检查网络，稍后重试。"
 	case ErrInvalidData:
-		return "教务网返回的内容无法识别。请稍后重试，或到 https://i.sjtu.edu.cn/ 核对课表。"
+		return "教务网返回的内容无法识别。请稍后重试，或到 https://i.sjtu.edu.cn/ 核对。"
 	case ErrWrongWeek:
 		return "教务网没有返回指定的教学周，请核对学期和周次。"
 	case ErrWrongDate:
@@ -169,7 +169,7 @@ func baseMessage(code FailureCode) string {
 	case ErrAttachment:
 		return "找不到此附件。请使用这封邮件列出的附件 part 编号。"
 	case ErrTooLarge:
-		return "附件超过单次下载上限 50 MiB，请在网页版邮箱下载。"
+		return "附件超过单次下载上限 50 MiB，请在原网站下载。"
 	case ErrDownload:
 		return "无法安全保存附件。请检查本地下载目录的权限、空间和文件名。"
 	case ErrInterrupted:

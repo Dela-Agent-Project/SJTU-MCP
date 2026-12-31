@@ -464,7 +464,9 @@ func runLiveWebViewSmoke() error {
 					const toggle = () => document.querySelector('[data-toggle-svc="teaching"]').click();
 					toggle();
 					const list = document.querySelector('[data-editor="teaching"] .tool-list');
-					const ok = list?.querySelector('code')?.textContent === 'get_sjtu_timetable' &&
+					const names = [...list.querySelectorAll('dt code')].map(el => el.textContent);
+					const ok = names.length === 14 && names[0] === 'get_sjtu_timetable' &&
+						names.includes('gpa') && names.includes('teaching_progress') &&
 						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
 					toggle();
 					return ok;

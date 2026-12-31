@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,11 @@ const (
 	LoginURL       = TeachingOrigin + "/jaccountlogin"
 )
 
-var loginHTMLPattern = regexp.MustCompile(`(?i)jaccount|type\s*=\s*["']?password|统一身份认证`)
+var (
+	loginHTMLPattern = regexp.MustCompile(`(?i)jaccount|type\s*=\s*["']?password|统一身份认证`)
+	// A normal teaching form can mention jAccount in its navigation or help text.
+	loginFormPattern = regexp.MustCompile(`(?i)<title[^>]*>[^<]*(?:jaccount|统一身份认证)|<input\b[^>]*\btype\s*=\s*["']?password|location(?:\.href)?\s*=\s*["'][^"']*(?:jaccount\.sjtu\.edu\.cn|/jaccountlogin)`)
+)
 
 // SchoolURL validates a URL belonging strictly to i.sjtu.edu.cn or jaccount.sjtu.edu.cn,
 // automatically upgrading insecure http://i.sjtu.edu.cn callbacks to HTTPS.
@@ -128,88 +133,94 @@ func renewTeachingSSO(ctx context.Context, client *http.Client, jar *CookieJar, 
 	return NewFailure(ErrExpired)
 }
 
-func queryTeaching(ctx context.Context, client *http.Client, jar *CookieJar, target *url.URL, headers http.Header, body string, now time.Time) (json.RawMessage, error) {
-	resp, err := sendWithJar(ctx, client, jar, http.MethodPost, target, headers, body, now)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, NewFailure(ErrCancelled)
-		}
-		return nil, NewFailure(ErrNetwork)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		if isRejectedStatus(resp.StatusCode) {
-			return nil, NewFailure(ErrExpired)
-		}
-		return nil, NewFailure(ErrNetwork)
-	}
-	raw, err := ReadBodyLimit(resp.Body, 4*1024*1024, ErrInvalidData)
-	if err != nil {
-		if IsFailureCode(err, ErrInvalidData) {
-			return nil, err
-		}
-		if ctx.Err() != nil {
-			return nil, NewFailure(ErrCancelled)
-		}
-		return nil, NewFailure(ErrNetwork)
-	}
-	trimmed := strings.TrimSpace(string(raw))
-	if strings.HasPrefix(trimmed, "<") && loginHTMLPattern.MatchString(trimmed) {
-		return nil, NewFailure(ErrExpired)
-	}
-	if !json.Valid([]byte(trimmed)) {
-		return nil, NewFailure(ErrInvalidData)
-	}
-	return json.RawMessage(trimmed), nil
+// TeachingGet loads a school form or JSON lookup table.
+func TeachingGet(ctx context.Context, client *http.Client, jar *CookieJar, path string) ([]byte, error) {
+	return teachingRequest(ctx, client, jar, path, "", nil, false)
 }
 
-// TeachingPost sends an authenticated XHR POST to i.sjtu.edu.cn, performing at most one
-// jAccount SSO renewal attempt on 901/auth rejection before replaying the original form.
-func TeachingPost(
-	ctx context.Context,
-	client *http.Client,
-	jar *CookieJar,
-	path string,
-	referer string,
-	form url.Values,
-) (json.RawMessage, error) {
+// TeachingDownload only accepts the fixed endpoint for official training plans.
+func TeachingDownload(ctx context.Context, client *http.Client, jar *CookieJar, referer string, form url.Values) ([]byte, error) {
+	return teachingRequest(ctx, client, jar, "/xtgl/file_cxDownFile.html?gnmkdm=N153540", referer, form, true)
+}
+
+// TeachingPost submits an XHR form and expects JSON, even for an empty form.
+func TeachingPost(ctx context.Context, client *http.Client, jar *CookieJar, path, referer string, form url.Values) (json.RawMessage, error) {
+	if form == nil {
+		form = url.Values{}
+	}
+	raw, err := teachingRequest(ctx, client, jar, path, referer, form, false)
+	if err != nil {
+		return nil, err
+	}
+	if !json.Valid(raw) {
+		return nil, NewFailure(ErrInvalidData)
+	}
+	return bytes.TrimSpace(raw), nil
+}
+
+func teachingRequest(ctx context.Context, client *http.Client, jar *CookieJar, path, referer string, form url.Values, download bool) ([]byte, error) {
 	if ctx.Err() != nil {
 		return nil, NewFailure(ErrCancelled)
 	}
 	target, err := SchoolURL(TeachingOrigin+path, "")
-	if err != nil || strings.ToLower(target.Scheme)+"://"+strings.ToLower(target.Host) != TeachingOrigin {
+	if err != nil || target.Scheme+"://"+target.Host != TeachingOrigin || !strings.HasPrefix(path, "/") {
 		return nil, NewFailure(ErrInvalidData)
 	}
 	if client == nil {
 		client = NewManualHTTPClient()
 	}
-	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	timeout, limit, overflow := 20*time.Second, int64(4<<20), ErrInvalidData
+	if download {
+		timeout, limit, overflow = 90*time.Second, 50<<20, ErrTooLarge
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	headers := http.Header{
-		"X-Requested-With": {"XMLHttpRequest"},
-		"Content-Type":     {"application/x-www-form-urlencoded; charset=UTF-8"},
-		"Referer":          {TeachingOrigin + referer},
+	method := http.MethodGet
+	headers := http.Header{"X-Requested-With": {"XMLHttpRequest"}}
+	if form != nil {
+		method = http.MethodPost
+		headers.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+		headers.Set("Referer", TeachingOrigin+referer)
 	}
-	encoded := form.Encode()
-	now := time.Now()
-	data, err := queryTeaching(reqCtx, client, jar, target, headers, encoded, now)
-	if err == nil {
-		return data, nil
-	}
-	if !IsFailureCode(err, ErrExpired) {
-		if errors.Is(reqCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	query := func() ([]byte, error) {
+		resp, err := sendWithJar(reqCtx, client, jar, method, target, headers, form.Encode(), time.Now())
+		if err != nil {
 			return nil, NewFailure(ErrNetwork)
 		}
-		return nil, err
-	}
-	if err := renewTeachingSSO(reqCtx, client, jar, now); err != nil {
-		if errors.Is(reqCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		defer resp.Body.Close()
+		if isRejectedStatus(resp.StatusCode) {
+			return nil, NewFailure(ErrExpired)
+		}
+		if resp.StatusCode != http.StatusOK {
 			return nil, NewFailure(ErrNetwork)
 		}
-		return nil, err
+		raw, err := ReadBodyLimit(resp.Body, limit, overflow)
+		if err != nil {
+			if IsFailureCode(err, overflow) {
+				return nil, err
+			}
+			return nil, NewFailure(ErrNetwork)
+		}
+		trimmed := bytes.TrimSpace(raw)
+		loginPattern := loginHTMLPattern
+		if method == http.MethodGet {
+			loginPattern = loginFormPattern
+		}
+		if len(trimmed) > 0 && trimmed[0] == '<' && loginPattern.Match(trimmed) {
+			return nil, NewFailure(ErrExpired)
+		}
+		return raw, nil
 	}
-	data, err = queryTeaching(reqCtx, client, jar, target, headers, encoded, now)
-	if err != nil && errors.Is(reqCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	data, err := query()
+	if IsFailureCode(err, ErrExpired) {
+		if err = renewTeachingSSO(reqCtx, client, jar, time.Now()); err == nil {
+			data, err = query()
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, NewFailure(ErrCancelled)
+	}
+	if errors.Is(reqCtx.Err(), context.DeadlineExceeded) {
 		return nil, NewFailure(ErrNetwork)
 	}
 	return data, err

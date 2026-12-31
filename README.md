@@ -14,11 +14,11 @@
 
 ## 能做什么
 
-`sjtu-mcp` 把「校园账号鉴权」和「具体 AI 客户端」拆开：登录凭据全部加密留在你自己的电脑里，AI 助手只通过 18 个结构化 MCP 工具按需查询，碰不到密码、Cookie 或访问令牌。同一个二进制同时提供图形界面、命令行和 stdio MCP Server 三种使用方式。
+`sjtu-mcp` 在本机管理校园账号，向 AI 助手提供 31 个 MCP 工具。工具返回查询结果，不返回密码、Cookie 或访问令牌。同一个可执行文件提供图形界面、命令行和 stdio MCP Server。
 
 | 服务 | 能力概览 | 登录方式 |
 | --- | --- | --- |
-| **教学信息服务网** | 按学期、教学周、星期或上海日期查询本科课表 | 独立原生 WebView 窗口完成 jAccount 认证 |
+| **教学信息服务网** | 查询课表、考试、成绩与 GPA、修业进度、培养计划、课程替代、开课信息、教学大纲与进度，下载培养方案 | 独立原生 WebView 窗口完成 jAccount 认证 |
 | **Canvas** | 查询课程、作业与提交状态、课程公告、课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** | 搜索课程与教师、查看评分分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
@@ -26,7 +26,19 @@
 | **校园网址目录** | 本地搜索 11 个常用交大站点入口 | 无需登录 |
 
 > [!NOTE]
-> 除显式下载邮件附件外，所有工具均为只读，不会替你发信、删信、发帖或提交作业。
+> 连接教务网后，已接入的 AI 助手可以查询本人成绩和排名。工具不提供选课、提交作业、发帖、发信或删信操作。
+
+### 教务网的 14 个 MCP 工具
+
+| 想做的事 | 工具 |
+| --- | --- |
+| 查课表和考试安排 | `get_sjtu_timetable`、`exam_schedule` |
+| 查成绩、分项成绩、GPA 与学积分 | `grades`、`grade_details`、`gpa` |
+| 核对修业进度、培养计划和课程替代关系 | `study_progress`、`training_plan`、`course_equivalences` |
+| 搜索培养方案，下载原件 | `program_plans`、`download_plan` |
+| 查开课信息、搜索和阅读教学大纲、查教学进度 | `offerings`、`syllabi`、`syllabus`、`teaching_progress` |
+
+在「校园服务」中展开「教学信息服务网」就能查看工具说明。可以让助手「查一下 2025-2026 学年第一学期的考试安排」，也可以让它「按学校默认规则查这一学年的 GPA，列出计入统计的课程」。GPA 和排名取自学校返回的统计结果。
 
 ---
 
@@ -106,8 +118,8 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 ## 隐私与安全边界
 
 - **凭据只留本机**：每项服务使用独立的系统钥匙串密钥和 AES-256-GCM 密文文件存放在 `~/.sjtu-mcp/credentials/`（可通过 `SJTU_MCP_HOME` 覆写），不写入任何 AI 客户端配置。
-- **不建本地数据缓存**：课表与邮件均为实时查询，仅在你主动执行附件下载时保存到 `~/.sjtu-mcp/downloads/`（单文件上限 50 MiB，不覆盖同名文件）。
-- **只接入可信客户端**：被导入的本地 Agent 会以当前账号权限调用已连接的只读工具，查询结果可能发往所选模型。
+- **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
+- **只接入可信客户端**。已接入的助手可以使用当前账号查询数据，结果可能发给所选模型的服务商。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
 ---
@@ -122,9 +134,9 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 cmd/sjtu-mcp/       # 单二进制入口（自动区分 stdio MCP / 桌面 GUI / CLI）
 internal/
 ├── core/           # 公共错误、系统钥匙串 + AES-256-GCM 凭据存储、教务网请求与 901 单点续期
-├── services/       # 五项校园服务适配层（课表、Canvas、选课社区、水源、邮箱）与校园网址目录
+├── services/       # 五项校园服务适配层（教务网、Canvas、选课社区、水源、邮箱）与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 18 个只读 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 31 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

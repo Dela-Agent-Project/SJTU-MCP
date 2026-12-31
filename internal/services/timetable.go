@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,7 +15,6 @@ import (
 )
 
 var (
-	semesterPattern = regexp.MustCompile(`^\d{4}-\d{4}-[123]$`)
 	isoDatePattern  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	firstIntPattern = regexp.MustCompile(`\d+`)
 )
@@ -101,13 +99,8 @@ type validatedTimetableQuery struct {
 func validateTimetableQuery(q TimetableQuery) (validatedTimetableQuery, error) {
 	var out validatedTimetableQuery
 	if q.Semester != "" {
-		if !semesterPattern.MatchString(q.Semester) {
-			return out, core.NewFailure(core.ErrUsage)
-		}
-		y1, _ := strconv.Atoi(q.Semester[:4])
-		y2, _ := strconv.Atoi(q.Semester[5:9])
-		if y2 != y1+1 {
-			return out, core.NewFailure(core.ErrUsage)
+		if _, err := semesterForm(q.Semester); err != nil {
+			return out, err
 		}
 		out.semester = q.Semester
 	}
@@ -223,29 +216,31 @@ type rawTimetableResp struct {
 }
 
 func fetchRawSchedule(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, semester string, week int) (*rawTimetableResp, error) {
-	termCodes := []string{"3", "12", "16"}
-	idx := int(semester[len(semester)-1] - '1')
-	if idx < 0 || idx >= len(termCodes) {
-		return nil, core.NewFailure(core.ErrUsage)
+	form, err := semesterForm(semester)
+	if err != nil {
+		return nil, err
 	}
-	xnm := semester[:4]
-	xqm := termCodes[idx]
 
 	var raw json.RawMessage
-	var err error
 	if week == 0 {
+		form.Set("kzlx", "ck")
+		form.Set("xsdm", "")
 		raw, err = core.TeachingPost(
 			ctx, httpClient, jar,
 			"/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151",
 			"/kbcx/xskbcx_cxXsgrkbIndex.html?gnmkdm=N2151",
-			url.Values{"xnm": {xnm}, "xqm": {xqm}, "kzlx": {"ck"}, "xsdm": {""}},
+			form,
 		)
 	} else {
+		form.Set("zs", strconv.Itoa(week))
+		form.Set("kblx", "1")
+		form.Set("doType", "app")
+		form.Set("xh", "")
 		raw, err = core.TeachingPost(
 			ctx, httpClient, jar,
 			"/kbcx/xskbcxMobile_cxXsKb.html?gnmkdm=N2154",
 			"/kbcx/xskbcxZccx_cxXskbcxIndex.html?gnmkdm=N2154",
-			url.Values{"xnm": {xnm}, "xqm": {xqm}, "zs": {strconv.Itoa(week)}, "kblx": {"1"}, "doType": {"app"}, "xh": {""}},
+			form,
 		)
 	}
 	if err != nil {

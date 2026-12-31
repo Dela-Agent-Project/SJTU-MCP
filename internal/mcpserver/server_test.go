@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -11,35 +10,38 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
-func TestMCPServerRegisters18ToolsAndEnforcesSignedOut(t *testing.T) {
-	ctx := context.Background()
-	store := &core.Store{HomeDir: t.TempDir()}
-	svc := services.NewClient(store)
-
+func testClient(t *testing.T, svc *services.Client) *mcp.ClientSession {
+	t.Helper()
+	ctx := t.Context()
 	st, ct := mcp.NewInMemoryTransports()
 	srv := NewServer(svc)
 	serverSess, err := srv.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatalf("server connect: %v", err)
 	}
-	defer serverSess.Close()
+	t.Cleanup(func() { serverSess.Close() })
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
 	clientSess, err := client.Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatalf("client connect: %v", err)
 	}
-	defer clientSess.Close()
+	t.Cleanup(func() { clientSess.Close() })
+	return clientSess
+}
 
+func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
+	ctx := t.Context()
+	clientSess := testClient(t, services.NewClient(&core.Store{HomeDir: t.TempDir()}))
 	listed, err := clientSess.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 18 {
-		t.Fatalf("expected 18 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 31 {
+		t.Fatalf("expected 31 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
-		wantReadOnly := tool.Name != "download_sjtu_mail_attachment"
+		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
 			t.Fatalf("tool %s readOnlyHint mismatch: %+v", tool.Name, tool.Annotations)
 		}
@@ -67,6 +69,9 @@ func TestMCPServerRegisters18ToolsAndEnforcesSignedOut(t *testing.T) {
 		want string
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"grades", map[string]any{}, "login"},
+		{"study_progress", map[string]any{}, "login"},
+		{"download_plan", map[string]any{"cohort": "2024", "programId": "plan"}, "login"},
 		{"list_canvas_courses", map[string]any{}, "login canvas"},
 		{"search_jcourse_courses", map[string]any{}, "login jcourse"},
 		{"list_shuiyuan_categories", map[string]any{}, "login shuiyuan"},

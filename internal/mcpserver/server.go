@@ -24,7 +24,7 @@ func errResult(err error) (*mcp.CallToolResult, error) {
 	}, nil
 }
 
-// NewServer constructs the sjtu-mcp MCP server registering all 18 campus tools.
+// NewServer constructs the sjtu-mcp server with all campus tools.
 func NewServer(svc *services.Client) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    core.AppName,
@@ -383,10 +383,11 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addTeachingTools(server, svc)
 	return server
 }
 
-// ServeStdio serves all 18 MCP tools over standard input/output.
+// ServeStdio serves all campus tools over standard input/output.
 func ServeStdio(ctx context.Context, svc *services.Client) error {
 	return NewServer(svc).Run(ctx, &mcp.StdioTransport{})
 }

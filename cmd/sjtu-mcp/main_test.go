@@ -122,8 +122,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListTools failed: %v", err)
 			}
-			if len(tools.Tools) != 18 {
-				t.Fatalf("expected 18 MCP tools, got %d", len(tools.Tools))
+			if len(tools.Tools) != 31 {
+				t.Fatalf("expected 31 MCP tools, got %d", len(tools.Tools))
 			}
 
 			searchRes, err := session.CallTool(ctx, &mcp.CallToolParams{

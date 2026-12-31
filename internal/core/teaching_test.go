@@ -72,6 +72,36 @@ func TestTeachingPost901RenewsOnceAndUpgradesHTTPCallback(t *testing.T) {
 	}
 }
 
+func TestTeachingGetRenewsLoginPageAndAcceptsOrdinaryForm(t *testing.T) {
+	const page = `<a href="/jaccountlogin">统一身份认证</a><input id="xh_id" value="student">`
+	jar := NewCookieJar(nil)
+	var calls int
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != http.MethodGet {
+			t.Errorf("expected GET, got %s", r.Method)
+		}
+		switch calls {
+		case 1:
+			return fakeResp(200, `<form><input type="password"></form>`, nil), nil
+		case 2:
+			if r.URL.String() != LoginURL {
+				t.Errorf("unexpected renewal URL %s", r.URL)
+			}
+			return fakeResp(200, "ok", map[string]string{"Set-Cookie": "sid=renewed; Path=/; Secure"}), nil
+		default:
+			if r.URL.Path != "/form" || r.Header.Get("Cookie") != "sid=renewed" {
+				t.Errorf("original request was not retried with the new session")
+			}
+			return fakeResp(200, page, nil), nil
+		}
+	})}
+	body, err := TeachingGet(t.Context(), client, jar, "/form")
+	if err != nil || calls != 3 || string(body) != page {
+		t.Fatalf("calls=%d, response=%q, err=%v", calls, body, err)
+	}
+}
+
 func TestTeachingSSORejectsUntrustedOriginsAndLoops(t *testing.T) {
 	badTargets := []string{
 		"https://other.test/",
