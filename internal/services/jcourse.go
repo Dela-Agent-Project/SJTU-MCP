@@ -243,7 +243,7 @@ func jcourseListPage[T any](
 		if err := json.Unmarshal(body, &env); err != nil ||
 			env.Total == nil || *env.Total < 0 ||
 			env.Page == nil || *env.Page != page ||
-			env.PageSize == nil || *env.PageSize <= 0 ||
+			env.PageSize == nil || *env.PageSize != limit ||
 			len(env.Items) == 0 || env.Items[0] != '[' {
 			return JCourseListPage[T]{}, core.NewFailure(core.ErrResponse)
 		}
@@ -258,6 +258,115 @@ func jcourseListPage[T any](
 		}
 		return JCourseListPage[T]{Items: items, Total: *env.Total, NextPage: nextPage}, nil
 	})
+}
+
+type JCoursePersonalQuery struct {
+	Kind     string  `json:"kind" jsonschema:"按本人要求指定一类。enrolled 为社区选课记录，followed 为本人关注，ignored 为本人忽略。"`
+	Semester *string `json:"semester,omitempty" jsonschema:"仅 enrolled 可用。用社区记录中的学期精确匹配，如 2025-2026-1。"`
+	Page     *int    `json:"page,omitempty" jsonschema:"页码 1 至 10000，默认 1。"`
+	Limit    *int    `json:"limit,omitempty" jsonschema:"每页 1 至 50 条，默认 10 条。"`
+}
+
+type JCoursePersonalItem struct {
+	Course   JCourseSummary `json:"course"`
+	Semester string         `json:"semester,omitempty"`
+}
+
+type JCoursePersonalPage struct {
+	JCourseListPage[JCoursePersonalItem]
+	Kind string `json:"kind"`
+	Note string `json:"note"`
+}
+
+// MyJCourseCourses reads exactly one community list. Only enrollment is unpaginated upstream.
+func (c *Client) MyJCourseCourses(ctx context.Context, q JCoursePersonalQuery) (*JCoursePersonalPage, string, error) {
+	page, limit := 1, 10
+	if q.Page != nil {
+		page = *q.Page
+	}
+	if q.Limit != nil {
+		limit = *q.Limit
+	}
+	if page < 1 || page > 10000 || limit < 1 || limit > 50 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	out := &JCoursePersonalPage{Kind: q.Kind}
+	out.Items = make([]JCoursePersonalItem, 0, limit)
+	switch q.Kind {
+	case "enrolled":
+		semester := ""
+		if q.Semester != nil {
+			var err error
+			semester, err = ValidateKeyword(*q.Semester)
+			if err != nil {
+				return nil, "", err
+			}
+		}
+		out.Note = "选课社区的本人选课记录可能不完整，实际选课结果以教务网为准。"
+		body, err := core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) ([]byte, error) {
+			return c.jcourseGet(ctx, key, "course/enrolled", nil)
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		var rows []struct {
+			Course   rawJCourseCourse `json:"course"`
+			Semester string           `json:"semester"`
+		}
+		if json.Unmarshal(body, &rows) != nil || rows == nil {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		for _, row := range rows {
+			term := CleanField(row.Semester)
+			course, ok := toJCourseSummary(row.Course)
+			if !ok || course.Name == "" || term == "" {
+				return nil, "", core.NewFailure(core.ErrResponse)
+			}
+			if semester != "" && semester != term {
+				continue
+			}
+			out.Total++
+			if out.Total > (page-1)*limit && len(out.Items) < limit {
+				course.LastSemester = ""
+				out.Items = append(out.Items, JCoursePersonalItem{Course: course, Semester: term})
+			}
+		}
+		if out.Total > page*limit {
+			out.NextPage = new(page + 1)
+		}
+	case "followed", "ignored":
+		if q.Semester != nil {
+			return nil, "", core.NewFailure(core.ErrUsage)
+		}
+		out.Note = "选课社区中本人关注的课程。"
+		if q.Kind == "ignored" {
+			out.Note = "选课社区中本人忽略的课程。"
+		}
+		p, err := jcourseListPage[rawJCourseCourse](ctx, c, "course/"+q.Kind, "", page, limit, nil)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(p.Items) > limit || len(p.Items) > p.Total {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		for _, raw := range p.Items {
+			course, ok := toJCourseSummary(raw)
+			if !ok || course.Name == "" {
+				return nil, "", core.NewFailure(core.ErrResponse)
+			}
+			out.Items = append(out.Items, JCoursePersonalItem{Course: course})
+		}
+		out.Total, out.NextPage = p.Total, p.NextPage
+	default:
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	text := FormatRows(out.Items, out.NextPage, func(item JCoursePersonalItem) string {
+		if item.Semester != "" {
+			return "本人选课学期 " + item.Semester + "  " + jcourseLine(item.Course)
+		}
+		return jcourseLine(item.Course)
+	})
+	return out, out.Note + "\n" + text, nil
 }
 
 // JCourseCoursesQuery filters search_jcourse_courses.

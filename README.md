@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 75 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 76 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -33,6 +33,8 @@ SJTU-MCP 提供 75 个 MCP 工具。在「校园服务」中展开任一服务�
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
+
+`list_my_jcourse_courses` 每次只查一种个人清单。`enrolled` 是社区里的选课记录，可以按学期筛选，实际选课结果以教务网为准。`followed` 和 `ignored` 分别是你关注和忽略的课程，调用后客户端能看到这些偏好。
 
 选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
 
@@ -111,8 +113,8 @@ SJTU-MCP 提供 75 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.26 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.26 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.27 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.27 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -185,6 +187,8 @@ sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看�
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
 sjtu-mcp canvas pages --course 123 --query 复习
 sjtu-mcp canvas page --course 123 --slug review --confirm-view  # 接受可能更新进度后再读正文
+sjtu-mcp jcourse mine --kind enrolled --semester 2025-2026-1
+sjtu-mcp jcourse mine --kind followed  # 只看本人关注的课程
 sjtu-mcp jcourse courses --query 数学  # 选课社区搜索
 sjtu-mcp jcourse filters --query 学分 # 先确认可用的学分值
 sjtu-mcp jcourse courses --credit 2.5 --has-review true --order-by rating_count
@@ -227,7 +231,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 75 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 76 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

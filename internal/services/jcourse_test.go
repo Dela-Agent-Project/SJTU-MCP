@@ -25,6 +25,84 @@ func jcourseFixture(t *testing.T, transport rtFunc) *Client {
 	return &Client{Store: store, HTTP: client}
 }
 
+func TestMyJCourseListsAndTerms(t *testing.T) {
+	const course = `{"id":9,"name":"数据结构","last_semester":"2026-2027-1","main_teacher":{"id":12,"name":"教师甲"}}`
+	wantURI := "/api/course/enrolled"
+	data := `[{"id":234567,"course":` + course + `,"semester":"2024-2025-2","created_at":"secret-marker"},{"course":` + course + `,"semester":"2025-2026-1"}]`
+	calls := 0
+	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.RequestURI() != wantURI {
+			t.Fatalf("got %q want %q", r.URL.RequestURI(), wantURI)
+		}
+		return jsonResp(200, data), nil
+	})
+	q := JCoursePersonalQuery{Kind: "enrolled", Limit: new(1)}
+	p, text, err := c.MyJCourseCourses(t.Context(), q)
+	if err != nil || len(p.Items) != 1 || p.Total != 2 || p.NextPage == nil || *p.NextPage != 2 || p.Items[0].Semester != "2024-2025-2" || p.Items[0].Course.Teacher != "教师甲" || !strings.Contains(text, "教务网") {
+		t.Fatal(p, text, err)
+	}
+	raw, _ := json.Marshal(p)
+	for _, s := range []string{"234567", "secret-marker", "fixture-jcourse", "2026-2027-1", "2025-2026-1"} {
+		if strings.Contains(string(raw)+text, s) {
+			t.Fatalf("unexpected field %s", s)
+		}
+	}
+	q.Page = new(2)
+	p, _, err = c.MyJCourseCourses(t.Context(), q)
+	if err != nil || p.Total != 2 || len(p.Items) != 1 || p.Items[0].Semester != "2025-2026-1" || p.NextPage != nil {
+		t.Fatal(p, err)
+	}
+	q.Page, q.Semester = new(1), new("2025-2026-1")
+	p, text, err = c.MyJCourseCourses(t.Context(), q)
+	if err != nil || p.Total != 1 || len(p.Items) != 1 || !strings.Contains(text, "本人选课学期 2025-2026-1") || p.NextPage != nil {
+		t.Fatal(p, text, err)
+	}
+	data = "[]"
+	p, text, err = c.MyJCourseCourses(t.Context(), q)
+	if err != nil || p.Items == nil || p.Total != 0 || !strings.Contains(text, "没有匹配") {
+		t.Fatal(p, text, err)
+	}
+	data = `{"items":[` + course + `],"page":2,"page_size":1,"total":3}`
+	for _, kind := range []string{"followed", "ignored"} {
+		wantURI = "/api/course/" + kind + "?page=2&page_size=1"
+		p, text, err = c.MyJCourseCourses(t.Context(), JCoursePersonalQuery{Kind: kind, Page: new(2), Limit: new(1)})
+		if err != nil || p.Kind != kind || p.Total != 3 || p.NextPage == nil || *p.NextPage != 3 || len(p.Items) != 1 || p.Items[0].Semester != "" || p.Items[0].Course.ID != 9 || !strings.Contains(text, "数据结构") {
+			t.Fatal(p, text, err)
+		}
+	}
+	if calls != 6 {
+		t.Fatalf("want one GET per list, got %d", calls)
+	}
+}
+
+func TestMyJCourseRejectsAmbiguousAndBrokenLists(t *testing.T) {
+	calls := 0
+	data := ""
+	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		return jsonResp(200, data), nil
+	})
+	for _, q := range []JCoursePersonalQuery{{}, {Kind: "../auth"}, {Kind: "enrolled", Semester: new("  ")}, {Kind: "ignored", Semester: new("2025-2026-1")}, {Kind: "ignored", Limit: new(0)}, {Kind: "enrolled", Page: new(0)}, {Kind: "enrolled", Limit: new(51)}, {Kind: "followed", Page: new(-1)}} {
+		if p, text, err := c.MyJCourseCourses(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || p != nil || text != "" || calls != 0 {
+			t.Fatal(q, p, text, err, calls)
+		}
+	}
+	for _, data = range []string{`null`, `{}`, `[{"course":{"id":1,"name":"A"}}]`, `[{"semester":"2025-2026-1"}]`, `[{"semester":"2025-2026-1","course":{"id":1,"name":"private"}},null]`} {
+		if p, text, err := c.MyJCourseCourses(t.Context(), JCoursePersonalQuery{Kind: "enrolled"}); p != nil || text != "" || !core.IsFailureCode(err, core.ErrResponse) {
+			t.Fatal(p, text, err)
+		}
+	}
+	data = `{"items":[{"id":2,"name":"A"}],"page":1,"page_size":10,"total":3}`
+	if p, text, err := c.MyJCourseCourses(t.Context(), JCoursePersonalQuery{Kind: "followed", Limit: new(1)}); p != nil || text != "" || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, text, err)
+	}
+	data = `{"items":[{"id":2}],"page":1,"page_size":10,"total":1}`
+	if p, text, err := c.MyJCourseCourses(t.Context(), JCoursePersonalQuery{Kind: "ignored"}); p != nil || text != "" || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, text, err)
+	}
+}
+
 func TestJCourseReviewSourcesAndRedaction(t *testing.T) {
 	wantPath := "/api/course/9/review"
 	row := `{"id":72,"course_id":9,"semester":"2025-2026-1","rating":4,"score":"A","content":"小组项目","created_at":"2025-08-31T16:00:00Z","updated_at":"2025-09-01T16:00:00Z",

@@ -740,6 +740,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "jcourse":
 		return `sjtu-mcp login jcourse  连接服务
+  jcourse mine --kind enrolled|followed|ignored [--semester 学期] [--page 页码] [--limit 条数]
+    查本人的社区选课记录、关注或忽略清单。仅 enrolled 支持指定学期
   jcourse filters [--scope courses|teachers|reviews] [--course 课程编号] [--query 关键词]
     列出社区当前维护的筛选项和数量
     查询 reviews 时需提供课程编号，查看点评学期与各星级的条数
@@ -1198,6 +1200,35 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		case "missing":
 			data, text, err = svc.ListCanvasMissing(ctx, services.CanvasMissingQuery{CanvasListQuery: q, Submittable: pf.bools["submittable"]})
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse mine":
+		pf, err := parseStrictFlags(rest, map[string]bool{"kind": true, "semester": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.JCoursePersonalQuery{Kind: pf.values["kind"]}
+		if page > 0 {
+			q.Page = &page
+		}
+		if limit > 0 {
+			q.Limit = &limit
+		}
+		if semester, ok := pf.values["semester"]; ok {
+			q.Semester = &semester
+		}
+		data, text, err := svc.MyJCourseCourses(ctx, q)
 		if err != nil {
 			return err
 		}

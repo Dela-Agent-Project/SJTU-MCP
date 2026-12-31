@@ -353,6 +353,7 @@ func (a *API) Meta() AppMeta {
 				Tags:    "课程评分 · 教师 · 同学点评",
 				Summary: "查询选课社区的课程评分分布、开课学期与同学评价，API Key 加密保存在本机。",
 				Tools: []ToolMeta{
+					{Name: "list_my_jcourse_courses", Description: "单独查看本人的社区选课记录、关注或忽略清单。"},
 					{Name: "list_jcourse_filters", Description: "查看课程、教师和单门课点评的筛选项及数量。"},
 					{Name: "search_jcourse_courses", Description: "按主讲教师、课程名、学分和授课语言等条件筛课，可按综合分或点评条数排序。"},
 					{Name: "get_jcourse_course", Description: "查看课程学分、开课学期、评分分布和同代码课程。"},

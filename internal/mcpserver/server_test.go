@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 75 {
-		t.Fatalf("expected 75 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 76 {
+		t.Fatalf("expected 76 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -132,6 +132,9 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_canvas_deadlines", map[string]any{"course": 8, "days": 7, "start": "2027-01-01", "limit": 20}, "login canvas"},
 		{"list_canvas_missing_assignments", map[string]any{"submittable": true, "page": 1, "query": "复习"}, "login canvas"},
 		{"search_jcourse_courses", map[string]any{}, "login jcourse"},
+		{"list_my_jcourse_courses", map[string]any{"kind": "ignored", "limit": 0}, "参数无效"},
+		{"list_my_jcourse_courses", map[string]any{"kind": "followed", "page": 0}, "参数无效"},
+		{"list_my_jcourse_courses", map[string]any{"kind": "enrolled", "semester": "2025-2026-1"}, "login jcourse"},
 		{"list_jcourse_filters", map[string]any{"scope": "teachers"}, "login jcourse"},
 		{"search_jcourse_courses", map[string]any{"query": "数学", "teacher": 23, "categories": []string{"CORE", "ELECTIVE"}, "hasReview": false, "credit": 2.5}, "login jcourse"},
 		{"search_jcourse_teachers", map[string]any{"title": "教授"}, "login jcourse"},
