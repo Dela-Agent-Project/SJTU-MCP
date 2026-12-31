@@ -233,6 +233,8 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	})
 	addCalendarTool(server, "export_canvas_deadline_calendar", "Canvas · 导出作业日历",
 		"仅在用户明确要求保存作业日历后调用。告知 .ics 会在本机明文保存课程名、作业名、截止时间并取得本次确认，再传 confirmSave=true。包含指定范围内的已提交作业。请转述 note 中未查到的课程和缺少截止时间的情况。导入后不会自动更新。", svc.ExportCanvasCalendar)
+	addReadTool(server, "get_canvas_assignment_summary", "Canvas · 作业状态总览",
+		"只统计各状态的作业总数（含无截止日期）及其中从上海今天起七天到期数，不列标题或分数。可指定单门课，省略时查学生身份有效课程，可能跨学期。不同状态互斥，已批改可能含线下或迟交，不能推算完成率。skippedCourseIds 非空时须说明结果不完整。", svc.GetCanvasAssignmentSummary)
 	addReadTool(server, "list_canvas_deadlines", "Canvas · 跨课程作业截止时间",
 		"按上海日期逐门查作业 due_at 和提交状态，默认从今天起 7 天。省略 course 时查询所有当前学生身份有效的课程，含已提交作业。skippedCourseIds 非空时须告知有课程未查到。未设截止时间的作业按已查课程统计，不受关键词筛选影响。", svc.ListCanvasDeadlines)
 	addReadTool(server, "list_canvas_missing_assignments", "Canvas · 缺交作业",

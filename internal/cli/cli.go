@@ -973,6 +973,8 @@ func serviceHelpText(svcName string) string {
     查看大纲文字，图片和附件请看原页
   canvas groups --course 编号
     查看作业分组与舍弃规则，仅当课程明确启用加权时列出权重
+  canvas summary [--course 编号]
+    按状态统计作业总数和从上海今天起 7 天到期数，包含未设截止的作业，不列名称和分数
   canvas deadlines [--start YYYY-MM-DD] [--days 天数] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
     逐课查作业截止时间，默认从上海今天起 7 天，可选 1 至 90 天。留意跳过的课程编号
     用 --export-ics 明文保存匹配的全部截止时间，含已提交作业。导出时不支持 --page 或 --limit
@@ -1506,6 +1508,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
+	case "canvas summary":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var q services.CanvasSummaryQuery
+		if value, ok := pf.values["course"]; ok {
+			course, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Course = &course
+		}
+		data, text, err := svc.GetCanvasAssignmentSummary(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas syllabus", "canvas groups":
 		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

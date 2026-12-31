@@ -277,6 +277,7 @@ func AccountServices() []ServiceMeta {
 				{Name: "list_canvas_courses", Description: "查看可访问的课程，按课程名、课程代码或学期筛选。"},
 				{Name: "get_canvas_syllabus", Description: "阅读课程大纲文字，图片和附件请看原页。"},
 				{Name: "list_canvas_assignment_groups", Description: "核对分组、舍弃规则及已启用的权重。最终考核方式以课程大纲为准。"},
+				{Name: "get_canvas_assignment_summary", Description: "按状态统计全部作业及七天内到期数，不列标题和分数。"},
 				{Name: "list_canvas_deadlines", Description: "按上海日期逐课查截止时间和提交状态，单列未查到的课程。"},
 				{Name: "export_canvas_deadline_calendar", Description: "确认后把有截止时间的作业导出到本机明文 .ics 文件。"},
 				{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},

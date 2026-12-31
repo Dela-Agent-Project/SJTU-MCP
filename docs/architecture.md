@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 102 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 103 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -83,6 +83,8 @@ Windows 版保留控制台程序的启动方式，让终端能等待命令执行
 CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。上游网络错误、非预期 HTTP 状态或敏感请求头统一在 `core.SafeFailure` 收敛为面向用户的安全错误码与中文提示，避免把 Cookie、令牌或原始服务端堆栈带入模型上下文。
 
 **Canvas 作业截止时间与缺交清单**。参考 [Dela Wiki 的交大实例记录](https://github.com/Chang-Yo/Dela/wiki/Canvas)和[日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)。交大的日程接口可能为空。`list_canvas_deadlines` 从[学生身份有效的课程](https://developerdocs.instructure.com/services/canvas/resources/courses)逐门读取[作业](https://developerdocs.instructure.com/services/canvas/resources/assignments)的 `due_at`，在同一次登录状态下跟完分页，按上海日期筛选、排序后分页。没有截止时间的作业单独计数。单课无权限或资源不存在时返回被跳过的课程编号，令牌失效或网络错误则中止。`list_canvas_missing_assignments` 读取[本人的缺交清单](https://developerdocs.instructure.com/services/canvas/resources/users#method.users.missing_submissions)，避免从截止时间猜测缺交。两项仅返回作业标题、时间、状态、课程信息和按编号构造的站内链接。
+
+**Canvas 作业状态总览**。参考 [openclaw-sjtu](https://github.com/xhh678876/openclaw-sjtu) 的作业总览需求和 [Canvas 提交记录](https://developerdocs.instructure.com/services/canvas/resources/submissions)。`get_canvas_assignment_summary` 与截止时间清单共用逐课查询，每门课全部页面成功后才计数。`byStatus` 含无截止日期的作业，`dueByStatus` 仅含上海当天至第七天到期的子集。按已豁免、需重交、缺交、已批改、已迟交、已提交、线下或无需提交、未提交、状态未知的顺序，每项归入首个匹配状态。JSON 省略数量为零的状态，读取时按零处理。只返回数量、日期范围和跳过的课程编号。
 
 **Canvas 课程资料**。按 [Modules](https://developerdocs.instructure.com/services/canvas/resources/modules) 和 [Pages](https://developerdocs.instructure.com/services/canvas/resources/pages) 分别查询章节、条目、页面目录和指定页面。没有章节的课程仍可从文件或页面目录查找资料。工具只返回 Canvas 站内入口，不转发文件签名地址和外部工具链接。页面短名 `slug` 限单个路径片段，响应须与请求一致。正文转为最多 12,000 字的纯文本，不加载页面内资源。按 [Canvas 正文处理](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/wiki_page.rb)和[章节完成规则](https://github.com/instructure/canvas-lms/blob/master/app/models/context_module.rb)，读取正文时服务端可能记为已查看并满足 `must_view`。因此 `read_canvas_page` 标为非只读，调用方取得本次确认后须传 `confirmView=true`，命令行对应 `--confirm-view`。目录不请求正文。解析失败不会返回原始 HTML，正文及标题中带查询串的链接会被省略。
 

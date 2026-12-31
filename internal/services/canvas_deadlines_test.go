@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -124,6 +125,51 @@ func TestCanvasDeadlinesAcrossCourses(t *testing.T) {
 	if _, _, err := c.ListCanvasDeadlines(t.Context(), q); !core.IsFailureCode(err, core.ErrDenied) {
 		t.Fatal(err)
 	}
+	stats, text, err := c.GetCanvasAssignmentSummary(t.Context(), CanvasSummaryQuery{})
+	if err != nil || stats.Checked != 2 || stats.Undated != 1 || stats.Total != 5 || stats.Due != 3 || stats.Start != "2027-01-01" || stats.End != "2027-01-07" ||
+		!strings.Contains(text, "结果不完整") || !strings.Contains(text, "[10 11]") || stats.ByStatus["状态未知"] != 2 ||
+		!maps.Equal(stats.DueByStatus, map[string]int{"线下或无需提交": 1, "缺交": 1, "已提交": 1}) {
+		t.Fatal(stats, text, err)
+	}
+	raw, _ = json.Marshal(stats)
+	for _, secret := range []string{"secret", "数学", "报告", "算法", "最后一秒", "未设时间", "https://"} {
+		if strings.Contains(string(raw)+text, secret) {
+			t.Fatal("unexpected assignment details")
+		}
+	}
+	if _, _, err := c.GetCanvasAssignmentSummary(t.Context(), CanvasSummaryQuery{Course: new(10)}); !core.IsFailureCode(err, core.ErrDenied) {
+		t.Fatal(err)
+	}
+}
+
+func TestCanvasSummaryCountsOneStatusPerAssignment(t *testing.T) {
+	c := canvasFixture(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/api/v1/courses/8":
+			return jsonResp(200, `{"id":8,"name":"secret"}`), nil
+		case "/api/v1/courses/8/assignments":
+			return jsonResp(200, `[
+				{"id":1,"name":"secret","description":"secret","due_at":null,"submission":{"workflow_state":"graded","late":true,"grade":"secret","score":97}},
+				{"id":2,"submission":{"workflow_state":"unsubmitted","missing":true,"excused":true}},
+				{"id":3,"submission":{"workflow_state":"graded","redo_request":true}},
+				{"id":4,"submission":{"workflow_state":"submitted","late":true}},
+				{"id":5,"submission":{"workflow_state":"unsubmitted"}},
+				{"id":6,"submission_types":["none"],"submission":{"workflow_state":"unsubmitted"}},
+				{"id":7,"submission":null}]`), nil
+		default:
+			t.Fatalf("unexpected course %s", r.URL)
+			return nil, nil
+		}
+	})
+	p, text, err := c.GetCanvasAssignmentSummary(t.Context(), CanvasSummaryQuery{Course: new(8)})
+	if err != nil || p.Checked != 1 || p.Total != 7 || p.Undated != 7 || p.Due != 0 || len(p.DueByStatus) != 0 ||
+		!maps.Equal(p.ByStatus, map[string]int{"已批改": 1, "已豁免": 1, "需重交": 1, "已迟交": 1, "未提交": 1, "线下或无需提交": 1, "状态未知": 1}) {
+		t.Fatal(p, text, err)
+	}
+	raw, _ := json.Marshal(p)
+	if strings.Contains(string(raw)+text, "secret") || strings.Contains(string(raw)+text, "97") {
+		t.Fatal("leaked assignment or grade")
+	}
 }
 
 func TestCanvasCalendarExportsFullRangeOnlyAfterConfirmation(t *testing.T) {
@@ -176,7 +222,7 @@ func TestCanvasCalendarExportsFullRangeOnlyAfterConfirmation(t *testing.T) {
 func TestCanvasDeadlineAccountAndPageIsolation(t *testing.T) {
 	q := CanvasDeadlinesQuery{CanvasListQuery: CanvasListQuery{Course: 8}}
 	var c *Client
-	c = canvasFixture(t, func(r *http.Request) (*http.Response, error) {
+	changeAccount := func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/api/v1/courses/8" {
 			return jsonResp(200, `{"id":8,"name":"数学"}`), nil
 		}
@@ -187,7 +233,12 @@ func TestCanvasDeadlineAccountAndPageIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		return jsonResp(200, `[{"id":1,"name":"secret","due_at":"2027-01-01T02:00:00Z"}]`), nil
-	})
+	}
+	c = canvasFixture(t, changeAccount)
+	if p, text, err := c.GetCanvasAssignmentSummary(t.Context(), CanvasSummaryQuery{Course: new(8)}); !core.IsFailureCode(err, core.ErrChanged) || p != nil || text != "" {
+		t.Fatal(p, text, err)
+	}
+	c = canvasFixture(t, changeAccount)
 	if p, text, err := c.ListCanvasDeadlines(t.Context(), q); !core.IsFailureCode(err, core.ErrChanged) || p != nil || text != "" {
 		t.Fatal(p, text, err)
 	}
