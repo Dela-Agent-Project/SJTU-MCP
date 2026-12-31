@@ -68,6 +68,8 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"news", "list", "--category", "secret-marker"},
 		{"news", "list", "--page", "-1"},
 		{"news", "read", "--id", "https://secret-marker/"},
+		{"jwc", "read", "--id", "info/1234/1234?secret-marker"},
+		{"jwc", "list", "--category", "secret-marker"},
 		{"login", "secret-marker"},
 		{"login", "--password", "secret-marker"},
 		{"login", "--stdin"},

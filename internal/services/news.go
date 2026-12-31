@@ -35,11 +35,12 @@ type NewsReadQuery struct {
 }
 
 type NewsItem struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Date  string `json:"date,omitempty"`
-	URL   string `json:"url"`
-	Body  string `json:"body,omitempty"`
+	ID          string           `json:"id"`
+	Title       string           `json:"title"`
+	Date        string           `json:"date,omitempty"`
+	URL         string           `json:"url"`
+	Body        string           `json:"body,omitempty"`
+	Attachments []DirectoryEntry `json:"attachments,omitempty"`
 }
 
 type NewsPage struct {
@@ -83,15 +84,27 @@ func publishedDate(s string) string {
 	return ""
 }
 
+func pageFilter(raw string, number int) (int, string, error) {
+	page, err := ValidatePage(number)
+	if err != nil {
+		return 0, "", err
+	}
+	if raw != "" {
+		raw, err = ValidateKeyword(raw)
+	}
+	return page, NormalizeSearch(raw), err
+}
+
+func (out *NewsPage) text() string {
+	return FormatRows(out.Items, out.NextPage, func(it NewsItem) string {
+		return fmt.Sprintf("%s  %s  [%s]\n%s", it.Date, it.Title, it.ID, it.URL)
+	})
+}
+
 func (c *Client) ListNews(ctx context.Context, q NewsQuery) (*NewsPage, string, error) {
-	page, err := ValidatePage(q.Page)
+	page, filter, err := pageFilter(q.Query, q.Page)
 	if err != nil {
 		return nil, "", err
-	}
-	if q.Query != "" {
-		if q.Query, err = ValidateKeyword(q.Query); err != nil {
-			return nil, "", err
-		}
 	}
 	site, section, article := newsSite, "zhxw", "zhxw"
 	switch q.Category {
@@ -113,7 +126,6 @@ func (c *Client) ListNews(ctx context.Context, q NewsQuery) (*NewsPage, string, 
 	}
 	out := &NewsPage{Category: q.Category, URL: target, Page: page, NextPage: newsNextPage(doc, page), Items: []NewsItem{}}
 	seen := map[string]bool{}
-	filter := NormalizeSearch(q.Query)
 	for n := range doc.Descendants() {
 		if n.Type != html.ElementNode || n.Data != "a" {
 			continue
@@ -142,10 +154,7 @@ func (c *Client) ListNews(ctx context.Context, q NewsQuery) (*NewsPage, string, 
 	if len(seen) == 0 || len(seen) > 100 {
 		return nil, "", core.NewFailure(core.ErrResponse)
 	}
-	text := FormatRows(out.Items, out.NextPage, func(it NewsItem) string {
-		return fmt.Sprintf("%s  %s  [%s]\n%s", it.Date, it.Title, it.ID, it.URL)
-	})
-	return out, text, nil
+	return out, out.text(), nil
 }
 
 func (c *Client) ReadNews(ctx context.Context, q NewsReadQuery) (*NewsItem, string, error) {

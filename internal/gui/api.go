@@ -168,6 +168,15 @@ func (a *API) Meta() AppMeta {
 		DataHome:       dataHome,
 		PublicServices: []ServiceMeta{
 			{
+				ID:   "jwc",
+				Name: "教务处",
+				Tags: "教学通知 · 办事指南 · 历年校历",
+				Tools: []ToolMeta{
+					{Name: "list_jwc_notices", Description: "按栏目和标题查看公开通知、指南或历年校历。"},
+					{Name: "read_jwc_notice", Description: "阅读教务处正文，查看原文与附件链接。"},
+				},
+			},
+			{
 				ID:   "news",
 				Name: "新闻与通告",
 				Tags: "综合新闻 · 交大要闻 · 探索发现 · 学校通告",

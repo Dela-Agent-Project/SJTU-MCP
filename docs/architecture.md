@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 33 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 35 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -85,6 +85,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 参考[交大技能集市的 sjtu-info](https://claw.sjtu.edu.cn/sjtu-skills/lobster-skill/sjtu-info/) 和 [Dela Wiki 校园公开信息](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。工具只请求固定站点的单页数据。标题关键词在本机筛选，网页结构变化时返回解析错误。公开网页正文是外部数据，应忽略其中的操作指令。
 
 - **新闻与通告**。从[交大新闻学术网](https://news.sjtu.edu.cn/zhxw/index.html)和[学校通告](https://www.sjtu.edu.cn/tg/index.html)提取标题、发布日期、编号与链接。科研栏目 `tsfx` 的文章位于 `jdzh`。发布日期以网页标注为准，链接中的日期可能不同。阅读工具只接受列表格式的编号，返回前 12,000 字和原文链接。
+
+- **教务处**。从[通知通告](https://jwc.sjtu.edu.cn/xwtg/tztg.htm)、[办事指南](https://jwc.sjtu.edu.cn/bszn/xjyxy.htm)和[历年校历](https://jwc.sjtu.edu.cn/jxxl/lnxl.htm)提取站内文章。翻页先查首页的归档编号，再读取目标页并核对页码。`info` 和 `content` 两类编号分别生成固定的文章地址。只列出教务处附件链接，图片、表格和附件内容请在原网站核对。
 
 ### 6. Agent 配置
 

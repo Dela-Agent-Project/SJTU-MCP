@@ -67,6 +67,7 @@ func HelpText() string {
   mcp                显式以 stdio 模式启动本地 MCP Server
   search [关键词]    搜索校园网址，省略关键词列出全部
   news               查交大新闻与学校通告（无需登录）
+  jwc                查教务处通知、办事指南与校历（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -227,7 +228,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -562,6 +563,15 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "jwc":
+		return `sjtu-mcp jwc  教务处公开信息（无需登录）
+  jwc list [--category 栏目] [--query 关键词] [--page 页码]
+    通知：notices 通知通告（默认）、teaching 教学运行、registration 注册学务、general 通识教育
+    指南：records 学籍学业、courses 专业、通识、课程、exams 选课考试论文、practice 实验实践
+    校历：calendar 历年校历。关键词只筛选当页站内文章标题。
+  jwc read --id <列表中的完整编号>
+    读取教务处正文及相关附件链接
+  --json  输出结构化数据`
 	case "news":
 		return `sjtu-mcp news  校园资讯（无需登录）
   news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
@@ -646,7 +656,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "news list":
+	case "news list", "jwc list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -655,17 +665,29 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.ListNews(ctx, services.NewsQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
+		var data *services.NewsPage
+		var text string
+		if svcName == "jwc" {
+			data, text, err = svc.ListJWCNotices(ctx, services.JWCQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
+		} else {
+			data, text, err = svc.ListNews(ctx, services.NewsQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
+		}
 		if err != nil {
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "news read":
+	case "news read", "jwc read":
 		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.ReadNews(ctx, services.NewsReadQuery{ID: pf.values["id"]})
+		var data *services.NewsItem
+		var text string
+		if svcName == "jwc" {
+			data, text, err = svc.ReadJWCNotice(ctx, services.JWCReadQuery{ID: pf.values["id"]})
+		} else {
+			data, text, err = svc.ReadNews(ctx, services.NewsReadQuery{ID: pf.values["id"]})
+		}
 		if err != nil {
 			return err
 		}

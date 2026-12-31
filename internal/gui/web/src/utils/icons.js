@@ -13,6 +13,8 @@ export const ICONS = {
     '<svg class="ic-moon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 9.6A5.4 5.4 0 0 1 6.4 2.8a5.4 5.4 0 1 0 6.8 6.8Z" /></svg>',
   search:
     '<svg class="search-ic" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3.25 3.25" /></svg>',
+  jwc:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 18a2 2 0 0 1 2-2h14M8.5 8h7m-7 4h4"/></svg>',
   news:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M5 20a2 2 0 0 1-2-2V7h4m-2 13h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/><path d="M10.5 8h7m-7 4h7m-7 4h4"/></svg>',
   teaching:
