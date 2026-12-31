@@ -66,6 +66,7 @@ func HelpText() string {
   install            打开桌面界面并直达「接入 Agent」页
   mcp                显式以 stdio 模式启动本地 MCP Server
   search [关键词]    搜索校园网址，省略关键词列出全部
+  news               查交大新闻与学校通告（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -226,7 +227,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -561,6 +562,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "news":
+		return `sjtu-mcp news  校园资讯（无需登录）
+  news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
+    综合新闻（默认）、交大要闻、探索发现或学校通告。关键词仅筛选当前页标题。
+  news read --id <列表中的完整编号>
+    读取一篇新闻或通告的正文与原文链接
+  --json  输出结构化数据`
 	case "canvas":
 		return `sjtu-mcp login canvas  连接服务
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
@@ -638,6 +646,30 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "news list":
+		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListNews(ctx, services.NewsQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "news read":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ReadNews(ctx, services.NewsReadQuery{ID: pf.values["id"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas courses":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true, "limit": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

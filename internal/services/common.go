@@ -1,6 +1,7 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -127,6 +129,10 @@ func PlainTextHTML(rawHTML string, maxRunes int) string {
 	if err != nil {
 		return CleanText(rawHTML, maxRunes)
 	}
+	return plainTextNode(doc, maxRunes)
+}
+
+func plainTextNode(doc *html.Node, maxRunes int) string {
 	var parts strings.Builder
 	type frame struct {
 		node  *html.Node
@@ -189,6 +195,65 @@ func PlainTextHTML(rawHTML string, maxRunes int) string {
 		}
 	}
 	return CleanText(parts.String(), maxRunes)
+}
+
+// Callers construct the URL from a fixed campus address and validated IDs.
+// Keep public pages isolated even when the supplied client has a cookie jar.
+func (c *Client) publicHTML(ctx context.Context, target string) (*html.Node, error) {
+	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	req.Header.Set("Accept", "text/html")
+	client := core.NewManualHTTPClient()
+	client.Transport = c.httpClient().Transport
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, core.NewFailure(core.ErrInterrupted)
+		}
+		return nil, core.NewFailure(core.ErrNetwork)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, core.NewFailure(core.ErrNotFound)
+	case http.StatusTooManyRequests:
+		return nil, core.NewFailure(core.ErrRateLimit)
+	default:
+		return nil, core.NewFailure(core.ErrNetwork)
+	}
+	body, err := core.ReadBodyLimit(resp.Body, 4<<20, core.ErrResponse)
+	if ctx.Err() != nil {
+		return nil, core.NewFailure(core.ErrInterrupted)
+	}
+	if err != nil || !utf8.Valid(body) {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	return doc, nil
+}
+
+func firstClass(root *html.Node, class string) *html.Node {
+	for n := range root.Descendants() {
+		if n.Type == html.ElementNode && slices.Contains(strings.Fields(attr(n, "class")), class) {
+			return n
+		}
+	}
+	return nil
+}
+
+func publicField(n *html.Node) string {
+	if n == nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(plainTextNode(n, 500)), " ")
 }
 
 // LocalTime formats an RFC 3339 timestamp in Asia/Shanghai.

@@ -173,7 +173,13 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 			registered[tool.Name] = true
 		}
 	}
-	for _, service := range api.Meta().Services {
+	meta := api.Meta()
+	for _, service := range meta.PublicServices {
+		if _, ok := core.ParseService(string(service.ID)); ok {
+			t.Errorf("public service %s must not require account setup", service.ID)
+		}
+	}
+	for _, service := range slices.Concat(meta.Services, meta.PublicServices) {
 		if len(service.Tools) == 0 {
 			t.Errorf("%s has no tools", service.ID)
 		}
@@ -531,6 +537,24 @@ func runLiveWebViewSmoke() error {
 				})()`)
 				if err != nil || toolsOK != true {
 					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)
+					return
+				}
+				publicOK, err := win.Page().Eval(`(() => {
+					const group = document.querySelector('#public-services-list');
+					const ids = [...group.querySelectorAll('[data-toggle-svc]')].map(el => el.dataset.toggleSvc);
+					return ids.includes('news') && ids.every(id => {
+						const toggle = () => group.querySelector('[data-toggle-svc="' + id + '"]').click();
+						toggle();
+						const editor = group.querySelector('[data-editor="' + id + '"]');
+						const tools = editor?.querySelectorAll('[data-copy-tool]');
+						const ok = tools?.length > 0 && (id !== 'news' || tools.length === 2) &&
+							!editor.querySelector('form, input, button');
+						toggle();
+						return ok && !group.querySelector('.editor');
+					});
+				})()`)
+				if err != nil || publicOK != true {
+					evalErr = fmt.Errorf("unexpected public service controls: ok=%v, error=%v", publicOK, err)
 					return
 				}
 				if err := checkTitleBar(win, opts); err != nil {

@@ -40,7 +40,9 @@ export function mountServices({ onJumpAgents }) {
       </div>
     </div>
     <div class="list" id="services-list" aria-live="polite"></div>
-    <p class="after-note">凭据按服务独立加密保存在本机钥匙串，直连学校接口，不经第三方中转。</p>
+    <p class="after-note">凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</p>
+    <div class="section-head"><span class="label">公开查询 · 无需登录</span></div>
+    <div class="list" id="public-services-list"></div>
   `;
 
   $("#btn-jump-agents", host).addEventListener("click", () => jumpToAgents());
@@ -50,6 +52,7 @@ export function mountServices({ onJumpAgents }) {
   list.addEventListener("input", handleListInput);
   list.addEventListener("change", handleListChange);
   list.addEventListener("submit", handleListSubmit);
+  $("#public-services-list", host).addEventListener("click", handleListClick);
 
   api.onLoginProgress((ev) => {
     if (!ev?.message) return;
@@ -94,21 +97,21 @@ export function renderServices() {
   const services = state.meta.services || [];
   let connected = 0;
 
-  const html = services
+  const renderRows = (items, isPublic) => items
     .map((svc) => {
       const st = state.serviceStates[svc.id] || { state: state.loadingServices ? "checking" : "signed_out" };
-      const isConn = st.state === "connected";
+      const isConn = !isPublic && st.state === "connected";
       if (isConn) connected++;
       const isOpen = state.openService === svc.id;
       const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
       const subText = showErr ? st.message : svc.tags;
       const subClass = showErr ? (st.state === "unavailable" ? "sub err" : "sub warn") : "sub";
-      const btnLabel = isConn ? "管理" : "连接";
-      const btnClass = isConn ? "pill-btn" : "pill-btn soft-primary";
+      const btnLabel = isPublic ? "工具" : isConn ? "管理" : "连接";
+      const btnClass = isPublic || isConn ? "pill-btn" : "pill-btn soft-primary";
 
       return `
         <div class="row interactive svc-row ${isConn ? "connected" : ""} ${isOpen ? "open" : ""}" data-svc-row="${esc(svc.id)}">
-          <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ""}</span>
+          <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ICONS.globe}</span>
           <div class="who">
             <div class="svc-title">
               <div class="name">${esc(svc.name)}</div>
@@ -116,20 +119,21 @@ export function renderServices() {
             </div>
             <div class="${subClass}">${esc(subText)}</div>
           </div>
-          ${statusIndicatorHTML(st)}
+          ${isPublic ? "" : statusIndicatorHTML(st)}
           <button type="button" class="${btnClass}" data-toggle-svc="${esc(svc.id)}" aria-expanded="${isOpen}">
             <span>${btnLabel}</span>${ICONS.chev}
           </button>
         </div>
-        ${isOpen ? renderEditor(svc, st) : ""}
+        ${isOpen ? renderEditor(svc, st, isPublic) : ""}
       `;
     })
     .join("");
 
-  $("#services-list").innerHTML = html;
+  $("#services-list").innerHTML = renderRows(services, false);
+  $("#public-services-list").innerHTML = renderRows(state.meta.publicServices || [], true);
   $("#services-summary").textContent = state.loadingServices
     ? "正在检查连接状态…"
-    : `${services.length} 项校园服务 · 已连接 ${connected}`;
+    : `账号服务 · 已连接 ${connected} / ${services.length}`;
 }
 
 export function closeOpenService() {
@@ -159,7 +163,10 @@ function renderTools(svc) {
   `;
 }
 
-function renderEditor(svc, st) {
+function renderEditor(svc, st, isPublic) {
+  if (isPublic) {
+    return `<div class="editor" data-editor="${esc(svc.id)}">${renderTools(svc)}</div>`;
+  }
   const connected = st?.state === "connected";
   const mode = state.openServiceMode === "connect" ? "connect" : connected ? "manage" : "connect";
   const msg = state.serviceMsg[svc.id];
@@ -315,8 +322,14 @@ function revealEditor() {
   if (!editor) return;
   const row = $(".svc-row.open", view);
   const bounds = view.getBoundingClientRect();
-  if (row.getBoundingClientRect().top < bounds.top || editor.getBoundingClientRect().bottom > bounds.bottom) {
-    row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const top = row.getBoundingClientRect().top;
+  const bottom = editor.getBoundingClientRect().bottom;
+  if (top < bounds.top || bottom > bounds.bottom) {
+    if (bottom - top > bounds.height) {
+      row.scrollIntoView({ block: "start", behavior: "smooth" });
+    } else {
+      view.scrollBy({ top: top < bounds.top ? top - bounds.top : bottom - bounds.bottom, behavior: "smooth" });
+    }
   }
   const inp = editor.querySelector('input:not([type="checkbox"]), textarea');
   if (inp) setTimeout(() => inp.focus(), 20);

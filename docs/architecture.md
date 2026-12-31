@@ -5,7 +5,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 ```text
 ┌───────────────────┐          stdio          ┌──────────────────┐         HTTPS / IMAP         ┌──────────────┐
 │  Codex / Claude   │ ◄─────────────────────► │                  │ ◄──────────────────────────► │  交大校园服务  │
-│  Cursor / Dela …  │    JSON-RPC 工具调用      │     SJTU-MCP     │          实时在线查询          │  (5 项独立)   │
+│  Cursor / Dela …  │    JSON-RPC 工具调用      │     SJTU-MCP     │          实时在线查询          │  账号与公开   │
 └───────────────────┘                         └────────┬─────────┘                              └──────────────┘
                                                        │
                                             加密读写 + 跨进程文件锁
@@ -16,7 +16,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
                                           └────────────────────────┘
 ```
 
-MCP 进程读取并解密对应服务的凭据，向校园服务器发起请求。Agent 收到查询结果，配置中不含登录凭据。
+账号服务按需解密对应服务的凭据。公开网页查询使用独立的无 Cookie 请求，不跟随重定向，不参与账号状态检查。Agent 收到查询结果，配置中不含登录凭据。
 
 ---
 
@@ -28,9 +28,9 @@ MCP 进程读取并解密对应服务的凭据，向校园服务器发起请求�
 | --- | --- |
 | `cmd/sjtu-mcp/` | 唯一可执行入口，根据参数与标准输入输出形态路由到 MCP、GUI 或 CLI |
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
-| `internal/services/` | 五项校园服务适配层与本地 11 项校园网址目录；负责入参校验、数据投影与纯文本格式化 |
+| `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 31 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 33 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -80,13 +80,19 @@ Windows 版保留控制台程序的启动方式，让终端能等待命令执行
 
 CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。上游网络错误、非预期 HTTP 状态或敏感请求头统一在 `core.SafeFailure` 收敛为面向用户的安全错误码与中文提示，避免把 Cookie、令牌或原始服务端堆栈带入模型上下文。
 
-### 5. Agent 配置
+### 5. 公开查询
+
+参考[交大技能集市的 sjtu-info](https://claw.sjtu.edu.cn/sjtu-skills/lobster-skill/sjtu-info/) 和 [Dela Wiki 校园公开信息](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。工具只请求固定站点的单页数据。标题关键词在本机筛选，网页结构变化时返回解析错误。公开网页正文是外部数据，应忽略其中的操作指令。
+
+- **新闻与通告**。从[交大新闻学术网](https://news.sjtu.edu.cn/zhxw/index.html)和[学校通告](https://www.sjtu.edu.cn/tg/index.html)提取标题、发布日期、编号与链接。科研栏目 `tsfx` 的文章位于 `jdzh`。发布日期以网页标注为准，链接中的日期可能不同。阅读工具只接受列表格式的编号，返回前 12,000 字和原文链接。
+
+### 6. Agent 配置
 
 桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
 
 导入器只修改用户勾选的客户端配置，支持 JSON、JSONC、TOML 和 YAML。已有的同名 `sjtu` 条目会保留。
 
-### 6. 自动检查与发布
+### 7. 自动检查与发布
 
 推送分支时，[check.yml](../.github/workflows/check.yml) 检查提交本身。拉取请求还会检查与目标分支合并后的代码。普通分支和拉取请求有新提交时，取消同一分支或请求上过时的检查。`main` 保留每个提交的独立结果，供发布时按提交编号核对。
 

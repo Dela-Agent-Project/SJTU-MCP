@@ -1,6 +1,8 @@
 package mcpserver
 
 import (
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -30,6 +32,24 @@ func testClient(t *testing.T, svc *services.Client) *mcp.ClientSession {
 	return clientSess
 }
 
+type testTransport func(*http.Request) (*http.Response, error)
+
+func (f testTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestPublicNewsTool(t *testing.T) {
+	client := testClient(t, &services.Client{HTTP: &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://news.sjtu.edu.cn/zhxw/index.html" {
+			t.Errorf("unexpected URL: %s", req.URL)
+		}
+		body := `<a href="/zhxw/20261001/12.html"><p class="dot">新学期</p></a>`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}})
+	res, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_sjtu_news", Arguments: map[string]any{"query": "学期"}})
+	if err != nil || res.IsError || res.StructuredContent == nil || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "zhxw/20261001/12") {
+		t.Fatalf("news: %+v err=%v", res, err)
+	}
+}
+
 func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	ctx := t.Context()
 	clientSess := testClient(t, services.NewClient(&core.Store{HomeDir: t.TempDir()}))
@@ -37,8 +57,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 31 {
-		t.Fatalf("expected 31 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 33 {
+		t.Fatalf("expected 33 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan"

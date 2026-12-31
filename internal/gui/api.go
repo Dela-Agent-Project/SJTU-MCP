@@ -105,6 +105,7 @@ type AppMeta struct {
 	InstallWarning string        `json:"installWarning,omitempty"`
 	DataHome       string        `json:"dataHome"`
 	Services       []ServiceMeta `json:"services"`
+	PublicServices []ServiceMeta `json:"publicServices"`
 }
 
 // ShuiyuanStartResult returns the freshly generated one-time authorization URL.
@@ -165,6 +166,17 @@ func (a *API) Meta() AppMeta {
 		ConfigSnippet:  string(pretty),
 		InstallWarning: a.svc.Store.InstallWarning,
 		DataHome:       dataHome,
+		PublicServices: []ServiceMeta{
+			{
+				ID:   "news",
+				Name: "新闻与通告",
+				Tags: "综合新闻 · 交大要闻 · 探索发现 · 学校通告",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_news", Description: "按栏目浏览新闻与学校通告，可筛选当页标题。"},
+					{Name: "read_sjtu_news", Description: "根据列表编号阅读纯文本正文，保留原文链接。"},
+				},
+			},
+		},
 		Services: []ServiceMeta{
 			{
 				ID:      core.ServiceTeaching,
