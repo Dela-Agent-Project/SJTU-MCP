@@ -101,7 +101,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_sjtu_timetable",
 		Title:       "交大本科课表",
-		Description: "仅在用户希望查询本人本科课表时调用。向教学信息服务网实时查询，返回课程、教师、时间和地点。可按学期、周次、星期或上海日期筛选。需要先在本机打开 SJTU-MCP 或运行 sjtu-mcp login。请勿要求用户在对话中提供密码或 Cookie。",
+		Description: "仅在用户希望查询本人本科课表时调用。实时查教务网的课程、教师、时间和地点，可按学期、周次、星期或上海日期筛选。用 date 查单日时，遇校级放假或调课须同时说明 adjustment 里的通知。items 是当天原记录，adjustment.items 是另列的调课参考。需先在本机登录，请勿在对话中索取凭据。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in timetableIn) (*mcp.CallToolResult, *services.Timetable, error) {
 		data, err := svc.FetchTimetable(ctx, services.TimetableQuery{
@@ -138,7 +138,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",
-		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次，不返回课程名称或教室。考试、实践课、调课等需另查，未排课不代表本人有空。", svc.FreePeriods)
+		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次。校历收录的调课日取当天和参考课表的共同空档。应同时说明放假调课提示。考试、实践课、院系调整等另查，未排课不代表本人有空。", svc.FreePeriods)
 
 	addCalendarTool(server, "export_sjtu_timetable_calendar", "交大本科课表 · 导出日历",
 		"仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。", svc.ExportTimetableCalendar)

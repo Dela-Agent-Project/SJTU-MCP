@@ -76,14 +76,16 @@ type FreePeriodsQuery struct {
 }
 
 type FreePeriodsResult struct {
-	Date      string        `json:"date"`
-	Semester  string        `json:"semester"`
-	Week      int           `json:"week"`
-	Weekday   int           `json:"weekday"`
-	Scheduled int           `json:"scheduled"`
-	Items     []PeriodBlock `json:"items"`
-	Note      string        `json:"note"`
-	URL       string        `json:"url"`
+	Date               string        `json:"date"`
+	Semester           string        `json:"semester"`
+	Week               int           `json:"week"`
+	Weekday            int           `json:"weekday"`
+	Scheduled          int           `json:"scheduled"`
+	ReferenceScheduled *int          `json:"referenceScheduled,omitempty"`
+	NoticeURL          string        `json:"noticeUrl,omitempty"`
+	Items              []PeriodBlock `json:"items"`
+	Note               string        `json:"note"`
+	URL                string        `json:"url"`
 }
 
 func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeriodsResult, string, error) {
@@ -100,16 +102,33 @@ func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeri
 		Note: "仅列本人本科课表第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。",
 	}
 	var busy [14]bool
-	for _, course := range tt.Items {
-		if course.Date != tt.Date {
-			return nil, "", core.NewFailure(core.ErrWrongDate)
+	mark := func(date string, items []TimetableItem) error {
+		for _, course := range items {
+			if course.Date != date {
+				return core.NewFailure(core.ErrWrongDate)
+			}
+			p, ok := parsePeriods(course.Periods)
+			if !ok {
+				return teachingError(core.ErrInvalidData, "课表中有无法识别的节次，请查原课表确认空档。")
+			}
+			for i := p.First; i <= p.Last; i++ {
+				busy[i] = true
+			}
 		}
-		p, ok := parsePeriods(course.Periods)
-		if !ok {
-			return nil, "", teachingError(core.ErrInvalidData, "当天有无法识别的节次，请查原课表确认空档。")
-		}
-		for i := p.First; i <= p.Last; i++ {
-			busy[i] = true
+		return nil
+	}
+	if err := mark(tt.Date, tt.Items); err != nil {
+		return nil, "", err
+	}
+	if a := tt.Adjustment; a != nil {
+		out.NoticeURL = a.URL
+		out.Note = a.Note + out.Note
+		if a.ReferenceDate != "" {
+			if err := mark(a.ReferenceDate, a.Items); err != nil {
+				return nil, "", err
+			}
+			out.ReferenceScheduled = new(len(a.Items))
+			out.Note += "空档取当天原课表和调课参考表中均未排课的节次。"
 		}
 	}
 	for i := 1; i <= 12; {
@@ -129,7 +148,13 @@ func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeri
 	body := FormatRows(out.Items, nil, PeriodBlock.text)
 	if len(out.Items) == 0 {
 		body = "第 1 至 12 节均已排课。"
+		if out.ReferenceScheduled != nil {
+			body = "当天与参考课表之间没有共同空档。"
+		}
 	}
 	text := fmt.Sprintf("%s  第 %d 周  %s  %s\n%s\n%s\n%s", out.Semester, out.Week, out.Date, dayLabel(out.Weekday), body, out.Note, out.URL)
+	if out.NoticeURL != "" {
+		text += "\n" + out.NoticeURL
+	}
 	return out, text, nil
 }

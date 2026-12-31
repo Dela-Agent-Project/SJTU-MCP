@@ -83,15 +83,26 @@ type PracticeCourse struct {
 	Credits    string `json:"credits,omitempty"`
 }
 
+// Keep school-wide directions separate from the student's actual portal rows.
+type TimetableAdjustment struct {
+	Note             string          `json:"note"`
+	URL              string          `json:"url"`
+	ReferenceDate    string          `json:"referenceDate,omitempty"`
+	ReferenceWeek    int             `json:"referenceWeek,omitempty"`
+	ReferenceWeekday int             `json:"referenceWeekday,omitempty"`
+	Items            []TimetableItem `json:"items"`
+}
+
 // Timetable is the structured output of get_sjtu_timetable.
 type Timetable struct {
-	Semester  string           `json:"semester"`
-	Date      string           `json:"date,omitempty"`
-	Week      int              `json:"week,omitempty"`
-	Weekday   int              `json:"weekday,omitempty"`
-	FetchedAt string           `json:"fetchedAt"`
-	Items     []TimetableItem  `json:"items"`
-	Practice  []PracticeCourse `json:"practice"`
+	Semester   string               `json:"semester"`
+	Date       string               `json:"date,omitempty"`
+	Week       int                  `json:"week,omitempty"`
+	Weekday    int                  `json:"weekday,omitempty"`
+	FetchedAt  string               `json:"fetchedAt"`
+	Items      []TimetableItem      `json:"items"`
+	Practice   []PracticeCourse     `json:"practice"`
+	Adjustment *TimetableAdjustment `json:"adjustment,omitempty"`
 }
 
 type validatedTimetableQuery struct {
@@ -482,7 +493,49 @@ func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetab
 		return nil, err
 	}
 	return core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) (*Timetable, error) {
-		return FetchTimetableWithJar(ctx, c.httpClient(), jar, q, c.now())
+		now := c.now()
+		tt, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, q, now)
+		if err != nil || tt.Date == "" || academicPeriodOn(tt.Date).semester == "" {
+			return tt, err
+		}
+		day, _, err := c.TeachingWeek(TeachingWeekQuery{Date: &tt.Date})
+		if err != nil {
+			return nil, err
+		}
+		if day.NoticeURL == "" {
+			return tt, nil
+		}
+		if day.Semester != tt.Semester || day.Week != tt.Week || day.Weekday != tt.Weekday {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		a := &TimetableAdjustment{URL: day.NoticeURL, Items: []TimetableItem{}}
+		tt.Adjustment = a
+		const caveat = "医学院及特殊教学安排请核对院系通知。"
+		if day.Holiday != "" {
+			a.Note = day.Holiday + "放假。保留教务网当天原记录，请勿仅凭常规排课判断是否上课。" + caveat
+			return tt, nil
+		}
+		// A makeup day can reference another week, including a day which is
+		// itself a holiday. Request that original date without shifting it again.
+		base, err := time.Parse(time.DateOnly, tt.Date)
+		if err != nil || day.MakeupWeek < 1 || day.MakeupWeekday < 1 {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		offset := (day.MakeupWeek-day.Week)*7 + day.MakeupWeekday - day.Weekday
+		refDate := base.AddDate(0, 0, offset).Format(time.DateOnly)
+		ref, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, TimetableQuery{Date: refDate, Semester: tt.Semester}, now)
+		if err != nil {
+			return nil, err
+		}
+		if ref.Week != day.MakeupWeek || ref.Weekday != day.MakeupWeekday {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		a.ReferenceDate, a.ReferenceWeek, a.ReferenceWeekday, a.Items = refDate, ref.Week, ref.Weekday, ref.Items
+		a.Note = fmt.Sprintf("学校通知按第 %d 周%s课表执行。参考日为 %s，教务网当天原记录另列。", ref.Week, dayLabel(ref.Weekday), refDate) + caveat
+		if len(a.Items) == 0 {
+			a.Note += "教务网未返回参考日课程，请向院系确认。"
+		}
+		return tt, nil
 	})
 }
 
@@ -514,6 +567,14 @@ func FormatTimetable(data *Timetable) string {
 	header = append(header, fmt.Sprintf("本科课表 · %d 条", len(data.Items)))
 
 	lines := []string{strings.Join(header, "  ")}
+	if a := data.Adjustment; a != nil {
+		lines = append(lines, "学校通知  "+a.Note, a.URL)
+		if a.ReferenceDate != "" {
+			ref := &Timetable{Semester: data.Semester, Date: a.ReferenceDate, Week: a.ReferenceWeek, Weekday: a.ReferenceWeekday, Items: a.Items}
+			lines = append(lines, "调课参考（原课表日期）", FormatTimetable(ref))
+		}
+		lines = append(lines, "教务网当天原记录  "+data.Date)
+	}
 	lastDay := 0
 	for _, item := range data.Items {
 		if data.Weekday == 0 && item.Weekday != lastDay {

@@ -347,8 +347,8 @@ func (a *API) Meta() AppMeta {
 				Tags:    "课表 · 考试 · 成绩与学业 · 开课信息",
 				Summary: "用独立窗口登录 jAccount，查询课表、考试、成绩、修业进度和开课信息，下载培养方案原件。",
 				Tools: []ToolMeta{
-					{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科课表，查看课程、教师、上课时间和地点。"},
-					{Name: "list_sjtu_free_periods", Description: "查看某天本科课表上未排课的连续节次。"},
+					{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科课表。按日期查时另列已知放假通知和调课参考。"},
+					{Name: "list_sjtu_free_periods", Description: "查看未排课的连续节次。已知调课日取当天和参考课表的共同空档。"},
 					{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机保存本周、指定周或整学期的明文 .ics 课表。"},
 					{Name: "exam_schedule", Description: "查询当前或指定学期已公布的考试时间、校区、考场和考核方式。"},
 					{Name: "export_sjtu_exam_calendar", Description: "经确认，在本机明文保存指定学期的考试日历。时间待定的考试单独计数。"},

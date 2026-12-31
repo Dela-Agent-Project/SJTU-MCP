@@ -30,7 +30,9 @@ SJTU-MCP 提供 89 个 MCP 工具。在「校园服务」中展开任一服务�
 
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
-查“明天哪几节没课”用 `list_sjtu_free_periods`。结果列出日期、学期、排课记录数和连续空档，不带课程名、教室或教师。它按个人本科课表计算，考试、实践课和调课还要另外确认。看具体课程与地点用 `get_sjtu_timetable`。
+查“明天上什么课”用 `get_sjtu_timetable` 并传 `date=tomorrow`。遇已收录的校级放假或调课，`adjustment` 会附学校通知，调课日还会单列参考课表。当天原记录保留。按整周查询和导出日历时仍是常规课表。
+
+查“明天哪几节没课”用 `list_sjtu_free_periods`。结果只列排课条数和空档，不带课程名、教室或教师。已知调课日取教务网当天与调课参考表的共同空档。考试、实践课、医学院和院系特殊安排需要另行确认。
 
 用 `exam_schedule` 查本人的考试安排。需要保存一学期的考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
 
@@ -129,8 +131,8 @@ SJTU-MCP 提供 89 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.38 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.38 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.39 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.39 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -206,6 +208,7 @@ sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --
 sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
 sjtu-mcp timetable --free --tomorrow  # 查看明天本科课表未排课的节次
 sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也支持 next 或教学周数
+sjtu-mcp timetable --date 2026-09-20   # 当天原记录和第 3 周周五参考课表分开显示
 sjtu-mcp timetable --semester 2026-2027-1 --week all --export-ics  # 按周次展开常规课表
 sjtu-mcp exams --semester 2026-2027-1    # 先核对已公布的考试，支持 --page
 sjtu-mcp exams --semester 2026-2027-1 --export-ics  # 含明确起止时间的考试

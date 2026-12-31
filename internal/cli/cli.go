@@ -111,7 +111,7 @@ func HelpText() string {
   sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
   sjtu-mcp timetable --today
   sjtu-mcp timetable --week next
-  sjtu-mcp timetable --date 2026-12-31
+  sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
   sjtu-mcp timetable --week 3 --weekday 2
   sjtu-mcp timetable --semester 2026-2027-1
   sjtu-mcp exams [--semester 学期] [--page 页码]  默认当前学期，每页 30 条
