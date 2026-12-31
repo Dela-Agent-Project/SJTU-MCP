@@ -68,11 +68,11 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 86 {
-		t.Fatalf("expected 86 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 87 {
+		t.Fatalf("expected 87 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
-		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_canvas_deadline_calendar"
+		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
 			t.Fatalf("tool %s readOnlyHint mismatch: %+v", tool.Name, tool.Annotations)
 		}
@@ -111,6 +111,9 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
 		{"export_sjtu_timetable_calendar", map[string]any{"week": "all", "confirmSave": false}, "明文"},
+		{"export_sjtu_exam_calendar", map[string]any{"confirmSave": false}, "明文"},
+		{"export_sjtu_exam_calendar", map[string]any{"semester": "", "confirmSave": true}, "参数无效"},
+		{"export_sjtu_exam_calendar", map[string]any{"semester": "2026-2027-1", "confirmSave": true}, "login"},
 		{"export_sjtu_timetable_calendar", map[string]any{"week": 2, "confirmSave": true}, "login"},
 		{"export_sjtu_timetable_calendar", map[string]any{"week": 2, "semester": "", "confirmSave": true}, "参数无效"},
 		{"export_canvas_deadline_calendar", map[string]any{"confirmSave": false}, "明文"},

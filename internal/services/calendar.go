@@ -59,6 +59,120 @@ func (c *Client) ExportCanvasCalendar(ctx context.Context, q CanvasCalendarQuery
 	return c.saveCalendar(ctx, cal, "canvas-"+results.Start+"-"+results.End, note)
 }
 
+type ExamCalendarQuery struct {
+	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认当前学期，末位 1 秋、2 春、3 夏。"`
+	ConfirmSave bool   `json:"confirmSave" jsonschema:"先告知用户课名、考试时间和考场会以明文保存，取得本次确认后传 true。"`
+}
+
+var examTimeRange = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\s*\(\s*(\d{1,2}:\d{2})\s*[-~—–至]\s*(\d{1,2}:\d{2})\s*\)$`)
+
+func (c *Client) ExportExamCalendar(ctx context.Context, q ExamCalendarQuery) (*CalendarExport, string, error) {
+	if !q.ConfirmSave {
+		return nil, "", teachingError(core.ErrUsage, "文件会明文保存课名、考试时间和考场。请先取得用户对本次保存的确认。")
+	}
+	term, form, err := c.term(q.Semester)
+	if err != nil {
+		return nil, "", err
+	}
+	year, _ := strconv.Atoi(term[:4])
+	if year < 2000 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	// Keep all pages under one login. Do not write a partial calendar if
+	// the server rotates accounts, returns a repeated page or changes the count.
+	rows, err := core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) ([]teachingRow, error) {
+		s := teachingSession{ctx, c.httpClient(), jar}
+		var rows []teachingRow
+		pages, total := 1, 0
+		for page := 1; page <= pages; page++ {
+			g, err := s.examPage(term, form, &page)
+			if err != nil {
+				return nil, err
+			}
+			if page == 1 {
+				total, pages = *g.Total, *g.Pages
+				if total == 0 && pages <= 1 && len(g.Items) == 0 {
+					return nil, nil
+				}
+			}
+			if *g.Total != total || *g.Pages != pages || pages < 1 || pages > 20 || len(g.Items) < 1 || len(g.Items) > 30 || len(rows)+len(g.Items) > total {
+				return nil, core.NewFailure(core.ErrPagination)
+			}
+			rows = append(rows, g.Items...)
+		}
+		if len(rows) != total {
+			return nil, core.NewFailure(core.ErrPagination)
+		}
+		return rows, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+
+	cal := ics.NewCalendar()
+	now := c.now().UTC()
+	undated, withoutRoom := 0, 0
+	seen := map[[32]byte]bool{}
+	badTime := teachingError(core.ErrInvalidData, "有考试的日期或起止时间无法确认，未创建文件。请查看教务网的原始考试安排。")
+	for _, row := range rows {
+		name := CleanField(row.text("kcmc"))
+		if name == "" {
+			name = CleanField(row.text("ksmc"))
+		}
+		if name == "" {
+			return nil, "", core.NewFailure(core.ErrInvalidData)
+		}
+		raw, ok := row["kssj"].(string)
+		if !ok && row["kssj"] != nil {
+			return nil, "", badTime
+		}
+		slot := NormalizeSearch(strings.TrimSpace(raw))
+		var start, end time.Time
+		switch slot {
+		case "", "待定", "未安排", "未公布":
+			slot = ""
+		default:
+			m := examTimeRange.FindStringSubmatch(slot)
+			if m == nil {
+				return nil, "", badTime
+			}
+			var e1, e2 error
+			start, e1 = time.ParseInLocation("2006-01-02 15:04", m[1]+" "+m[2], shanghaiLoc)
+			end, e2 = time.ParseInLocation("2006-01-02 15:04", m[1]+" "+m[3], shanghaiLoc)
+			if e1 != nil || e2 != nil || !end.After(start) || start.Year() < year || start.Year() > year+1 {
+				return nil, "", badTime
+			}
+			slot = start.Format(time.RFC3339) + "/" + end.Format(time.RFC3339)
+		}
+		key := strings.Join([]string{"exam", term, name, row.text("kch"), row.text("jxbmc"), row.text("ksmc"), slot}, "\x00")
+		id := sha256.Sum256([]byte(key))
+		if seen[id] {
+			return nil, "", teachingError(core.ErrInvalidData, "考试列表含重复场次，请核对原始安排。未创建文件。")
+		}
+		seen[id] = true
+		if slot == "" {
+			undated++
+			continue
+		}
+		event := cal.AddEvent(fmt.Sprintf("%x@sjtu-mcp.local", id))
+		event.SetClass(ics.ClassificationPrivate)
+		event.SetDtStampTime(now)
+		event.SetStartAt(start.UTC())
+		event.SetEndAt(end.UTC())
+		event.SetSummary("考试  " + name)
+		room := CleanField(row.text("cdmc"))
+		if room == "" || room == "待定" || room == "未安排" || room == "未公布" {
+			withoutRoom++
+			room = ""
+		}
+		if location := strings.TrimSpace(CleanField(row.text("cdxqmc")) + " " + room); location != "" {
+			event.SetLocation(location)
+		}
+	}
+	note := fmt.Sprintf("%s 学期已公布的考试。%d 条时间待定未导出，已导出项中 %d 条缺考场信息。考前请核对教务网和课程通知。", term, undated, withoutRoom)
+	return c.saveCalendar(ctx, cal, "exams-"+term, note)
+}
+
 type TimetableCalendarQuery struct {
 	Week        any    `json:"week" jsonschema:"必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"`
 	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`

@@ -143,6 +143,9 @@ func NewServer(svc *services.Client) *mcp.Server {
 	addCalendarTool(server, "export_sjtu_timetable_calendar", "交大本科课表 · 导出日历",
 		"仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。", svc.ExportTimetableCalendar)
 
+	addCalendarTool(server, "export_sjtu_exam_calendar", "考试安排 · 导出日历",
+		"仅在用户明确要求导出考试日历时调用。先告知本地 .ics 将明文保存课程名、考试时间和考场，取得本次确认后传 confirmSave=true。按学期导出已公布且有明确时间的考试。请告知未排时间和缺考场的条数，提醒导入后不会同步，考前核对教务网。", svc.ExportExamCalendar)
+
 	// Canvas tools
 	type canvasListIn struct {
 		Query string `json:"query,omitempty" jsonschema:"按名称或标题筛选"`

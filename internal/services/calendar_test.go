@@ -58,6 +58,106 @@ func readCalendarFile(t *testing.T, out *CalendarExport) (*ics.Calendar, string)
 	return cal, string(b)
 }
 
+func TestExamCalendarRequiresConfirmationAndCompletePages(t *testing.T) {
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	ctx := t.Context()
+	login := func(value string) {
+		t.Helper()
+		if err := store.SaveTeachingSession(ctx, core.NewCookieJar([]core.CookieRecord{{Name: "sid", Value: value, Domain: "i.sjtu.edu.cn", Path: "/"}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login("private-marker")
+	const first = `{"totalPage":2,"totalResult":3,"items":[{"kcmc":"高数\r\nATTENDEE:n","jxbmc":"private-marker","xh":"private-marker","kssj":"2027-01-12(08:00-10:00)","cdxqmc":"闵行","cdmc":"上院111"},{"kcmc":"未排项目","kssj":"待定"}]}`
+	const last = `{"totalPage":2,"totalResult":3,"items":[{"ksmc":"数据结构","xnmc":"2026-2027","xqmmc":"1","xqmc":"徐汇","cdmc":"未公布","kssj":"2027-01-12 （１３：１０～１５：１０）","zwh":"private-marker"}]}`
+	page1, page2 := first, last
+	calls := 0
+	switched := false
+	c := &Client{Store: store, Now: func() time.Time { return time.Date(2026, 12, 31, 15, 59, 0, 0, time.UTC) }, HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != "POST" || r.URL.Host != "i.sjtu.edu.cn" || r.URL.RequestURI() != examPath || r.PostFormValue("queryModel.showCount") != "30" || r.PostFormValue("xnm") != "2026" || r.PostFormValue("xqm") != "3" {
+			t.Fatal(r.Method, r.URL)
+		}
+		switch r.PostFormValue("queryModel.currentPage") {
+		case "1":
+			return jsonResp(200, page1), nil
+		case "2":
+			if switched {
+				login("new")
+			}
+			return jsonResp(200, page2), nil
+		default:
+			t.Fatal("unexpected page")
+			return nil, nil
+		}
+	})}}
+	for _, q := range []ExamCalendarQuery{{}, {Semester: "bad", ConfirmSave: true}, {Semester: "2026-2028-1", ConfirmSave: true}} {
+		if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal(q, calls, err)
+		}
+	}
+	q := ExamCalendarQuery{ConfirmSave: true}
+	out, text, err := c.ExportExamCalendar(ctx, q)
+	if err != nil || calls != 2 || out.Events != 2 || !strings.Contains(text, "1 条时间待定") || !strings.Contains(text, "1 条缺考场") || strings.Contains(text, "数据结构") || strings.Contains(text, "上院111") {
+		t.Fatal(out, text, err)
+	}
+	cal, raw := readCalendarFile(t, out)
+	if !strings.Contains(raw, "LOCATION:徐汇") || strings.Contains(raw, "未公布") {
+		t.Fatal(raw)
+	}
+	if strings.Contains(raw, "private-marker") || strings.Contains(raw, "未排项目") || strings.Contains(raw, "\nATTENDEE:") || strings.Count(raw, "CLASS:PRIVATE") != 2 || !strings.Contains(raw, "DTSTART:20270112T000000Z") || !strings.Contains(raw, "DTEND:20270112T020000Z") || !strings.Contains(raw, "DTSTART:20270112T051000Z") || !strings.Contains(raw, "DTEND:20270112T071000Z") || !strings.Contains(raw, "LOCATION:闵行 上院111") || !strings.Contains(raw, "数据结构") {
+		t.Fatal(raw)
+	}
+	q.Semester = "2026-2027-1"
+	page1 = strings.Replace(first, "2027-01-12(08:00-10:00)", "2027-01-12 (8:00~10:00)", 1)
+	next, _, err := c.ExportExamCalendar(ctx, q)
+	if err != nil || next.Path == out.Path {
+		t.Fatal(next, err)
+	}
+	cal2, _ := readCalendarFile(t, next)
+	if cal2.Events()[0].Id() != cal.Events()[0].Id() {
+		t.Fatal("exam UID changed")
+	}
+	for _, bad := range []string{"2027-02-29(10:00-12:00)", "2027-01-12(12:00-10:00)", "2028-01-12(10:00-12:00)", "2027-01-12(10:00-25:00)", "时间另行通知", "09:00"} {
+		page1 = strings.Replace(first, "2027-01-12(08:00-10:00)", bad, 1)
+		if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrInvalidData) {
+			t.Fatal(bad, err)
+		}
+	}
+	page1 = first
+	for _, bad := range []string{strings.Replace(last, "2026-2027", "2025-2026", 1), strings.Replace(last, `"xqmmc":"1"`, `"xqmmc":"2"`, 1), strings.Replace(last, `"xqmmc":"1"`, `"xqm":12`, 1), strings.Replace(last, "数据结构", "", 1)} {
+		page2 = bad
+		if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrInvalidData) {
+			t.Fatal(bad, err)
+		}
+		if _, err := c.ExamSchedule(ctx, TeachingTermQuery{Page: new(2), Semester: q.Semester}); !core.IsFailureCode(err, core.ErrInvalidData) {
+			t.Fatal(bad, err)
+		}
+	}
+	for _, bad := range []string{first, strings.Replace(last, "Result\":3", "Result\":4", 1), strings.Replace(last, "Page\":2", "Page\":1", 1), `{"totalPage":2,"totalResult":3,"items":[]}`} {
+		page2 = bad
+		if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrPagination) {
+			t.Fatal(bad, err)
+		}
+	}
+	page1 = `{"totalPage":1,"totalResult":1,"items":[{"kcmc":"未排项目","kssj":null}]}`
+	if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrNotFound) {
+		t.Fatal(err)
+	}
+	page1 = `{"totalPage":1,"totalResult":2,"items":[{"kcmc":"考试一","kssj":"2027-01-12(08:00-10:00)"},{"kcmc":"考试一","kssj":"2027-01-12 (8:00~10:00)"}]}`
+	if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrInvalidData) {
+		t.Fatal(err)
+	}
+	page1, page2, switched = first, last, true
+	if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrChanged) {
+		t.Fatal(err)
+	}
+	files, err := os.ReadDir(filepath.Dir(out.Path))
+	if err != nil || len(files) != 2 {
+		t.Fatal(files, err)
+	}
+}
+
 func TestTimetableCalendarUsesOneAccountAndWritesPrivateEvents(t *testing.T) {
 	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
 	ctx := t.Context()

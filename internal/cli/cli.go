@@ -86,6 +86,7 @@ func HelpText() string {
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
+  exams              查本人考试安排，支持明文日历导出
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -113,6 +114,8 @@ func HelpText() string {
   sjtu-mcp timetable --date 2026-12-31
   sjtu-mcp timetable --week 3 --weekday 2
   sjtu-mcp timetable --semester 2026-2027-1
+  sjtu-mcp exams [--semester 学期] [--page 页码]  默认当前学期，每页 30 条
+  sjtu-mcp exams --export-ics [--semester 学期]   将课名、考试时间和考场明文保存到本机
 
 通用参数
   --json                 输出结构化 JSON
@@ -356,6 +359,8 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		return 0, runLoginCommand(ctx, svc, args[1:], streams)
 	case "timetable":
 		return 0, runTimetableCommand(ctx, svc, args[1:], streams)
+	case "exams":
+		return 0, runExamsCommand(ctx, svc, args[1:], streams)
 	default:
 		return 1, core.NewFailure(core.ErrUsage)
 	}
@@ -506,6 +511,60 @@ func readHiddenPrompt(stderr io.Writer, label string) (string, error) {
 		return "", core.NewFailure(core.ErrCancelled)
 	}
 	return string(raw), nil
+}
+
+func runExamsCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
+	pf, err := parseStrictFlags(args, map[string]bool{"semester": true, "page": true}, map[string]bool{"export-ics": true, "json": true, "help": true})
+	if err != nil || len(pf.positionals) > 0 {
+		return core.NewFailure(core.ErrUsage)
+	}
+	if pf.bools["help"] {
+		h := HelpText()
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	}
+	term, provided := pf.values["semester"]
+	if provided && term == "" {
+		return core.NewFailure(core.ErrUsage)
+	}
+	q := services.TeachingTermQuery{Semester: term}
+	if raw, ok := pf.values["page"]; ok {
+		page, err := parsePosInt(raw)
+		if err != nil || page > 10000 || pf.bools["export-ics"] {
+			return core.NewFailure(core.ErrUsage)
+		}
+		q.Page = &page
+	}
+	if pf.bools["export-ics"] {
+		data, text, err := svc.ExportExamCalendar(ctx, services.ExamCalendarQuery{Semester: term, ConfirmSave: true})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	}
+	data, err := svc.ExamSchedule(ctx, q)
+	if err != nil {
+		return err
+	}
+	items, ok := data["items"].([]map[string]any)
+	if !ok {
+		return core.NewFailure(core.ErrInvalidData)
+	}
+	var next *int
+	if n, ok := data["nextPage"].(int); ok {
+		next = &n
+	}
+	text := services.FormatRows(items, next, func(item map[string]any) string {
+		var parts []string
+		for _, key := range []string{"courseName", "exam", "time", "campus", "room", "format", "assessment"} {
+			if value := item[key]; value != nil && value != "" {
+				parts = append(parts, fmt.Sprint(value))
+			} else if key == "time" {
+				parts = append(parts, "时间待定")
+			}
+		}
+		return strings.Join(parts, "  ")
+	})
+	return writeOut(streams.Stdout, pf.bools["json"], data, fmt.Sprintf("%v 学期考试安排（上海时间）\n%s", data["semester"], text))
 }
 
 func runTimetableCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {

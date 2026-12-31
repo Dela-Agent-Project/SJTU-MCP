@@ -351,6 +351,7 @@ func (a *API) Meta() AppMeta {
 					{Name: "list_sjtu_free_periods", Description: "查看某天本科课表上未排课的连续节次。"},
 					{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机保存本周、指定周或整学期的明文 .ics 课表。"},
 					{Name: "exam_schedule", Description: "查询当前或指定学期已公布的考试时间、校区、考场和考核方式。"},
+					{Name: "export_sjtu_exam_calendar", Description: "经确认，在本机明文保存指定学期的考试日历。时间待定的考试单独计数。"},
 					{Name: "grades", Description: "查看本人成绩、学分及绩点，支持按学期筛选。"},
 					{Name: "grade_details", Description: "查询一门课的总评和各项成绩。"},
 					{Name: "gpa", Description: "按学校统计规则查询 GPA、学积分、排名和计入的课程。"},

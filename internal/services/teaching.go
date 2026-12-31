@@ -275,13 +275,46 @@ type TeachingTermQuery struct {
 	Page     *int   `json:"page,omitempty" jsonschema:"页码，从 1 开始，每页 30 条。"`
 }
 
+const examPath = "/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105"
+
+func (s teachingSession) examPage(term string, form url.Values, page *int) (teachingGrid, error) {
+	g, err := s.page(examPath, "", form, page)
+	if err != nil {
+		return g, err
+	}
+	for _, row := range g.Items {
+		// ksmc is the exam title. Non-course examinations may lack kcmc.
+		if !row.has("kcmc") && !row.has("ksmc") {
+			return teachingGrid{}, core.NewFailure(core.ErrInvalidData)
+		}
+		year := strings.TrimSuffix(row.text("xnmc"), "学年")
+		season := strings.TrimSuffix(strings.TrimPrefix(row.text("xqmmc"), "第"), "学期")
+		switch season {
+		case "秋", "秋季":
+			season = "1"
+		case "春", "春季":
+			season = "2"
+		case "夏", "夏季":
+			season = "3"
+		}
+		if year != "" && year != term[:9] || season != "" && season != term[10:] ||
+			row.has("xnm") && row.text("xnm") != form.Get("xnm") || row.has("xqm") && row.text("xqm") != form.Get("xqm") {
+			return teachingGrid{}, teachingError(core.ErrInvalidData, "返回的考试学期与所查学期不符，请核对教务网。")
+		}
+		if !row.has("cdxqmc") && row.has("xqmc") {
+			row["cdxqmc"] = row["xqmc"]
+		}
+	}
+	return g, nil
+}
+
 func (c *Client) ExamSchedule(ctx context.Context, q TeachingTermQuery) (map[string]any, error) {
 	term, form, err := c.term(q.Semester)
 	if err != nil {
 		return nil, err
 	}
 	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
-		g, err := s.page("/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105", "", form, q.Page, "kcmc")
+		g, err := s.examPage(term, form, q.Page)
 		if err != nil {
 			return nil, err
 		}

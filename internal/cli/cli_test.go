@@ -23,6 +23,15 @@ func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string
 	return code, out.String(), errBuf.String()
 }
 
+func TestExamsCLIRequiresLogin(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, args := range [][]string{{"exams", "--page", "2"}, {"exams", "--semester", "2026-2027-1", "--export-ics"}} {
+		if code, out, stderr := runTestCLI(t, svc, args...); code != 1 || !strings.Contains(out+stderr, "login") {
+			t.Fatal(code, out, stderr)
+		}
+	}
+}
+
 func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
 	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 	code, out, errOut := runTestCLI(t, svc, "jcourse", "courses", "--query", "abc", "--teacher", "23", "--credit", "2.5", "--categories", "CORE,ELECTIVE", "--years", "2025,2026", "--has-review", "false", "--ascend")
@@ -103,6 +112,12 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"canvas", "missing", "--export-ics"},
 		{"timetable", "--week", "all"},
 		{"timetable", "--export-ics"},
+		{"exams", "--export-ics", "--page", "1"},
+		{"exams", "--export-ics", "--semester="},
+		{"exams", "--export-ics", "--semester", "secret-marker"},
+		{"exams", "--export-ics", "--path", "secret-marker"},
+		{"exams", "--page", "0"},
+		{"exams", "--page", "10001"},
 		{"timetable", "--export-ics", "--week", "31"},
 		{"timetable", "--export-ics", "--week", "current", "--free"},
 		{"timetable", "--export-ics", "--week", "all", "--today"},

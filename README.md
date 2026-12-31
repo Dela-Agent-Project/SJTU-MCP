@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 86 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 87 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -31,6 +31,8 @@ SJTU-MCP 提供 86 个 MCP 工具。在「校园服务」中展开任一服务�
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
 查“明天哪几节没课”用 `list_sjtu_free_periods`。结果列出日期、学期、排课记录数和连续空档，不带课程名、教室或教师。它按个人本科课表计算，考试、实践课和调课还要另外确认。看具体课程与地点用 `get_sjtu_timetable`。
+
+用 `exam_schedule` 查本人的考试安排。需要保存一学期的考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
 
 用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
 
@@ -123,8 +125,8 @@ SJTU-MCP 提供 86 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.35 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.35 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.36 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.36 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -201,6 +203,8 @@ sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
 sjtu-mcp timetable --free --tomorrow  # 查看明天本科课表未排课的节次
 sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也支持 next 或教学周数
 sjtu-mcp timetable --semester 2026-2027-1 --week all --export-ics  # 按周次展开常规课表
+sjtu-mcp exams --semester 2026-2027-1    # 先核对已公布的考试，支持 --page
+sjtu-mcp exams --semester 2026-2027-1 --export-ics  # 含明确起止时间的考试
 sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接
 sjtu-mcp canvas groups --course 123   # 分组权重和舍弃规则，不推算总评
@@ -239,7 +243,7 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 
 - **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
-- **个人日历**。`export_sjtu_timetable_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
+- **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **只接入可信客户端**，因为 Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -259,7 +263,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 86 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 87 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
