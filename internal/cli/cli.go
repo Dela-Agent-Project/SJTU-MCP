@@ -754,6 +754,8 @@ func serviceHelpText(svcName string) string {
     查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程公告
+  canvas discussions --course 编号 [--unread] [--query 标题关键词] [--page 页码] [--limit 条数]
+    查看讨论列表，加 --unread 只列未读主题或有未读回复的讨论。不打开单个主题
   canvas folders --course 编号 [--folder 父目录编号] [--query 路径关键词] [--page 页码] [--limit 条数]
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
@@ -1209,7 +1211,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
+	case "canvas assignments", "canvas announcements", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
 		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
@@ -1220,7 +1222,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if action == "deadlines" {
 			values["start"], values["days"] = true, true
 		}
-		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "submittable": action == "missing", "export-ics": action == "deadlines"})
+		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "unread": action == "discussions", "submittable": action == "missing", "export-ics": action == "deadlines"})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1244,6 +1246,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAssignments(ctx, q)
 		case "announcements":
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
+		case "discussions":
+			data, text, err = svc.ListCanvasDiscussions(ctx, services.CanvasDiscussionsQuery{CanvasCourseQuery: services.CanvasCourseQuery(q), UnreadOnly: pf.bools["unread"]})
 		case "files", "folders":
 			folder, parseErr := intFlag(pf.values, "folder")
 			if parseErr != nil {

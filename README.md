@@ -12,14 +12,14 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 83 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 84 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
 | 服务 | 能力概览 | 登录方式 |
 | --- | --- | --- |
 | **教学信息服务网** | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
-| **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、缺交与提交状态、公告及课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、缺交与提交状态、公告、讨论及课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
@@ -31,6 +31,8 @@ SJTU-MCP 提供 83 个 MCP 工具。在「校园服务」中展开任一服务�
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
 查“明天哪几节没课”用 `list_sjtu_free_periods`。结果列出日期、学期、排课记录数和连续空档，不带课程名、教室或教师。它按个人本科课表计算，考试、实践课和调课还要另外确认。看具体课程与地点用 `get_sjtu_timetable`。
+
+用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
 
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
@@ -119,8 +121,8 @@ SJTU-MCP 提供 83 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.32 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.32 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.33 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.33 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -199,6 +201,7 @@ sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的�
 sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，含已提交项
 sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp canvas quizzes --course 123 # 经典测验的开放、截止、关闭和限时
+sjtu-mcp canvas discussions --course 123 --unread
 sjtu-mcp canvas folders --course 123 --query 复习
 sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
@@ -249,7 +252,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 83 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 84 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

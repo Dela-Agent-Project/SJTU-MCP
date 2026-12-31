@@ -370,6 +370,7 @@ func (a *API) Meta() AppMeta {
 					{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
 					{Name: "list_canvas_quizzes", Description: "查经典测验安排、限时与尝试次数设置。不进入答题或读取试题。"},
 					{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},
+					{Name: "list_canvas_discussions", Description: "列出主题、回复数与本人未读状态。不读取回复内容。"},
 					{Name: "list_canvas_folders", Description: "查看课程文件夹路径、父目录编号、直接子目录和文件计数。"},
 					{Name: "list_canvas_files", Description: "按名称或所在文件夹查课件，获取对应的 Canvas 页面链接。"},
 					{Name: "list_canvas_modules", Description: "按教师编排查看章节顺序和本人学习状态。"},

@@ -192,6 +192,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_canvas_discussions", "Canvas · 课程讨论",
+		"列出指定课程讨论标题、平台标注的最近活动时间、回复数和本人未读状态。可只看明确标记的未读主题或有未读回复的讨论。不打开单个讨论、不查回复内容、不发言。访问列表可能被平台记录。", svc.ListCanvasDiscussions)
 	addReadTool(server, "list_canvas_folders", "Canvas · 课程文件夹",
 		"按课程查文件夹路径、父目录编号及 Canvas 标注的文件数量。folder 只看直接子文件夹。将返回的 id 传给 list_canvas_files 的 folder 查看目录内文件。仅查指定课程，不读取个人网盘。", svc.ListCanvasFolders)
 	addReadTool(server, "list_canvas_files", "Canvas 课程文件",

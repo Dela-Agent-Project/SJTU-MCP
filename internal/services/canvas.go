@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
@@ -374,9 +375,9 @@ func (c *Client) ListCanvasAnnouncements(ctx context.Context, q CanvasListQuery)
 			}
 			return CanvasAnnouncement{
 				ID:       r.ID,
-				Title:    CleanField(r.Title),
+				Title:    canvasContentText(CleanField(r.Title)),
 				PostedAt: CleanField(r.PostedAt),
-				Text:     PlainTextHTML(r.Message, 3000),
+				Text:     canvasPlainText(r.Message, 3000),
 				URL:      fmt.Sprintf("%s/courses/%d/discussion_topics/%d", canvasOrigin, q.Course, r.ID),
 			}, true
 		},
@@ -389,6 +390,93 @@ func (c *Client) ListCanvasAnnouncements(ctx context.Context, q CanvasListQuery)
 		return fmt.Sprintf("%s  %s\n%s\n%s", a.Title, LocalTime(a.PostedAt), a.Text, a.URL)
 	})
 	return page, text, nil
+}
+
+type CanvasDiscussionsQuery struct {
+	CanvasCourseQuery
+	UnreadOnly bool `json:"unreadOnly,omitempty" jsonschema:"只看主题标为未读或有未读回复的讨论，默认全部。"`
+}
+
+type CanvasDiscussion struct {
+	ID             int    `json:"id"`
+	Title          string `json:"title"`
+	Replies        *int   `json:"replies,omitempty"`
+	ReadState      string `json:"readState,omitempty"`
+	Unread         *int   `json:"unreadCount,omitempty"`
+	LastActivityAt string `json:"lastActivityAt,omitempty"`
+	Pinned         bool   `json:"pinned,omitempty"`
+	Closed         bool   `json:"closedForComments,omitempty"`
+	InitialPost    bool   `json:"requiresInitialPost,omitempty"`
+	URL            string `json:"url"`
+	skip           bool
+}
+
+// Use only the course discussion index. Fetching a topic itself can change
+// its read state. Never request entries, authors or a group's discussion.
+func (c *Client) ListCanvasDiscussions(ctx context.Context, q CanvasDiscussionsQuery) (CanvasPage[CanvasDiscussion], string, error) {
+	if q.Course <= 0 {
+		return CanvasPage[CanvasDiscussion]{}, "", core.NewFailure(core.ErrUsage)
+	}
+	type topic struct {
+		ID           int        `json:"id"`
+		Title        string     `json:"title"`
+		Announcement bool       `json:"is_announcement"`
+		Published    *bool      `json:"published"`
+		Replies      *int       `json:"discussion_subentry_count"`
+		ReadState    string     `json:"read_state"`
+		Unread       *int       `json:"unread_count"`
+		LastReplyAt  *time.Time `json:"last_reply_at"`
+		Pinned       bool       `json:"pinned"`
+		Closed       bool       `json:"locked"`
+		InitialPost  bool       `json:"require_initial_post"`
+	}
+	path := fmt.Sprintf("courses/%d/discussion_topics", q.Course)
+	page, err := canvasFetchPage(ctx, c, path+"?order_by=recent_activity&exclude_context_module_locked_topics=true", CanvasListQuery(q.CanvasCourseQuery),
+		func(r topic) (CanvasDiscussion, bool) {
+			if r.Announcement || r.Published != nil && !*r.Published {
+				return CanvasDiscussion{skip: true}, true
+			}
+			it := CanvasDiscussion{ID: r.ID, Title: canvasContentText(CleanField(r.Title)), Replies: r.Replies, ReadState: r.ReadState, Unread: r.Unread,
+				Pinned: r.Pinned, Closed: r.Closed, InitialPost: r.InitialPost, URL: fmt.Sprintf("%s/%s/%d", canvasOrigin, path, r.ID)}
+			if r.LastReplyAt != nil {
+				it.LastActivityAt = r.LastReplyAt.In(shanghaiLoc).Format(time.RFC3339)
+			}
+			ok := it.ID > 0 && it.Title != "" && (r.Replies == nil || *r.Replies >= 0) && (r.Unread == nil || *r.Unread >= 0) &&
+				(r.ReadState == "" || r.ReadState == "read" || r.ReadState == "unread")
+			return it, ok
+		}, func(it CanvasDiscussion, needle string) bool {
+			unread := it.ReadState == "unread" || it.Unread != nil && *it.Unread > 0
+			return !it.skip && (!q.UnreadOnly || unread) && canvasTextMatches(it.Title, needle)
+		})
+	if err != nil {
+		return page, "", err
+	}
+	text := FormatRows(page.Items, page.NextPage, func(it CanvasDiscussion) string {
+		parts := []string{it.Title}
+		if it.Pinned {
+			parts = append(parts, "置顶")
+		}
+		if it.ReadState == "unread" {
+			parts = append(parts, "主题未读")
+		}
+		if it.Replies != nil {
+			parts = append(parts, fmt.Sprintf("回复 %d", *it.Replies))
+		}
+		if it.Unread != nil {
+			parts = append(parts, fmt.Sprintf("未读回复 %d", *it.Unread))
+		}
+		if it.LastActivityAt != "" {
+			parts = append(parts, "最近活动（Canvas 标注） "+LocalTime(it.LastActivityAt))
+		}
+		if it.Closed {
+			parts = append(parts, "已关闭评论")
+		}
+		if it.InitialPost {
+			parts = append(parts, "设置为先发言再看回复")
+		}
+		return strings.Join(parts, "  ") + "\n" + it.URL
+	})
+	return page, text + "\n仅列课程讨论。未读筛选只保留 Canvas 明确标记的主题或未读回复数大于零的讨论。", nil
 }
 
 type CanvasFolderQuery struct {

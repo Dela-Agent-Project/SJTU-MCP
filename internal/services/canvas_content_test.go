@@ -94,6 +94,58 @@ func TestCanvasFolderContextAndInvalidID(t *testing.T) {
 	}
 }
 
+func TestCanvasDiscussionIndex(t *testing.T) {
+	c := canvasFixture(t, func(req *http.Request) (*http.Response, error) {
+		switch req.URL.RequestURI() {
+		case "/api/v1/courses/8/discussion_topics?exclude_context_module_locked_topics=true&order_by=recent_activity&per_page=50":
+			r := jsonResp(200, `[{"id":1,"title":"Lab 已读","read_state":"read","unread_count":0},
+			{"id":2,"title":"Lab 入门","read_state":"unread","unread_count":0,"discussion_subentry_count":0,"last_reply_at":"2026-03-01T16:00:00Z","pinned":true,"require_initial_post":true,"message":"secret-marker","author":{"name":"secret-marker"}},
+			{"id":3,"title":"Lab secret-marker","read_state":"unread","is_announcement":true},
+			{"id":4,"title":"Lab secret-marker","read_state":"unread","published":false}]`)
+			r.Header.Set("Link", `<https://oc.sjtu.edu.cn/api/v1/courses/8/discussion_topics?exclude_context_module_locked_topics=true&order_by=recent_activity&page=2&per_page=50>; rel="next"`)
+			return r, nil
+		case "/api/v1/courses/8/discussion_topics?exclude_context_module_locked_topics=true&order_by=recent_activity&page=2&per_page=50":
+			return jsonResp(200, `[{"id":5,"title":"Lab 作业 https://oc.sjtu.edu.cn/files/1?verifier=secret-marker","read_state":"read","unread_count":3,"discussion_subentry_count":7,"last_reply_at":"2026-03-01T16:00:00Z","locked":true,"html_url":"secret-marker"},
+			{"id":6,"title":"课程答疑","read_state":"unread"},{"id":7,"title":"Lab 分组"}]`), nil
+		case "/api/v1/courses/8/discussion_topics?only_announcements=true&per_page=50":
+			return jsonResp(200, `[{"id":8,"title":"公告 https://oc.sjtu.edu.cn/files/2?verifier=secret-marker","message":"<p>报名 https://oc.sjtu.edu.cn/files/1?verifier=secret-marker</p>"}]`), nil
+		default:
+			t.Fatal(req.URL)
+			return nil, nil
+		}
+	})
+	q := CanvasDiscussionsQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8, Query: "Ｌａｂ", Limit: 1}, UnreadOnly: true}
+	p, text, err := c.ListCanvasDiscussions(t.Context(), q)
+	raw, _ := json.Marshal(p)
+	if err != nil || len(p.Items) != 1 || p.Items[0].ID != 2 || p.NextPage == nil || *p.NextPage != 2 || !strings.Contains(text, "主题未读") || !strings.Contains(text, "未读回复 0") || !strings.Contains(text, "置顶") || !strings.Contains(text, "先发言") || !strings.Contains(text, "最近活动") || strings.Contains(text, "最近回复") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	q.Page = 2
+	p, text, err = c.ListCanvasDiscussions(t.Context(), q)
+	raw, _ = json.Marshal(p)
+	if err != nil || len(p.Items) != 1 || p.Items[0].ID != 5 || p.NextPage != nil || p.Items[0].LastActivityAt != "2026-03-02T00:00:00+08:00" || !strings.Contains(text, "回复 7") || !strings.Contains(text, "未读回复 3") || !strings.Contains(text, "已关闭评论") || !strings.Contains(text, "https://oc.sjtu.edu.cn/courses/8/discussion_topics/5") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	p, text, err = c.ListCanvasDiscussions(t.Context(), CanvasDiscussionsQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8}})
+	if err != nil || len(p.Items) != 5 || strings.Contains(text, "secret-marker") {
+		t.Fatal(p, text, err)
+	}
+	a, text, err := c.ListCanvasAnnouncements(t.Context(), CanvasListQuery{Course: 8})
+	raw, _ = json.Marshal(a)
+	if err != nil || len(a.Items) != 1 || !strings.Contains(text, "报名") || strings.Contains(text+string(raw), "secret-marker") {
+		t.Fatal(a, text, err)
+	}
+}
+
+func TestCanvasDiscussionInvalidResponse(t *testing.T) {
+	for _, body := range []string{`[{"id":0,"title":"A"}]`, `[{"id":1,"title":"A","unread_count":-1}]`, `[{"id":1,"title":"A","read_state":"other"}]`} {
+		c := canvasFixture(t, func(req *http.Request) (*http.Response, error) { return jsonResp(200, body), nil })
+		if _, _, err := c.ListCanvasDiscussions(t.Context(), CanvasDiscussionsQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8}}); !core.IsFailureCode(err, core.ErrResponse) {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCanvasContentNavigation(t *testing.T) {
 	c := canvasFixture(t, func(req *http.Request) (*http.Response, error) {
 		if req.URL.Query().Get("per_page") != "50" || req.URL.Query().Has("student_id") || req.URL.Query().Has("include[]") {
