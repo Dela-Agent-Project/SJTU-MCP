@@ -146,16 +146,25 @@ func (c *Client) SearchStudentGuides(ctx context.Context, q StudentGuidesQuery) 
 		}
 		items = append(items, manual...)
 	}
-	terms := strings.Fields(filter)
+	return out.filterGuides(items, strings.Fields(filter))
+}
+
+func (item StudentGuide) matches(terms []string) bool {
+	label := NormalizeSearch(item.Section + " " + item.Title)
+	for _, term := range terms {
+		if !strings.Contains(label, term) {
+			return false
+		}
+	}
+	return true
+}
+
+func (out *StudentGuidesPage) filterGuides(items []StudentGuide, terms []string) (*StudentGuidesPage, string, error) {
 	const size = 15
-	start := (page - 1) * size
-records:
+	start := (out.Page - 1) * size
 	for _, item := range items {
-		label := NormalizeSearch(item.Section + " " + item.Title)
-		for _, term := range terms {
-			if !strings.Contains(label, term) {
-				continue records
-			}
+		if !item.matches(terms) {
+			continue
 		}
 		if out.Total >= start && len(out.Items) < size {
 			out.Items = append(out.Items, item)
@@ -163,7 +172,7 @@ records:
 		out.Total++
 	}
 	if out.Total > start+size {
-		out.NextPage = new(page + 1)
+		out.NextPage = new(out.Page + 1)
 	}
 	text := FormatRows(out.Items, out.NextPage, func(it StudentGuide) string {
 		return strings.TrimSpace(it.Source+"  "+it.Section) + " · " + it.Title + "\n" + it.URL

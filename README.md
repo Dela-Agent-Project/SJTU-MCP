@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 81 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 82 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -86,6 +86,7 @@ SJTU-MCP 提供 81 个 MCP 工具。在「校园服务」中展开任一服务�
 | --- | --- | --- |
 | **正版软件** | 按名称和用途找校方软件，查看页面标注的支持系统、版本、授权关键词及帮助栏目 | `list_sjtu_software`、`get_sjtu_software` |
 | **开源镜像** | 查 SJTUG 各镜像的同步状态、上次成功时间和使用帮助链接，区分只有帮助的项目 | `search_sjtu_mirrors` |
+| **交我算** | 按栏目、篇名和小节标题检索超算平台手册。覆盖账号、作业与队列、传输、软件和常见问题等 | `search_sjtu_hpc_docs` |
 | **网络信息中心** | 查校园网、账号、邮箱等 17 项信息服务，查找常见问题和使用说明，阅读站内文章 | `list_sjtu_it_guides`、`read_sjtu_it_guide` |
 
 ### 学生社区
@@ -116,8 +117,8 @@ SJTU-MCP 提供 81 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.30 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.30 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.31 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.31 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -180,6 +181,8 @@ sjtu-mcp mirrors list --query pip    # 查 PyPI 镜像与对应帮助，不改�
 sjtu-mcp it list                     # 查看服务标识，例如 wifi、vpn、account
 sjtu-mcp it list --service wifi --query eduroam
 sjtu-mcp it read --id wifi/1215/2711 # 用列表返回的编号查正文，图示请看原页
+sjtu-mcp hpc search --query "Slurm 环境变量"   # 定位到手册小节
+sjtu-mcp hpc search --topic faq --query 最长运行时间
 sjtu-mcp guides search --query 保研    # 搜索两份学生社区目录，按原文链接阅读
 sjtu-mcp guides search --source wiki --query "本科生 选课"
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
@@ -242,7 +245,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 81 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 82 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

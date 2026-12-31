@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 81 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 82 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -103,6 +103,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **选课社区个人清单**。依照 [jCourse 官方技能](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和[选课记录查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_enrollment_query.go)，显式选择 `enrolled`、`followed` 或 `ignored`。选课记录由社区一次返回，在内存中按本人的选课学期筛选后分页。关注、忽略列表分别由服务端分页。只读本人的指定清单，省略记录编号和时间，不发起教务同步。
 
 ### 5. 公开查询
+
+**交我算**。参考 [Dela Wiki 计算与网络](https://github.com/Chang-Yo/Dela/wiki/Compute) 与 [Sphinx 索引实现](https://github.com/sphinx-doc/sphinx/blob/master/sphinx/search/__init__.py)。按[交我算平台手册](https://docs.hpc.sjtu.edu.cn/)实际发布的目录解析 `Search.setIndex(...)` 内的 JSON。校验篇名、相对网址、章节引用和页内定位符，不执行脚本。查询词在本机匹配。篇名命中时优先展示文章，其他匹配可直接定位到小节。仅提供文档入口，不查询个人资源或提交计算任务。
 
 **体育场馆**。按[交大体育场馆平台](https://sports.sjtu.edu.cn/pc/)公开目录的请求格式查询。仅向 `campus/list`、`motionType/typeListByCampus`、`venue/list` 三个目录接口提交查询表单。项目名称须匹配平台选项，馆名在本机筛选。个人预约页对应 `flag=0`，专场活动页对应 `flag=1`。每次核对返回条数与总数，最多 50 处。平台的项目筛选和馆名搜索可能返回不同结果。`openTime` 仅为目录时段，不查询订单或发起预约。
 

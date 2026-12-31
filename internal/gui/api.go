@@ -312,6 +312,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "hpc",
+				Group: "软件与网络",
+				Name:  "交我算",
+				Tags:  "超算入门 · 计算作业 · 编程与软件",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_hpc_docs", Description: "按栏目、篇名和小节查超算平台手册与常见问题。"},
+				},
+			},
+			{
 				ID:    "guides",
 				Group: "学生社区",
 				Name:  "校园经验目录",

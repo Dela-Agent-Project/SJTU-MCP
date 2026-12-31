@@ -80,6 +80,7 @@ func HelpText() string {
   software           查校园正版软件、系统支持和授权说明（无需登录）
   mirrors            查交大开源镜像同步状态和使用帮助（无需登录）
   it                 查交大信息服务指南和常见问题（无需登录）
+  hpc                检索交我算超算平台用户手册（无需登录）
   guides             搜索 SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
@@ -245,7 +246,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "lectures", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "guides":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "lectures", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -612,6 +613,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "hpc":
+		return `sjtu-mcp hpc  交我算手册（无需登录）
+  hpc search [--topic 栏目] [--query 关键词] [--page 页码]
+    start 入门、accounts 账号、login 登录、system 计算与存储、job 作业与队列
+    transport 数据传输、studio 可视化平台、app 软件、container 容器、faq 常见问题
+    在本机搜栏目、篇名和小节标题，如 --query "Slurm 环境变量"。省略关键词按篇浏览
+  --json  输出结构化数据`
 	case "guides":
 		return `sjtu-mcp guides  学生社区经验目录（无需登录）
   guides search [--query 关键词] [--source wiki|manual] [--page 页码]
@@ -840,8 +848,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "guides search":
-		pf, err := parseStrictFlags(rest, map[string]bool{"source": true, "query": true, "page": true}, map[string]bool{"json": true})
+	case "guides search", "hpc search":
+		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides", "topic": svcName == "hpc", "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -849,11 +857,17 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		q := services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"]}
+		var pageNum *int
 		if page > 0 {
-			q.Page = &page
+			pageNum = &page
 		}
-		data, text, err := svc.SearchStudentGuides(ctx, q)
+		var data *services.StudentGuidesPage
+		var text string
+		if svcName == "hpc" {
+			data, text, err = svc.SearchHPCDocs(ctx, services.HPCQuery{Topic: pf.values["topic"], Query: pf.values["query"], Page: pageNum})
+		} else {
+			data, text, err = svc.SearchStudentGuides(ctx, services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"], Page: pageNum})
+		}
 		if err != nil {
 			return err
 		}
