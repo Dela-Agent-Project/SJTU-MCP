@@ -219,6 +219,17 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "bus",
+				Group: "校园生活",
+				Name:  "校园交通",
+				Tags:  "巴士站点 · 计划时刻 · 班车指南",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_bus_stops", Description: "按方向和站名查闵行校园巴士站点与站序。"},
+					{Name: "get_sjtu_bus_timetable", Description: "核对执行日期，查看站点计划时刻。"},
+					{Name: "get_sjtu_shuttle_guide", Description: "查校区班车乘车说明和后勤时刻表原图。"},
+				},
+			},
+			{
 				ID:    "map",
 				Group: "校园生活",
 				Name:  "校园地图",

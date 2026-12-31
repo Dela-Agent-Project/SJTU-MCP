@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 43 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 46 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -95,6 +95,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **图书馆**。解析[常规开放表](https://old.lib.sjtu.edu.cn/f/content/detail.shtml?id=1858&lang=zh-cn)的合并单元格。考试季和节假日另查[新闻通告](https://old.lib.sjtu.edu.cn/f/content/list.shtml?Lid=3)，关键词发给图书馆站内搜索。[在馆人数](https://zgrs.lib.sjtu.edu.cn/)只解析固定 `CountPerson(...)` 包裹的数据，不执行脚本。馆方时间和本机查询时间同时返回，超过 10 分钟标记为历史快照。这是客户端的提示阈值。
 
 - **自习教室**。沿用[交大电子地图](https://map.sjtu.edu.cn/)的自习教室请求，向 `ids.sjtu.edu.cn` 发送固定的 `roomCode=LGXQ`。解析 `freeClassRoomList` 中的教室名、楼名、标注座位数 `seatNum` 和上报人数 `realTimeNum`。楼名精确匹配、教室名模糊匹配均在本机完成。来源未给出统计时间，`checkedAt` 只表示查询时间。结果只覆盖来源列出的教室，不能据此判断能否入内。
+
+- **校园交通**。根据[电子地图的巴士查询](https://map.sjtu.edu.cn/resources/jmap/bus.js)读取闵行校园巴士双向站点。站序使用外层 `id`，同一地理站点在起点、终点和不同方向上可有不同编号。查时刻前先核对方向和编号，保留每班的 `execution_date`。只在上海当天有对应班次时计算下一计划时刻，数据可能停留在前一天。[后勤班车指南](https://houqin.sjtu.edu.cn/web/fwdh/jtzn)保留正文顺序，并在原位置标出站内时刻表图片编号。
 
 ### 6. Agent 配置
 

@@ -72,6 +72,7 @@ func HelpText() string {
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
+  bus                查校园巴士站点、计划时刻和校区班车指南（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -232,7 +233,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -567,6 +568,15 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "bus":
+		return `sjtu-mcp bus  校园交通（无需登录）
+  bus stops [--direction 顺时针|逆时针] [--query 站名]
+    查闵行校园巴士沿线站点和对应编号，起点与终点可能同名
+  bus timetable --direction 顺时针|逆时针 --id 编号
+    查指定方向和站点的计划时刻。请核对执行日期，非实时到站
+  bus guide
+    阅读后勤班车指南，查看校区间乘车要求和时刻表原图链接
+  --json  输出结构化数据`
 	case "study":
 		return `sjtu-mcp study  自习教室（无需登录）
   study rooms [--building 教学楼全名] [--query 教室名或编号] [--page 页码]
@@ -689,6 +699,40 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "bus stops":
+		pf, err := parseStrictFlags(rest, map[string]bool{"direction": true, "query": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.BusStops(ctx, services.BusStopsQuery{Direction: pf.values["direction"], Query: pf.values["query"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "bus timetable":
+		pf, err := parseStrictFlags(rest, map[string]bool{"direction": true, "id": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.BusTimetable(ctx, services.BusTimetableQuery{Direction: pf.values["direction"], ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "bus guide":
+		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ShuttleGuide(ctx, struct{}{})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "study rooms":
 		pf, err := parseStrictFlags(rest, map[string]bool{"building": true, "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
