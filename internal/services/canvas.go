@@ -41,16 +41,76 @@ func (c *Client) CheckCanvas(ctx context.Context, token string) error {
 
 // CanvasListQuery holds common list/search/pagination parameters for Canvas endpoints.
 type CanvasListQuery struct {
-	Course int    `json:"course,omitempty"`
-	Query  string `json:"query,omitempty"`
-	Page   int    `json:"page,omitempty"`
-	Limit  int    `json:"limit,omitempty"`
+	Course int    `json:"course,omitempty" jsonschema:"可选的 Canvas 课程 id，由 list_canvas_courses 返回。"`
+	Query  string `json:"query,omitempty" jsonschema:"在本地按标题或课程名筛选。"`
+	Page   int    `json:"page,omitempty" jsonschema:"从 1 开始的页码。"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"每页 1 至 50 项，默认 15 项。"`
 }
 
 // CanvasPage is a generic paginated Canvas result.
 type CanvasPage[T any] struct {
 	Items    []T  `json:"items"`
 	NextPage *int `json:"nextPage"`
+}
+
+// canvasGet distinguishes a denied course from an expired session.
+func (c *Client) canvasGet(ctx context.Context, token string, target *url.URL) ([]byte, string, error) {
+	body, link, err := c.GetJSON(ctx, target, canvasAuth(token))
+	if core.IsFailureCode(err, core.ErrExpired) || core.IsFailureCode(err, core.ErrDenied) {
+		if checkErr := c.CheckCanvas(ctx, token); checkErr != nil {
+			return nil, "", checkErr
+		}
+		return nil, "", core.NewFailure(core.ErrDenied)
+	}
+	return body, link, err
+}
+
+// walkCanvas follows Canvas's Link headers under one credential snapshot.
+// The visitor returns false when the requested page is full.
+func walkCanvas[Raw any](ctx context.Context, c *Client, token, relPath string, visit func(Raw) (bool, error)) error {
+	first, err := url.Parse(canvasAPI + relPath)
+	if err != nil {
+		return core.NewFailure(core.ErrResponse)
+	}
+	params := first.Query()
+	params.Set("per_page", "50")
+	first.RawQuery = params.Encode()
+	current := first
+	seen := map[string]bool{}
+	for {
+		if seen[current.String()] || len(seen) >= 20 {
+			return core.NewFailure(core.ErrPagination)
+		}
+		seen[current.String()] = true
+		body, link, err := c.canvasGet(ctx, token, current)
+		if err != nil {
+			return err
+		}
+		var batch []Raw
+		if err := json.Unmarshal(body, &batch); err != nil || batch == nil {
+			return core.NewFailure(core.ErrResponse)
+		}
+		for _, raw := range batch {
+			more, err := visit(raw)
+			if err != nil || !more {
+				return err
+			}
+		}
+		m := nextLinkPattern.FindStringSubmatch(link)
+		if len(m) < 2 {
+			return nil
+		}
+		// Never forward Authorization to another origin or another Canvas API path.
+		nextRef, err := url.Parse(m[1])
+		if err != nil {
+			return core.NewFailure(core.ErrResponse)
+		}
+		next := first.ResolveReference(nextRef)
+		if strings.ToLower(next.Scheme)+"://"+strings.ToLower(next.Host) != canvasOrigin || next.Path != first.Path || next.User != nil {
+			return core.NewFailure(core.ErrResponse)
+		}
+		current = next
+	}
 }
 
 func canvasFetchPage[Raw any, Out any](
@@ -61,7 +121,7 @@ func canvasFetchPage[Raw any, Out any](
 	convert func(Raw) (Out, bool),
 	matchText func(Out) string,
 ) (CanvasPage[Out], error) {
-	page, err := ValidatePage(q.Page)
+	page, needle, err := pageFilter(q.Query, q.Page)
 	if err != nil {
 		return CanvasPage[Out]{}, err
 	}
@@ -69,84 +129,29 @@ func canvasFetchPage[Raw any, Out any](
 	if err != nil {
 		return CanvasPage[Out]{}, err
 	}
-	var needle string
-	if q.Query != "" {
-		kw, kwErr := ValidateKeyword(q.Query)
-		if kwErr != nil {
-			return CanvasPage[Out]{}, kwErr
-		}
-		needle = NormalizeSearch(kw)
-	}
 	start := (page - 1) * limit
 	return core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (CanvasPage[Out], error) {
-		first, err := url.Parse(canvasAPI + relPath)
-		if err != nil {
-			return CanvasPage[Out]{}, core.NewFailure(core.ErrResponse)
-		}
-		params := first.Query()
-		params.Set("per_page", "50")
-		first.RawQuery = params.Encode()
-
-		current := first
-		seen := map[string]bool{}
-		var items []Out
-		for {
-			if seen[current.String()] || len(seen) >= 20 {
-				return CanvasPage[Out]{}, core.NewFailure(core.ErrPagination)
+		result := CanvasPage[Out]{Items: []Out{}}
+		found := 0
+		err := walkCanvas(ctx, c, token, relPath, func(raw Raw) (bool, error) {
+			item, ok := convert(raw)
+			if !ok {
+				return false, core.NewFailure(core.ErrResponse)
 			}
-			seen[current.String()] = true
-			body, link, err := c.GetJSON(ctx, current, canvasAuth(token))
-			if err != nil {
-				if core.IsFailureCode(err, core.ErrExpired) || core.IsFailureCode(err, core.ErrDenied) {
-					if checkErr := c.CheckCanvas(ctx, token); checkErr != nil {
-						return CanvasPage[Out]{}, checkErr
-					}
-					return CanvasPage[Out]{}, core.NewFailure(core.ErrDenied)
-				}
-				return CanvasPage[Out]{}, err
+			if needle != "" && !strings.Contains(NormalizeSearch(matchText(item)), needle) {
+				return true, nil
 			}
-			var batch []Raw
-			if err := json.Unmarshal(body, &batch); err != nil {
-				return CanvasPage[Out]{}, core.NewFailure(core.ErrResponse)
+			if len(result.Items) == limit {
+				result.NextPage = new(page + 1)
+				return false, nil
 			}
-			for _, raw := range batch {
-				item, ok := convert(raw)
-				if !ok {
-					return CanvasPage[Out]{}, core.NewFailure(core.ErrResponse)
-				}
-				if needle == "" || strings.Contains(NormalizeSearch(matchText(item)), needle) {
-					items = append(items, item)
-				}
+			if found >= start {
+				result.Items = append(result.Items, item)
 			}
-			m := nextLinkPattern.FindStringSubmatch(link)
-			if len(m) < 2 || len(items) > start+limit {
-				break
-			}
-			// Never forward Authorization header to another origin or another Canvas API path.
-			nextRef, pErr := url.Parse(m[1])
-			if pErr != nil {
-				return CanvasPage[Out]{}, core.NewFailure(core.ErrResponse)
-			}
-			next := first.ResolveReference(nextRef)
-			nextOrigin := strings.ToLower(next.Scheme) + "://" + strings.ToLower(next.Host)
-			if nextOrigin != canvasOrigin || next.Path != first.Path || next.User != nil {
-				return CanvasPage[Out]{}, core.NewFailure(core.ErrResponse)
-			}
-			current = next
-		}
-		var pageItems []Out
-		if start < len(items) {
-			end := min(len(items), start+limit)
-			pageItems = items[start:end]
-		} else {
-			pageItems = []Out{}
-		}
-		var nextPage *int
-		if len(items) > start+limit {
-			n := page + 1
-			nextPage = &n
-		}
-		return CanvasPage[Out]{Items: pageItems, NextPage: nextPage}, nil
+			found++
+			return true, nil
+		})
+		return result, err
 	})
 }
 
@@ -219,6 +224,7 @@ type CanvasAssignment struct {
 }
 
 type rawCanvasAssignment struct {
+	CourseID        *int     `json:"course_id"`
 	ID              int      `json:"id"`
 	Name            string   `json:"name"`
 	Description     string   `json:"description"`

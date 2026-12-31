@@ -12,17 +12,19 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 46 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 48 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
 | 服务 | 能力概览 | 登录方式 |
 | --- | --- | --- |
 | **教学信息服务网** | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
-| **Canvas** | 查询课程、作业与提交状态、课程公告、课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **Canvas** | 查课程、跨课程截止时间、缺交作业、提交状态、公告与课件链接 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** | 搜索课程与教师、查看评分分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
+
+查“这周有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
 
 ### 教学与资讯
 
@@ -66,8 +68,8 @@ SJTU-MCP 提供 46 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.8 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.8 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.9 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.9 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -113,6 +115,8 @@ sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
 sjtu-mcp canvas courses               # Canvas 课程列表
+sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
+sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp jcourse courses --query 数学  # 选课社区搜索
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp mail search --unread         # 搜索未读邮件
@@ -126,7 +130,7 @@ sjtu-mcp mail search --unread         # 搜索未读邮件
 
 - **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
-- **只接入可信客户端**，因为 Agent 能用当前账号查询成绩、排名、邮件正文等个人数据，并可能将结果发送给模型服务商。
+- **只接入可信客户端**，因为 Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
 ---
@@ -145,7 +149,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 46 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 48 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

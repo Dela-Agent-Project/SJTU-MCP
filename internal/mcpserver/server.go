@@ -89,7 +89,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(services.FormatTimetable(data)), data, nil
 	})
 
-	// 3-6. Canvas tools
+	// Canvas tools
 	type canvasListIn struct {
 		Query string `json:"query,omitempty" jsonschema:"按名称或标题筛选"`
 		Page  int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
@@ -158,7 +158,12 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
-	// 7-10. JCourse tools
+	addReadTool(server, "list_canvas_deadlines", "Canvas · 跨课程作业截止时间",
+		"按上海日期逐门查作业 due_at 和提交状态，默认从今天起 7 天。省略 course 时查询所有当前学生身份有效的课程，含已提交作业。skippedCourseIds 非空时须告知有课程未查到。未设截止时间的作业按已查课程统计，不受关键词筛选影响。", svc.ListCanvasDeadlines)
+	addReadTool(server, "list_canvas_missing_assignments", "Canvas · 缺交作业",
+		"查看 Canvas 标记的本人缺交作业。可指定课程或用 submittable 筛选仍允许提交的项目，最终补交资格以课程页为准。", svc.ListCanvasMissing)
+
+	// JCourse tools
 	type jcourseCoursesIn struct {
 		Query      string `json:"query,omitempty" jsonschema:"关键词"`
 		Department string `json:"department,omitempty" jsonschema:"开课院系"`
@@ -245,7 +250,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
-	// 11-14. Shuiyuan tools
+	// Shuiyuan tools
 	type emptyIn struct{}
 	type shuiyuanTopicsIn struct {
 		Category int `json:"category,omitempty" jsonschema:"水源分类编号"`
@@ -317,7 +322,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
-	// 15-18. SJTU Mail tools
+	// SJTU Mail tools
 	type mailSearchIn struct {
 		Folder  string `json:"folder,omitempty" jsonschema:"完整文件夹路径，默认 INBOX"`
 		Query   string `json:"query,omitempty" jsonschema:"在邮件头和正文中搜索"`

@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 46 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 48 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -79,6 +79,8 @@ Windows 版保留控制台程序的启动方式，让终端能等待命令执行
 ### 4. 同源服务层与安全错误收敛
 
 CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。上游网络错误、非预期 HTTP 状态或敏感请求头统一在 `core.SafeFailure` 收敛为面向用户的安全错误码与中文提示，避免把 Cookie、令牌或原始服务端堆栈带入模型上下文。
+
+**Canvas 作业截止时间与缺交清单**。参考 [Dela Wiki 的交大实例记录](https://github.com/Chang-Yo/Dela/wiki/Canvas)和[日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)。交大的日程接口可能为空。`list_canvas_deadlines` 从[学生身份有效的课程](https://developerdocs.instructure.com/services/canvas/resources/courses)逐门读取[作业](https://developerdocs.instructure.com/services/canvas/resources/assignments)的 `due_at`，在同一次登录状态下跟完分页，按上海日期筛选、排序后分页。没有截止时间的作业单独计数。单课无权限或资源不存在时返回被跳过的课程编号，令牌失效或网络错误则中止。`list_canvas_missing_assignments` 读取[本人的缺交清单](https://developerdocs.instructure.com/services/canvas/resources/users#method.users.missing_submissions)，避免从截止时间猜测缺交。两项仅返回作业标题、时间、状态、课程信息和按编号构造的站内链接。
 
 ### 5. 公开查询
 

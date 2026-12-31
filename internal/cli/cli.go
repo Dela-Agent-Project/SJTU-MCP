@@ -626,6 +626,10 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp login canvas  连接服务
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
     列出本人可见的 Canvas 课程
+  canvas deadlines [--start YYYY-MM-DD] [--days 天数] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
+    逐课查作业截止时间，默认从上海今天起 7 天，可选 1 至 90 天。留意跳过的课程编号
+  canvas missing [--submittable] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
+    查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
@@ -877,14 +881,18 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas files":
-		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "query": true, "page": true, "limit": true}, map[string]bool{"json": true})
+	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing":
+		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
+		if action == "deadlines" {
+			values["start"], values["days"] = true, true
+		}
+		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "submittable": action == "missing"})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
-		course, err := parsePosInt(pf.values["course"])
-		if err != nil {
-			return err
+		course, err := intFlag(pf.values, "course")
+		if err != nil || course == 0 && action != "deadlines" && action != "missing" {
+			return core.NewFailure(core.ErrUsage)
 		}
 		page, err := intFlag(pf.values, "page")
 		if err != nil {
@@ -904,6 +912,14 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
 		case "files":
 			data, text, err = svc.ListCanvasFiles(ctx, q)
+		case "deadlines":
+			days, errDays := intFlag(pf.values, "days")
+			if errDays != nil {
+				return errDays
+			}
+			data, text, err = svc.ListCanvasDeadlines(ctx, services.CanvasDeadlinesQuery{CanvasListQuery: q, Start: pf.values["start"], Days: days})
+		case "missing":
+			data, text, err = svc.ListCanvasMissing(ctx, services.CanvasMissingQuery{CanvasListQuery: q, Submittable: pf.bools["submittable"]})
 		}
 		if err != nil {
 			return err

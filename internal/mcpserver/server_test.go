@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 46 {
-		t.Fatalf("expected 46 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 48 {
+		t.Fatalf("expected 48 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan"
@@ -104,6 +104,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"study_progress", map[string]any{}, "login"},
 		{"download_plan", map[string]any{"cohort": "2024", "programId": "plan"}, "login"},
 		{"list_canvas_courses", map[string]any{}, "login canvas"},
+		{"list_canvas_deadlines", map[string]any{"course": 8, "days": 7, "start": "2027-01-01", "limit": 20}, "login canvas"},
+		{"list_canvas_missing_assignments", map[string]any{"submittable": true, "page": 1, "query": "复习"}, "login canvas"},
 		{"search_jcourse_courses", map[string]any{}, "login jcourse"},
 		{"list_shuiyuan_categories", map[string]any{}, "login shuiyuan"},
 		{"list_sjtu_mail_folders", map[string]any{}, "login mail"},
