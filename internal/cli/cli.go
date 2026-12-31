@@ -823,6 +823,8 @@ func serviceHelpText(svcName string) string {
     查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程公告
+  canvas recent [--days 天数] [--query 课程名或标题] [--page 页码] [--limit 条数]
+    查当前学生身份有效的课程最近发布的公告标题。默认含今天的 7 个上海自然日，可选 1 至 30 天
   canvas discussions --course 编号 [--unread] [--query 标题关键词] [--page 页码] [--limit 条数]
     查看讨论列表，加 --unread 只列未读主题或有未读回复的讨论。不打开单个主题
   canvas folders --course 编号 [--folder 父目录编号] [--query 路径关键词] [--page 页码] [--limit 条数]
@@ -1285,8 +1287,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas grades", "canvas announcements", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
-		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
+	case "canvas assignments", "canvas grades", "canvas announcements", "canvas recent", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
+		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines"}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
 		}
@@ -1294,14 +1296,14 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			values["module"] = true
 		}
 		if action == "deadlines" {
-			values["start"], values["days"] = true, true
+			values["start"] = true
 		}
 		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "unread": action == "discussions", "submittable": action == "missing", "export-ics": action == "deadlines"})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
 		course, err := intFlag(pf.values, "course")
-		if err != nil || course == 0 && action != "deadlines" && action != "missing" {
+		if err != nil || course == 0 && action != "deadlines" && action != "missing" && action != "recent" {
 			return core.NewFailure(core.ErrUsage)
 		}
 		page, err := intFlag(pf.values, "page")
@@ -1322,6 +1324,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAssignmentGrades(ctx, services.CanvasCourseQuery(q))
 		case "announcements":
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
+		case "recent":
+			recent := services.CanvasRecentQuery{Query: q.Query, Page: page, Limit: limit}
+			if raw, ok := pf.values["days"]; ok {
+				days, err := parsePosInt(raw)
+				if err != nil {
+					return err
+				}
+				recent.Days = &days
+			}
+			data, text, err = svc.ListCanvasRecentAnnouncements(ctx, recent)
 		case "discussions":
 			data, text, err = svc.ListCanvasDiscussions(ctx, services.CanvasDiscussionsQuery{CanvasCourseQuery: services.CanvasCourseQuery(q), UnreadOnly: pf.bools["unread"]})
 		case "files", "folders":

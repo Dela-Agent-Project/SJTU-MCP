@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 88 {
-		t.Fatalf("expected 88 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 89 {
+		t.Fatalf("expected 89 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -140,6 +140,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_canvas_quizzes", map[string]any{"course": 0}, "参数无效"},
 		{"list_canvas_discussions", map[string]any{"course": 8, "unreadOnly": true, "query": "复习"}, "login canvas"},
 		{"list_canvas_discussions", map[string]any{"course": 0}, "参数无效"},
+		{"list_canvas_recent_announcements", map[string]any{"days": 0}, "参数无效"},
+		{"list_canvas_recent_announcements", map[string]any{"days": 2, "query": "复习"}, "login canvas"},
 		{"list_canvas_folders", map[string]any{"course": 8, "folder": 11, "query": "课件"}, "login canvas"},
 		{"list_canvas_folders", map[string]any{"course": 8, "folder": 0}, "参数无效"},
 		{"list_canvas_files", map[string]any{"course": 8, "folder": 12}, "login canvas"},

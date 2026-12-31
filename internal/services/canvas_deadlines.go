@@ -95,17 +95,8 @@ func (c *Client) collectCanvasDeadlines(ctx context.Context, q CanvasDeadlinesQu
 			}
 			courses = append(courses, course)
 		} else {
-			seen := map[int]bool{}
-			err := walkCanvas(ctx, c, token, "courses?enrollment_state=active&enrollment_type=student", func(row rawCanvasCourse) (bool, error) {
-				if row.ID <= 0 {
-					return false, core.NewFailure(core.ErrResponse)
-				}
-				if !seen[row.ID] {
-					seen[row.ID] = true
-					courses = append(courses, row)
-				}
-				return true, nil
-			})
+			var err error
+			courses, err = c.activeStudentCourses(ctx, token)
 			if err != nil {
 				return nil, err
 			}

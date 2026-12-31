@@ -64,6 +64,11 @@ func (c *Client) canvasGet(ctx context.Context, token string, target *url.URL) (
 	body, link, err := c.GetJSON(ctx, target, canvasAuth(token))
 	if core.IsFailureCode(err, core.ErrExpired) || core.IsFailureCode(err, core.ErrDenied) {
 		if checkErr := c.CheckCanvas(ctx, token); checkErr != nil {
+			// A failed identity check cannot establish that just one course
+			// is inaccessible. Stop bulk queries instead of retrying every course.
+			if core.IsFailureCode(checkErr, core.ErrDenied) || core.IsFailureCode(checkErr, core.ErrNotFound) {
+				return nil, "", &core.Failure{Code: core.ErrResponse, Message: "Canvas 无法核对当前账号，查询已停止。请检查本人资料的访问权限。"}
+			}
 			return nil, "", checkErr
 		}
 		return nil, "", core.NewFailure(core.ErrDenied)
@@ -199,6 +204,22 @@ func (c *Client) canvasCourse(ctx context.Context, token string, id int, syllabu
 		return rawCanvasCourse{}, core.NewFailure(core.ErrResponse)
 	}
 	return course, nil
+}
+
+func (c *Client) activeStudentCourses(ctx context.Context, token string) ([]rawCanvasCourse, error) {
+	seen := map[int]bool{}
+	var courses []rawCanvasCourse
+	err := walkCanvas(ctx, c, token, "courses?enrollment_state=active&enrollment_type=student", func(row rawCanvasCourse) (bool, error) {
+		if row.ID <= 0 {
+			return false, core.NewFailure(core.ErrResponse)
+		}
+		if !seen[row.ID] {
+			seen[row.ID] = true
+			courses = append(courses, row)
+		}
+		return true, nil
+	})
+	return courses, err
 }
 
 // ListCanvasCourses lists visible Canvas courses.

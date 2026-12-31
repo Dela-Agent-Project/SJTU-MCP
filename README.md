@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 88 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 89 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -35,6 +35,8 @@ SJTU-MCP 提供 88 个 MCP 工具。在「校园服务」中展开任一服务�
 用 `exam_schedule` 查本人的考试安排。需要保存一学期的考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
 
 用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
+
+用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
@@ -127,8 +129,8 @@ SJTU-MCP 提供 88 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.37 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.37 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.38 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.38 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -217,6 +219,8 @@ sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，�
 sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp canvas quizzes --course 123 # 经典测验的开放、截止、关闭和限时
 sjtu-mcp canvas discussions --course 123 --unread
+sjtu-mcp canvas recent --days 3 --query 考试       # 按上海日期查近三天的公告标题
+sjtu-mcp canvas announcements --course 123 --query 考试
 sjtu-mcp canvas folders --course 123 --query 复习
 sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
@@ -267,7 +271,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 88 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 89 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

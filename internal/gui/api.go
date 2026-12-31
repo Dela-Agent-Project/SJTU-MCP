@@ -382,6 +382,7 @@ func (a *API) Meta() AppMeta {
 					{Name: "list_canvas_assignment_grades", Description: "仅在你要求查分时，列出指定课程已向你公布的作业分数和等级。"},
 					{Name: "list_canvas_quizzes", Description: "查经典测验安排、限时与尝试次数设置。不进入答题或读取试题。"},
 					{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},
+					{Name: "list_canvas_recent_announcements", Description: "按时间查看多门课程近期的公告标题，单列未查到的课程编号。"},
 					{Name: "list_canvas_discussions", Description: "列出主题、回复数与本人未读状态。不读取回复内容。"},
 					{Name: "list_canvas_folders", Description: "查看课程文件夹路径、父目录编号、直接子目录和文件计数。"},
 					{Name: "list_canvas_files", Description: "按名称或所在文件夹查课件，获取对应的 Canvas 页面链接。"},

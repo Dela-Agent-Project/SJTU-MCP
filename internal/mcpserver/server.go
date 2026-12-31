@@ -195,6 +195,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_canvas_recent_announcements", "Canvas · 跨课程近期公告",
+		"按上海日期查看当前学生身份有效的课程最近 1 至 30 天的公告。默认含今天的 7 天，按发布时间倒序。只列标题、课程、时间和链接。skippedCourseIds 非空须告知有课程未查到。只查一门课或读正文用 list_canvas_announcements。", svc.ListCanvasRecentAnnouncements)
 	addReadTool(server, "list_canvas_assignment_grades", "Canvas · 本人作业评分",
 		"只在用户明确要求查看指定课程的本人作业成绩时调用。查已向本人公布的分数或等级。matchesCurrentSubmission 为 false 时评分属于之前的提交。缺项不代表零分，不推算总评。查询提交状态用 list_canvas_assignments。", svc.ListCanvasAssignmentGrades)
 	addReadTool(server, "list_canvas_discussions", "Canvas · 课程讨论",
