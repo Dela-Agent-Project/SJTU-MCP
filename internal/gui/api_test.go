@@ -6,18 +6,22 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/mcpserver"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
@@ -86,20 +90,6 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 		t.Fatalf("expected repo/platform metadata, got %+v", meta)
 	}
 
-	// Verify zoom clamping, update placeholder, and unconfigured website guard.
-	ctx := context.Background()
-	if z := api.SetZoom(ctx, 0.2); z != 0.75 {
-		t.Fatalf("expected lower clamp 0.75, got %v", z)
-	}
-	if z := api.SetZoom(ctx, 2.5); z != 1.5 {
-		t.Fatalf("expected upper clamp 1.5, got %v", z)
-	}
-	if z := api.SetZoom(ctx, 1.1); z != 1.1 {
-		t.Fatalf("expected zoom 1.1, got %v", z)
-	}
-	if z := api.GetZoom(ctx); z != 1 {
-		t.Fatalf("expected fallback zoom 1 without window, got %v", z)
-	}
 	if meta.WebsiteURL != "https://sjtumcp.changyo.me" {
 		t.Fatalf("expected WebsiteURL https://sjtumcp.changyo.me, got %q", meta.WebsiteURL)
 	}
@@ -117,6 +107,72 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 
 	// Ensure MyGO's IPC type validator accepts every exported method signature on *API.
 	mygo.BindAs("TestSJTUAPI", api)
+}
+
+func TestServiceToolsMatchMCP(t *testing.T) {
+	api := newTestAPI(t, nil, "services")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	st, ct := mcp.NewInMemoryTransports()
+	server, err := mcpserver.NewServer(api.svc).Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "gui-test", Version: "1"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	registered := make(map[string]bool)
+	for tool, err := range client.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The public directory has its own tab and no account to connect.
+		if tool.Name != "search_sjtu_services" {
+			registered[tool.Name] = true
+		}
+	}
+	for _, service := range api.Meta().Services {
+		if len(service.Tools) == 0 {
+			t.Errorf("%s has no tools", service.ID)
+		}
+		for _, tool := range service.Tools {
+			if !registered[tool.Name] || tool.Description == "" {
+				t.Errorf("%s: unknown, duplicate, or undescribed tool %q", service.ID, tool.Name)
+			}
+			delete(registered, tool.Name)
+		}
+	}
+	for name := range registered {
+		t.Errorf("missing MCP tool in GUI: %s", name)
+	}
+}
+
+func TestZoomLevels(t *testing.T) {
+	api := newTestAPI(t, nil, "settings")
+	ctx := context.Background()
+	meta := api.Meta()
+	if meta.DefaultZoom != 1.25 || api.GetZoom(ctx) != meta.DefaultZoom {
+		t.Fatalf("expected default zoom 125%%, got %v / %v", meta.DefaultZoom, api.GetZoom(ctx))
+	}
+	if !slices.Equal(meta.ZoomLevels, []float64{1, 1.1, 1.15, 1.2, 1.25, 1.5}) {
+		t.Fatalf("unexpected zoom levels: %v", meta.ZoomLevels)
+	}
+	for _, level := range meta.ZoomLevels {
+		if got := api.SetZoom(ctx, level); got != level {
+			t.Errorf("SetZoom(%v) = %v", level, got)
+		}
+	}
+	for _, tc := range []struct{ input, want float64 }{
+		{0.9, 1}, {1.16, 1.15}, {2.5, 1.5}, {math.NaN(), 1.25}, {math.Inf(1), 1.25},
+	} {
+		if got := api.SetZoom(ctx, tc.input); got != tc.want {
+			t.Errorf("SetZoom(%v) = %v, want %v", tc.input, got, tc.want)
+		}
+	}
 }
 
 func TestAPICheckUpdate(t *testing.T) {
@@ -339,6 +395,7 @@ func runLiveWebViewSmoke() error {
 			Width:           820,
 			Height:          620,
 			Hidden:          captureDir == "",
+			Page:            mygo.PageOptions{Session: mygo.NewEphemeralSession(), ZoomFactor: defaultZoom},
 			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
 			URL:             "/",
 		})
@@ -355,7 +412,7 @@ func runLiveWebViewSmoke() error {
 				deadline := time.Now().Add(8 * time.Second)
 				for time.Now().Before(deadline) {
 					val, err := win.Page().Eval(`({
-						version: document.querySelector('#app-version')?.textContent || '',
+						version: document.querySelector('#about-version')?.textContent || '',
 						serviceCards: document.querySelectorAll('#services-list .svc-row').length,
 						agentRows: document.querySelectorAll('#agents-list .agent-row').length,
 						snippetHasMcp: (document.querySelector('#config-snippet')?.textContent || '').includes('"mcp"')
@@ -378,6 +435,28 @@ func runLiveWebViewSmoke() error {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
+				}
+				settingsOK, err := win.Page().Eval(`!document.querySelector('#app-header .brand-ver') &&
+					document.querySelectorAll('[data-pref-zoom]').length === 6 &&
+					document.querySelector('[data-pref-zoom].on')?.textContent === '125%' &&
+					document.querySelectorAll('[data-pref-accent]').length === 10 &&
+					document.querySelectorAll('#settings-panel .external svg').length === 2`)
+				if err != nil || settingsOK != true || win.Page().ZoomFactor() != defaultZoom {
+					evalErr = fmt.Errorf("unexpected default settings: ok=%v, zoom=%v, error=%v", settingsOK, win.Page().ZoomFactor(), err)
+					return
+				}
+				toolsOK, err := win.Page().Eval(`(() => {
+					const toggle = () => document.querySelector('[data-toggle-svc="teaching"]').click();
+					toggle();
+					const list = document.querySelector('[data-editor="teaching"] .tool-list');
+					const ok = list?.querySelector('code')?.textContent === 'get_sjtu_timetable' &&
+						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
+					toggle();
+					return ok;
+				})()`)
+				if err != nil || toolsOK != true {
+					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)
+					return
 				}
 				if captureDir != "" {
 					capture := func(name, script string) {
@@ -410,7 +489,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if version != core.Version || serviceCards != 5 || agentRows < 12 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 5 || agentRows < 12 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

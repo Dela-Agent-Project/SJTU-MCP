@@ -1,7 +1,7 @@
 // Campus services view: grouped list with inline expandable connect & manage editors.
 import { api } from "../api.js";
 import { state } from "../store.js";
-import { $, esc, errText, copyText } from "../utils/dom.js";
+import { $, esc, errText } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
@@ -87,7 +87,10 @@ export function renderServices() {
         <div class="row interactive svc-row ${isConn ? "connected" : ""} ${isOpen ? "open" : ""}" data-svc-row="${esc(svc.id)}">
           <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ""}</span>
           <div class="who">
-            <div class="name">${esc(svc.name)}</div>
+            <div class="svc-title">
+              <div class="name">${esc(svc.name)}</div>
+              <span class="tool-count">${svc.tools.length} 个工具</span>
+            </div>
             <div class="${subClass}">${esc(subText)}</div>
           </div>
           ${statusIndicatorHTML(st)}
@@ -120,23 +123,19 @@ function renderEditor(svc, st) {
   const msg = state.serviceMsg[svc.id];
   const msgHTML = msg ? `<div class="ed-msg ${esc(msg.tone || "")}">${esc(msg.text)}</div>` : "";
   const busy = state.busyService === svc.id;
+  const tools = `
+    <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
+      ${svc.tools.map((tool) => `
+        <dt><code>${esc(tool.name)}</code></dt>
+        <dd>${esc(tool.description)}</dd>
+      `).join("")}
+    </dl>
+  `;
 
   if (mode === "manage") {
-    const exRows = (svc.examples || [])
-      .map(
-        (ex, idx) => `
-          <div class="ex-row">
-            <span class="ex-lbl">${esc(ex.label)}</span>
-            <span class="ex-cmd">${esc(ex.command)}</span>
-            <button type="button" class="text-btn quiet" data-copy-ex="${esc(svc.id)}:${idx}">复制</button>
-          </div>
-        `
-      )
-      .join("");
-
     return `
       <div class="editor" data-editor="${esc(svc.id)}">
-        <div class="ex-list">${exRows}</div>
+        ${tools}
         ${msgHTML}
         <div class="ed-bar">
           <button type="button" class="text-btn" data-ed-action="reconnect" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>重新连接</button>
@@ -164,6 +163,7 @@ function renderEditor(svc, st) {
             <button type="button" class="pill-btn primary" data-ed-action="login-teaching" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "打开交大登录窗口"}</button>
           </div>
         </div>
+        ${tools}
       </div>
     `;
   }
@@ -171,7 +171,7 @@ function renderEditor(svc, st) {
   if (svc.id === "canvas" || svc.id === "jcourse") {
     const isCanvas = svc.id === "canvas";
     const openURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
-    const linkText = isCanvas ? "打开 Canvas 账号设置 ↗" : "打开选课社区 API Key 页面 ↗";
+    const linkText = isCanvas ? "打开 Canvas 账号设置" : "打开选课社区 API Key 页面";
     const hint = isCanvas
       ? "在「已批准的集成」点击「+ 新访问令牌」生成个人令牌，粘贴到下方即可。"
       : "登录后点击「新建 API Key」，把生成的密钥粘贴到下方即可。";
@@ -180,7 +180,7 @@ function renderEditor(svc, st) {
       <form class="editor" data-editor="${esc(svc.id)}" data-token-form="${esc(svc.id)}">
         <div class="ed-row">
           <span class="ed-note" style="flex:1">${hint}</span>
-          <button type="button" class="text-btn link" data-open-url="${esc(openURL)}">${linkText}</button>
+          <button type="button" class="pill-btn external" data-open-url="${esc(openURL)}">${ICONS.globe}${linkText}</button>
         </div>
         <div class="ed-row">
           <div class="pass-wrap">
@@ -191,6 +191,7 @@ function renderEditor(svc, st) {
           ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}">取消</button>` : ""}
         </div>
         ${msgHTML}
+        ${tools}
       </form>
     `;
   }
@@ -203,10 +204,10 @@ function renderEditor(svc, st) {
             <input type="checkbox" id="in-sy-tos" ${state.shuiyuanAgreed ? "checked" : ""} />
             <span>已阅读水源社区服务条款，了解非官方客户端使用限制</span>
           </label>
-          <button type="button" class="text-btn link" data-open-url="https://shuiyuan.sjtu.edu.cn/tos">查看条款 ↗</button>
+          <button type="button" class="pill-btn external" data-open-url="https://shuiyuan.sjtu.edu.cn/tos">${ICONS.globe}查看条款</button>
         </div>
         <div class="ed-row">
-          <button type="button" class="pill-btn" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""}>打开水源授权页 ↗</button>
+          <button type="button" class="pill-btn external" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""}>${ICONS.globe}打开水源授权页</button>
           <span class="ed-note">点击「授权」后，复制页面返回的密文粘贴到下方。</span>
         </div>
         <textarea class="ed-textarea" id="in-sy-cipher" placeholder="粘贴水源授权页返回的密文" spellcheck="false"></textarea>
@@ -217,6 +218,7 @@ function renderEditor(svc, st) {
             <button type="submit" class="pill-btn primary" id="btn-sy-submit" ${!state.shuiyuanAgreed || !state.shuiyuanStarted || busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
           </div>
         </div>
+        ${tools}
       </form>
     `;
   }
@@ -238,6 +240,7 @@ function renderEditor(svc, st) {
           <button type="submit" class="pill-btn primary" ${busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
         </div>
       </div>
+      ${tools}
     </form>
   `;
 }
@@ -252,13 +255,19 @@ function toggleServiceRow(id) {
     state.openServiceMode = "auto";
   }
   renderServices();
-  focusEditorInput();
+  revealEditor();
 }
 
-function focusEditorInput() {
-  if (!state.openService) return;
-  const editor = $(`.editor[data-editor="${state.openService}"]`);
-  const inp = editor?.querySelector('input:not([type="checkbox"]), textarea');
+function revealEditor() {
+  const view = $("#view-services");
+  const editor = $(".editor", view);
+  if (!editor) return;
+  const row = $(".svc-row.open", view);
+  const bounds = view.getBoundingClientRect();
+  if (row.getBoundingClientRect().top < bounds.top || editor.getBoundingClientRect().bottom > bounds.bottom) {
+    row.scrollIntoView({ block: "start" });
+  }
+  const inp = editor.querySelector('input:not([type="checkbox"]), textarea');
   if (inp) setTimeout(() => inp.focus(), 20);
 }
 
@@ -276,15 +285,6 @@ function handleListClick(e) {
     return;
   }
 
-  const copyEx = e.target.closest("[data-copy-ex]");
-  if (copyEx) {
-    const [sid, idx] = copyEx.dataset.copyEx.split(":");
-    const svc = (state.meta?.services || []).find((s) => s.id === sid);
-    const ex = svc?.examples?.[Number(idx)];
-    if (ex) void copyText(ex.command, `已复制：${ex.label}`);
-    return;
-  }
-
   if (e.target.closest("#btn-sy-start")) {
     void runShuiyuanStart();
     return;
@@ -297,11 +297,12 @@ function handleListClick(e) {
       state.openServiceMode = "connect";
       delete state.serviceMsg[id];
       renderServices();
-      focusEditorInput();
+      revealEditor();
     } else if (edAction === "back-manage") {
       state.openServiceMode = "auto";
       delete state.serviceMsg[id];
       renderServices();
+      revealEditor();
     } else if (edAction === "login-teaching") {
       void runTeachingLogin();
     } else if (edAction === "logout") {

@@ -22,17 +22,16 @@
   flex: none;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .logo:hover svg {
+    animation: spin 2.4s linear infinite;
+  }
+}
+
 .brand-name {
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -.01em;
-}
-
-.brand-ver {
-  font-family: var(--code);
-  font-size: 11px;
-  color: var(--muted);
-  margin-left: 2px;
 }
 
 .seg {
@@ -184,10 +183,6 @@
 }
 
 @media (max-width: 640px) {
-  .brand-ver {
-    display: none;
-  }
-
   .top {
     padding: 0 10px;
   }

@@ -15,7 +15,6 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
     <div class="brand">
       <span class="logo" aria-hidden="true">${ICONS.brand}</span>
       <span class="brand-name">sjtu-mcp</span>
-      <span id="app-version" class="brand-ver"></span>
     </div>
 
     <nav class="seg" id="nav" role="tablist" aria-label="主导航">
@@ -42,11 +41,6 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
   $("#btn-refresh").addEventListener("click", onRefresh);
   $("#btn-theme").addEventListener("click", onToggleTheme);
   window.addEventListener("resize", () => positionThumb(true));
-}
-
-export function setHeaderVersion(version) {
-  const el = $("#app-version");
-  if (el) el.textContent = version;
 }
 
 export function setActiveNav(tab, still = false) {

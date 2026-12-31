@@ -14,14 +14,17 @@ export const THEMES = [
 ];
 
 export const ACCENTS = [
-  { id: "graphite", label: "石墨", color: "#52525b" },
-  { id: "indigo", label: "靛蓝", color: "#4f46e5" },
-  { id: "blue", label: "蔚蓝", color: "#0071e3" },
-  { id: "emerald", label: "青绿", color: "#15803d" },
-  { id: "crimson", label: "绯红", color: "#a61c2b" },
+  { id: "graphite", label: "石墨" },
+  { id: "indigo", label: "靛蓝" },
+  { id: "violet", label: "紫罗兰" },
+  { id: "blue", label: "蔚蓝" },
+  { id: "sky", label: "天蓝" },
+  { id: "teal", label: "青碧" },
+  { id: "emerald", label: "青绿" },
+  { id: "amber", label: "琥珀" },
+  { id: "coral", label: "珊瑚" },
+  { id: "crimson", label: "绯红" },
 ];
-
-export const ZOOM_LEVELS = [0.9, 1.0, 1.1, 1.25];
 
 export const state = {
   meta: null,
@@ -31,7 +34,7 @@ export const state = {
   prefs: {
     theme: "system",
     accent: "graphite",
-    zoom: 1.0,
+    zoom: null,
   },
 
   serviceStates: {},
@@ -76,8 +79,8 @@ export function loadPreferences() {
   const accent = readStorage(STORAGE_KEYS.accent, "graphite");
   state.prefs.accent = ACCENTS.some((a) => a.id === accent) ? accent : "graphite";
 
-  const zoom = Number(readStorage(STORAGE_KEYS.zoom, "1"));
-  state.prefs.zoom = Number.isFinite(zoom) && zoom >= 0.75 && zoom <= 1.5 ? zoom : 1.0;
+  const zoom = Number(readStorage(STORAGE_KEYS.zoom, null));
+  state.prefs.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : null;
 
   applyTheme(state.prefs.theme, false);
   applyAccent(state.prefs.accent, false);
@@ -121,15 +124,9 @@ export async function applyZoom(factor, persist = true) {
 }
 
 export async function stepZoom(delta) {
-  const idx = ZOOM_LEVELS.findIndex((z) => Math.abs(z - state.prefs.zoom) < 0.02);
-  let next;
-  if (delta === 0) {
-    next = 1.0;
-  } else if (idx >= 0) {
-    const target = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, idx + delta));
-    next = ZOOM_LEVELS[target];
-  } else {
-    next = Math.max(0.75, Math.min(1.5, Math.round((state.prefs.zoom + delta * 0.1) * 100) / 100));
-  }
-  return applyZoom(next, true);
+  const { defaultZoom, zoomLevels } = state.meta;
+  if (delta === 0) return applyZoom(defaultZoom);
+  const index = zoomLevels.indexOf(state.prefs.zoom);
+  const next = Math.max(0, Math.min(zoomLevels.length - 1, index + delta));
+  return applyZoom(zoomLevels[next]);
 }

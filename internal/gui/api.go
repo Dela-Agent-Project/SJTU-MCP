@@ -66,19 +66,23 @@ type LoginProgressEvent struct {
 
 var loginProgressEvent = mygo.NewEvent[LoginProgressEvent]("sjtu:login-progress")
 
-// CommandExample pairs a short label with a ready-to-copy CLI example.
-type CommandExample struct {
-	Label   string `json:"label"`
-	Command string `json:"command"`
+const defaultZoom = 1.25
+
+var zoomLevels = []float64{1, 1.1, 1.15, 1.2, defaultZoom, 1.5}
+
+// ToolMeta pairs the registered MCP name with a short description for the desktop UI.
+type ToolMeta struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
 }
 
 // ServiceMeta describes one campus service card and onboarding details for the GUI.
 type ServiceMeta struct {
-	ID       core.Service     `json:"id"`
-	Name     string           `json:"name"`
-	Tags     string           `json:"tags"`
-	Summary  string           `json:"summary"`
-	Examples []CommandExample `json:"examples"`
+	ID      core.Service `json:"id"`
+	Name    string       `json:"name"`
+	Tags    string       `json:"tags"`
+	Summary string       `json:"summary"`
+	Tools   []ToolMeta   `json:"tools"`
 }
 
 // AppMeta contains static metadata and config snippet for initial GUI hydration.
@@ -90,6 +94,8 @@ type AppMeta struct {
 	RepoURL       string        `json:"repoUrl"`
 	WebsiteURL    string        `json:"websiteUrl"`
 	InitialTab    string        `json:"initialTab"`
+	DefaultZoom   float64       `json:"defaultZoom"`
+	ZoomLevels    []float64     `json:"zoomLevels"`
 	Command       string        `json:"command"`
 	Args          []string      `json:"args"`
 	ConfigSnippet string        `json:"configSnippet"`
@@ -144,6 +150,8 @@ func (a *API) Meta() AppMeta {
 		RepoURL:       RepoURL,
 		WebsiteURL:    WebsiteURL,
 		InitialTab:    a.initialTab,
+		DefaultZoom:   defaultZoom,
+		ZoomLevels:    zoomLevels,
 		Command:       spec.Command,
 		Args:          spec.Args,
 		ConfigSnippet: string(pretty),
@@ -154,11 +162,8 @@ func (a *API) Meta() AppMeta {
 				Name:    core.ServiceNames[core.ServiceTeaching],
 				Tags:    "本科课表 · 教学周 · 实践课",
 				Summary: "在独立原生 WebView 中完成 jAccount 登录，只读取本人本科课表，不触碰日常浏览器会话。",
-				Examples: []CommandExample{
-					{Label: "今日课表", Command: "sjtu-mcp timetable --today"},
-					{Label: "明日课表", Command: "sjtu-mcp timetable --tomorrow"},
-					{Label: "本周课表", Command: "sjtu-mcp timetable --week current"},
-					{Label: "下周课表", Command: "sjtu-mcp timetable --week next"},
+				Tools: []ToolMeta{
+					{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科课表，查看课程、教师、上课时间和地点。"},
 				},
 			},
 			{
@@ -166,11 +171,11 @@ func (a *API) Meta() AppMeta {
 				Name:    core.ServiceNames[core.ServiceCanvas],
 				Tags:    "课程 · 作业 · 公告 · 课件",
 				Summary: "同步课程、作业截止时间、公告与课件链接，个人访问令牌加密保存在本机。",
-				Examples: []CommandExample{
-					{Label: "课程列表", Command: "sjtu-mcp canvas courses"},
-					{Label: "作业清单", Command: "sjtu-mcp canvas assignments --course 123"},
-					{Label: "课程公告", Command: "sjtu-mcp canvas announcements --course 123"},
-					{Label: "课件文件", Command: "sjtu-mcp canvas files --course 123"},
+				Tools: []ToolMeta{
+					{Name: "list_canvas_courses", Description: "查看可访问的课程，按课程名、课程代码或学期筛选。"},
+					{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
+					{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},
+					{Name: "list_canvas_files", Description: "按名称查找课件和课程文件，获取对应的 Canvas 页面链接。"},
 				},
 			},
 			{
@@ -178,11 +183,11 @@ func (a *API) Meta() AppMeta {
 				Name:    core.ServiceNames[core.ServiceJCourse],
 				Tags:    "课程评分 · 教师 · 同学点评",
 				Summary: "查询选课社区的课程评分分布、开课学期与同学评价，API Key 加密保存在本机。",
-				Examples: []CommandExample{
-					{Label: "搜索课程", Command: "sjtu-mcp jcourse courses --query 数学"},
-					{Label: "课程详情", Command: "sjtu-mcp jcourse course --course 123"},
-					{Label: "同学点评", Command: "sjtu-mcp jcourse reviews --course 123"},
-					{Label: "搜索教师", Command: "sjtu-mcp jcourse teachers --query 张"},
+				Tools: []ToolMeta{
+					{Name: "search_jcourse_courses", Description: "按课程名、课程代码或开课院系搜索课程和评分，也可以查看指定教师的课程。"},
+					{Name: "get_jcourse_course", Description: "查看课程学分、开课学期、评分分布和同代码课程。"},
+					{Name: "list_jcourse_reviews", Description: "查看同学对课程的点评，按学期和关键词筛选。"},
+					{Name: "search_jcourse_teachers", Description: "按姓名和院系查找教师。"},
 				},
 			},
 			{
@@ -190,11 +195,11 @@ func (a *API) Meta() AppMeta {
 				Name:    core.ServiceNames[core.ServiceShuiyuan],
 				Tags:    "分类 · 主题 · 搜索 · 读帖",
 				Summary: "仅申请只读访问权限，供 AI 助手检索与阅读公开主题；非官方客户端须先取得社区许可。",
-				Examples: []CommandExample{
-					{Label: "社区分类", Command: "sjtu-mcp shuiyuan categories"},
-					{Label: "最新主题", Command: "sjtu-mcp shuiyuan topics"},
-					{Label: "搜索帖子", Command: "sjtu-mcp shuiyuan search --query 图书馆"},
-					{Label: "阅读楼层", Command: "sjtu-mcp shuiyuan topic --topic 123"},
+				Tools: []ToolMeta{
+					{Name: "list_shuiyuan_categories", Description: "列出当前账号可以访问的水源社区分类。"},
+					{Name: "list_shuiyuan_topics", Description: "查看最新主题，也可以按分类筛选。"},
+					{Name: "search_shuiyuan_topics", Description: "按关键词搜索社区主题，查看相关内容摘要。"},
+					{Name: "read_shuiyuan_topic", Description: "阅读指定主题的正文和回复，支持分页查看。"},
 				},
 			},
 			{
@@ -202,11 +207,11 @@ func (a *API) Meta() AppMeta {
 				Name:    core.ServiceNames[core.ServiceMail],
 				Tags:    "查信 · 读正文 · 下载附件",
 				Summary: "通过加密只读 IMAP 在线查信、读信与下载附件，不改变已读状态，不建本地邮件库。",
-				Examples: []CommandExample{
-					{Label: "文件夹", Command: "sjtu-mcp mail folders"},
-					{Label: "未读邮件", Command: "sjtu-mcp mail search --unread"},
-					{Label: "阅读正文", Command: "sjtu-mcp mail read --id 123-0123456789abcdef"},
-					{Label: "下载附件", Command: "sjtu-mcp mail download --id 123-0123456789abcdef --part 2"},
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_mail_folders", Description: "查看邮箱文件夹及各文件夹的邮件数量。"},
+					{Name: "search_sjtu_mail", Description: "在指定文件夹中搜索邮件，查看主题、发件人、日期和附件清单。"},
+					{Name: "read_sjtu_mail", Description: "阅读邮件正文和附件信息，保留邮件原有的已读状态。"},
+					{Name: "download_sjtu_mail_attachment", Description: "将指定附件下载到本机，单个文件最大为 50 MiB，不覆盖已有文件。"},
 				},
 			},
 		},
@@ -356,22 +361,20 @@ func (a *API) RunDoctor() webview.DoctorReport {
 	return webview.RunDoctor(a.svc.Store)
 }
 
-// SetZoom applies a native WebView zoom factor clamped to [0.75, 1.5].
+// SetZoom snaps saved preferences (including the old 90% option) to a supported level.
 func (a *API) SetZoom(ctx context.Context, factor float64) float64 {
-	if math.IsNaN(factor) || math.IsInf(factor, 0) {
-		factor = 1
+	zoom := defaultZoom
+	if !math.IsNaN(factor) && !math.IsInf(factor, 0) {
+		for _, level := range zoomLevels {
+			if math.Abs(level-factor) < math.Abs(zoom-factor) {
+				zoom = level
+			}
+		}
 	}
-	if factor < 0.75 {
-		factor = 0.75
-	}
-	if factor > 1.5 {
-		factor = 1.5
-	}
-	factor = math.Round(factor*100) / 100
 	if win := mygo.CallerWindow(ctx); win != nil && win.Page() != nil {
-		win.Page().SetZoomFactor(factor)
+		win.Page().SetZoomFactor(zoom)
 	}
-	return factor
+	return zoom
 }
 
 // GetZoom returns the current native WebView zoom factor.
@@ -381,7 +384,7 @@ func (a *API) GetZoom(ctx context.Context) float64 {
 			return math.Round(z*100) / 100
 		}
 	}
-	return 1
+	return defaultZoom
 }
 
 func isAllowedExternalURL(rawURL string) (string, bool) {

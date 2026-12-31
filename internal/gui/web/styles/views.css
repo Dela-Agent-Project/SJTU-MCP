@@ -1,40 +1,42 @@
-/* View-specific layouts: services examples, agents fold, directory search, settings & diagnostics. */
+/* View-specific layouts: service tools, agents fold, directory search, settings & diagnostics. */
 
-/* Services: CLI examples inside expanded connected editor */
-.ex-list {
+/* Campus services */
+.svc-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tool-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.tool-list {
+  padding: 0 12px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
-.ex-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  font-size: 12px;
+.tool-list dt {
+  padding-top: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
-.ex-row + .ex-row {
-  border-top: 1px solid var(--line-2);
-}
-
-.ex-lbl {
+.tool-list dd {
+  margin-top: 3px;
+  padding-bottom: 9px;
   color: var(--muted);
-  min-width: 56px;
-  flex: none;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
-.ex-cmd {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--code);
-  font-size: 11.5px;
-  color: var(--fg-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tool-list dd + dt {
+  border-top: 1px solid var(--line-2);
 }
 
 /* Agents view */
@@ -179,59 +181,49 @@
   max-width: 48%;
 }
 
-.dir-row .dir-ext {
-  color: var(--faint);
-  font-size: 11px;
-  flex: none;
-  transition: transform .14s ease, color .14s ease;
-}
-
-.dir-row:hover .dir-ext {
-  color: var(--fg);
-  transform: translate(1px, -1px);
-}
-
 /* Settings view */
 .sub-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 4px;
-}
-
-.sub-tabs + .section-head {
-  margin-top: 8px;
+  align-self: flex-start;
+  margin-bottom: 10px;
+  padding: 3px;
+  border-radius: 9px;
 }
 
 .sub-tabs button {
   height: 26px;
-  padding: 0 10px;
+  padding: 0 13px;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  transition: background .12s ease, color .12s ease;
 }
 
 .sub-tabs button:hover:not(.on) {
-  color: var(--fg-2);
   background: var(--pill);
 }
 
 .sub-tabs button.on {
-  color: var(--fg);
-  background: var(--pill);
+  background: var(--primary-bg);
+  color: var(--primary-fg);
 }
 
 .pref-row {
   min-height: 48px;
 }
 
+.zoom-pick {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.zoom-pick button {
+  padding: 0 8px;
+}
+
 /* Accent color swatch picker (Magpie Settings style) */
 .accent-pick {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex: none;
 }
 
@@ -250,7 +242,11 @@
 }
 
 .swatch.on {
-  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--sw);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--accent);
+}
+
+.swatch:focus-visible {
+  outline-offset: 4px;
 }
 
 .kv-row {
@@ -292,5 +288,16 @@
   .pref-row {
     flex-wrap: wrap;
     row-gap: 8px;
+  }
+}
+
+@media (max-width: 520px) {
+  .zoom-pick,
+  .accent-pick {
+    flex-basis: 100%;
+  }
+
+  .zoom-pick button {
+    padding: 0 2px;
   }
 }

@@ -1,6 +1,8 @@
 // Crisp monochrome SVG icons shared across header and views.
 
 export const ICONS = {
+  globe:
+    '<svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.25"><circle cx="8" cy="8" r="6.25"/><ellipse cx="8" cy="8" rx="2.75" ry="6.25"/><path d="M1.75 8h12.5"/></svg>',
   brand:
     '<svg viewBox="0 0 32 32" width="18" height="18" fill="none"><circle cx="16" cy="16" r="11" stroke="currentColor" stroke-width="1.6"/><path d="M16 5V27M25.53 10.5L6.47 21.5M25.53 21.5L6.47 10.5" stroke="currentColor" stroke-width="1.35" stroke-opacity="0.72"/><circle cx="16" cy="5" r="2.35" fill="currentColor"/><circle cx="25.53" cy="10.5" r="2.35" fill="currentColor"/><circle cx="25.53" cy="21.5" r="2.35" fill="currentColor"/><circle cx="16" cy="27" r="2.35" fill="currentColor"/><circle cx="6.47" cy="21.5" r="2.35" fill="currentColor"/><circle cx="6.47" cy="10.5" r="2.35" fill="currentColor"/></svg>',
   refresh:

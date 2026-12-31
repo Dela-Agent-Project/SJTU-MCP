@@ -21,15 +21,6 @@
   color: var(--red);
 }
 
-.text-btn.link {
-  color: var(--accent);
-  padding: 0 5px;
-}
-
-.text-btn.link:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
 .text-btn:disabled {
   opacity: .42;
 }
@@ -41,7 +32,6 @@
 }
 
 .row:hover .text-btn.quiet,
-.ex-row:hover .text-btn.quiet,
 .text-btn.quiet:focus-visible {
   opacity: 1;
 }
@@ -77,6 +67,21 @@
 
 .pill-btn:disabled {
   opacity: .4;
+}
+
+.pill-btn.external {
+  flex: none;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.pill-btn.external:hover:not(:disabled),
+.dir-row:is(:hover, :focus-visible) .external {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.pill-btn.external:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .pill-btn .chev {
@@ -116,9 +121,15 @@
 }
 
 .choice-seg button.on {
-  background: var(--seg-thumb);
-  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  color: var(--accent);
+  font-weight: 600;
   box-shadow: var(--seg-edge);
+}
+
+.choice-seg button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 /* Grouped list container */
@@ -241,7 +252,7 @@
   animation: ed-in .15s var(--ease);
 }
 
-.editor .pill-btn {
+.editor .pill-btn:not(.external) {
   height: 30px;
   padding: 0 12px;
 }

@@ -1,12 +1,34 @@
 // Settings view: appearance (theme + accent), native zoom, updates, links, and environment diagnostics.
 import { api } from "../api.js";
-import { state, THEMES, ACCENTS, ZOOM_LEVELS, applyTheme, applyAccent, applyZoom } from "../store.js";
+import { state, THEMES, ACCENTS, applyTheme, applyAccent, applyZoom } from "../store.js";
 import { $, esc, errText, copyText } from "../utils/dom.js";
+import { ICONS } from "../utils/icons.js";
 import { showStatus } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
 export function mountSettings() {
   const host = $("#view-settings");
+  host.innerHTML = `
+    <div class="choice-seg sub-tabs" role="tablist" aria-label="设置分区">
+      <button type="button" role="tab" id="set-general" data-set-tab="general" aria-controls="settings-panel">通用</button>
+      <button type="button" role="tab" id="set-diagnostics" data-set-tab="diagnostics" aria-controls="settings-panel">环境诊断</button>
+    </div>
+    <div id="settings-panel" role="tabpanel"></div>
+  `;
+  const tabs = $(".sub-tabs", host);
+  tabs.addEventListener("keydown", (e) => {
+    const buttons = tabs.querySelectorAll("[role=tab]");
+    const next = {
+      ArrowLeft: e.target.previousElementSibling || buttons[buttons.length - 1],
+      ArrowRight: e.target.nextElementSibling || buttons[0],
+      Home: buttons[0],
+      End: buttons[buttons.length - 1],
+    }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
   host.addEventListener("click", handleSettingsClick);
   renderSettings();
 }
@@ -24,37 +46,37 @@ export async function loadDoctor() {
 }
 
 export function renderSettings() {
-  const host = $("#view-settings");
-  if (!host) return;
-  const sub = state.settingsTab;
-  const meta = state.meta;
-
-  host.innerHTML = `
-    <div class="sub-tabs" role="tablist" aria-label="设置分区">
-      <button type="button" role="tab" data-set-tab="general" class="${sub === "general" ? "on" : ""}" aria-selected="${sub === "general"}">通用</button>
-      <button type="button" role="tab" data-set-tab="diagnostics" class="${sub === "diagnostics" ? "on" : ""}" aria-selected="${sub === "diagnostics"}">环境诊断</button>
-    </div>
-    ${sub === "general" ? renderGeneralTab(meta) : renderDiagnosticsTab(meta)}
-  `;
+  const panel = $("#settings-panel");
+  if (!panel) return;
+  const { settingsTab, meta } = state;
+  document.querySelectorAll("[data-set-tab]").forEach((btn) => {
+    const selected = btn.dataset.setTab === settingsTab;
+    btn.classList.toggle("on", selected);
+    btn.setAttribute("aria-selected", String(selected));
+    btn.tabIndex = selected ? 0 : -1;
+  });
+  panel.setAttribute("aria-labelledby", `set-${settingsTab}`);
+  panel.innerHTML = settingsTab === "general" ? renderGeneralTab(meta) : renderDiagnosticsTab(meta);
 }
 
 function renderGeneralTab(meta) {
   const themeButtons = THEMES.map(
     (t) =>
-      `<button type="button" data-pref-theme="${t.id}" class="${state.prefs.theme === t.id ? "on" : ""}">${t.label}</button>`
+      `<button type="button" data-pref-theme="${t.id}" aria-pressed="${state.prefs.theme === t.id}" class="${state.prefs.theme === t.id ? "on" : ""}">${t.label}</button>`
   ).join("");
 
   const accentSwatches = ACCENTS.map(
     (a) =>
-      `<button type="button" class="swatch ${state.prefs.accent === a.id ? "on" : ""}" style="--sw:${a.color}" data-pref-accent="${a.id}" title="${a.label}" aria-label="${a.label}" aria-pressed="${state.prefs.accent === a.id}"></button>`
+      `<button type="button" class="swatch ${state.prefs.accent === a.id ? "on" : ""}" data-pref-accent="${a.id}" title="${a.label}" aria-label="${a.label}" aria-pressed="${state.prefs.accent === a.id}"></button>`
   ).join("");
 
-  const zoomButtons = ZOOM_LEVELS.map((z) => {
-    const on = Math.abs(state.prefs.zoom - z) < 0.02;
-    return `<button type="button" data-pref-zoom="${z}" class="${on ? "on" : ""}">${Math.round(z * 100)}%</button>`;
+  const zoomButtons = (meta?.zoomLevels ?? []).map((z) => {
+    const on = state.prefs.zoom === z;
+    return `<button type="button" data-pref-zoom="${z}" aria-pressed="${on}" class="${on ? "on" : ""}">${Math.round(z * 100)}%</button>`;
   }).join("");
 
   const versionLine = meta ? `版本 ${meta.version} · ${meta.os}/${meta.arch}` : "版本信息加载中…";
+  const modifier = meta?.os === "darwin" ? "⌘" : "Ctrl";
   const updateMsg = state.updateInfo?.message
     ? `<div class="update-hint ${state.updateInfo.available ? "avail" : ""}">${esc(state.updateInfo.message)}</div>`
     : "";
@@ -71,7 +93,7 @@ function renderGeneralTab(meta) {
           <div class="name">外观模式</div>
           <div class="sub">浅色、深色或跟随系统</div>
         </div>
-        <div class="choice-seg" role="radiogroup" aria-label="外观模式">${themeButtons}</div>
+        <div class="choice-seg" role="group" aria-label="外观模式">${themeButtons}</div>
       </div>
 
       <div class="row pref-row">
@@ -79,15 +101,15 @@ function renderGeneralTab(meta) {
           <div class="name">强调色</div>
           <div class="sub">用于主按钮、链接与焦点状态</div>
         </div>
-        <div class="accent-pick" role="radiogroup" aria-label="强调色">${accentSwatches}</div>
+        <div class="accent-pick" role="group" aria-label="强调色">${accentSwatches}</div>
       </div>
 
       <div class="row pref-row">
         <div class="who">
           <div class="name">界面缩放</div>
-          <div class="sub">原生 DPI 缩放，支持 Ctrl + / − / 0 快捷调整</div>
+          <div class="sub">${modifier} + / − 调整，${modifier} + 0 重置</div>
         </div>
-        <div class="choice-seg" role="radiogroup" aria-label="界面缩放">${zoomButtons}</div>
+        <div class="choice-seg zoom-pick" role="group" aria-label="界面缩放">${zoomButtons}</div>
       </div>
     </div>
 
@@ -96,13 +118,13 @@ function renderGeneralTab(meta) {
       <div class="row pref-row">
         <div class="who">
           <div class="name">sjtu-mcp</div>
-          <div class="sub">${esc(versionLine)}</div>
+          <div class="sub" id="about-version">${esc(versionLine)}</div>
           ${updateMsg}
         </div>
         <div class="head-actions">
           ${
             state.updateInfo?.available && state.updateInfo?.downloadUrl
-              ? `<button type="button" class="pill-btn primary" data-set-action="open-download">下载 v${esc(state.updateInfo.latestVersion)} ↗</button>`
+              ? `<button type="button" class="pill-btn external" data-set-action="open-download">${ICONS.globe}下载 v${esc(state.updateInfo.latestVersion)}</button>`
               : ""
           }
           <button type="button" class="pill-btn" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
@@ -116,8 +138,8 @@ function renderGeneralTab(meta) {
           <div class="name">官方网站</div>
           <div class="sub">${esc(websiteSub)}</div>
         </div>
-        <button type="button" class="pill-btn" data-set-action="open-website" ${hasWebsite ? "" : "disabled"} title="${hasWebsite ? "在默认浏览器打开官网" : "官网上线后将在此开放直达"}">
-          访问官网 ↗
+        <button type="button" class="pill-btn external" data-set-action="open-website" ${hasWebsite ? "" : "disabled"} title="${hasWebsite ? "在默认浏览器打开官网" : "官网上线后将在此开放直达"}">
+          ${ICONS.globe}打开官网
         </button>
       </div>
 
@@ -126,7 +148,7 @@ function renderGeneralTab(meta) {
           <div class="name">开源仓库</div>
           <div class="sub mono">${esc(repoLabel)}</div>
         </div>
-        <button type="button" class="pill-btn" data-set-action="open-repo">打开 ↗</button>
+        <button type="button" class="pill-btn external" data-set-action="open-repo">${ICONS.globe}打开仓库</button>
       </div>
     </div>
 

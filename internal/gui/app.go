@@ -38,6 +38,7 @@ func Run(svc *services.Client, initialTab string) error {
 			Height:          640,
 			MinWidth:        640,
 			MinHeight:       480,
+			Page:            mygo.PageOptions{ZoomFactor: defaultZoom},
 			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
 			URL:             "/",
 		})

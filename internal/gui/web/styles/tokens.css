@@ -20,10 +20,9 @@
   --faint: #8e8e96;
   --ctl-fg: #63636b;
 
-  /* Default accent: restrained graphite primary + indigo link/focus */
-  --accent: #4f46e5;
-  --primary-bg: var(--fg);
-  --primary-fg: var(--card);
+  --accent: var(--ink);
+  --primary-bg: var(--sw);
+  --primary-fg: var(--on-sw);
 
   --green: #189a58;
   --amber: #b45309;
@@ -54,9 +53,9 @@
     --faint: #787882;
     --ctl-fg: #a1a1aa;
 
-    --accent: #818cf8;
-    --primary-bg: var(--fg);
-    --primary-fg: var(--card);
+    --accent: color-mix(in srgb, var(--sw) 62%, white);
+    --primary-bg: var(--accent);
+    --primary-fg: #121524;
 
     --green: #6fd99b;
     --amber: #f2b544;
@@ -81,9 +80,9 @@
   --muted: #9c9ca6;
   --faint: #787882;
   --ctl-fg: #a1a1aa;
-  --accent: #818cf8;
-  --primary-bg: var(--fg);
-  --primary-fg: var(--card);
+  --accent: color-mix(in srgb, var(--sw) 62%, white);
+  --primary-bg: var(--accent);
+  --primary-fg: #121524;
   --green: #6fd99b;
   --amber: #f2b544;
   --red: #f28b82;
@@ -93,71 +92,73 @@
   color-scheme: light only;
 }
 
-/* Optional accent color palettes (selected in Settings) */
-:root[data-accent="indigo"] {
-  --accent: #4f46e5;
-  --primary-bg: #4f46e5;
-  --primary-fg: #ffffff;
+/* Each picker swatch previews the fill. Links use a darker tone on light surfaces. */
+:root,
+[data-pref-accent="graphite"] {
+  --sw: #60697c;
+  --ink: #4f5768;
+  --on-sw: #fff;
 }
 
-:root[data-accent="blue"] {
-  --accent: #0071e3;
-  --primary-bg: #0071e3;
-  --primary-fg: #ffffff;
+:root[data-accent="indigo"],
+[data-pref-accent="indigo"] {
+  --sw: #6458ed;
+  --ink: #5044ce;
+  --on-sw: #fff;
 }
 
-:root[data-accent="emerald"] {
-  --accent: #15803d;
-  --primary-bg: #15803d;
-  --primary-fg: #ffffff;
+:root[data-accent="violet"],
+[data-pref-accent="violet"] {
+  --sw: #ae87ff;
+  --ink: #783fc1;
+  --on-sw: #121524;
 }
 
-:root[data-accent="crimson"] {
-  --accent: #a61c2b;
-  --primary-bg: #a61c2b;
-  --primary-fg: #ffffff;
+:root[data-accent="blue"],
+[data-pref-accent="blue"] {
+  --sw: #1870e6;
+  --ink: #0c60c2;
+  --on-sw: #fff;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"])[data-accent="indigo"] {
-    --accent: #818cf8;
-    --primary-bg: #818cf8;
-    --primary-fg: #141422;
-  }
-  :root:not([data-theme="light"])[data-accent="blue"] {
-    --accent: #60a5fa;
-    --primary-bg: #3b82f6;
-    --primary-fg: #ffffff;
-  }
-  :root:not([data-theme="light"])[data-accent="emerald"] {
-    --accent: #4ade80;
-    --primary-bg: #22c55e;
-    --primary-fg: #0b1f13;
-  }
-  :root:not([data-theme="light"])[data-accent="crimson"] {
-    --accent: #e46473;
-    --primary-bg: #d94b5c;
-    --primary-fg: #ffffff;
-  }
+:root[data-accent="sky"],
+[data-pref-accent="sky"] {
+  --sw: #3cbaff;
+  --ink: #006895;
+  --on-sw: #121524;
 }
 
-:root[data-theme="dark"][data-accent="indigo"] {
-  --accent: #818cf8;
-  --primary-bg: #818cf8;
-  --primary-fg: #141422;
+:root[data-accent="teal"],
+[data-pref-accent="teal"] {
+  --sw: #20c6b8;
+  --ink: #006d63;
+  --on-sw: #121524;
 }
-:root[data-theme="dark"][data-accent="blue"] {
-  --accent: #60a5fa;
-  --primary-bg: #3b82f6;
-  --primary-fg: #ffffff;
+
+:root[data-accent="emerald"],
+[data-pref-accent="emerald"] {
+  --sw: #32c77d;
+  --ink: #13703f;
+  --on-sw: #121524;
 }
-:root[data-theme="dark"][data-accent="emerald"] {
-  --accent: #4ade80;
-  --primary-bg: #22c55e;
-  --primary-fg: #0b1f13;
+
+:root[data-accent="amber"],
+[data-pref-accent="amber"] {
+  --sw: #ffb842;
+  --ink: #8a4a06;
+  --on-sw: #121524;
 }
-:root[data-theme="dark"][data-accent="crimson"] {
-  --accent: #e46473;
-  --primary-bg: #d94b5c;
-  --primary-fg: #ffffff;
+
+:root[data-accent="coral"],
+[data-pref-accent="coral"] {
+  --sw: #ff8265;
+  --ink: #aa3b22;
+  --on-sw: #121524;
+}
+
+:root[data-accent="crimson"],
+[data-pref-accent="crimson"] {
+  --sw: #ec456b;
+  --ink: #ba244a;
+  --on-sw: #121524;
 }

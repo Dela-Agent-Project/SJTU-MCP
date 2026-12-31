@@ -3,7 +3,7 @@ import { api } from "./api.js";
 import { state, loadPreferences, applyZoom, toggleQuickTheme, stepZoom } from "./store.js";
 import { $$, errText } from "./utils/dom.js";
 import { showStatus } from "./components/status.js";
-import { mountHeader, setHeaderVersion, setActiveNav } from "./components/header.js";
+import { mountHeader, setActiveNav } from "./components/header.js";
 import { mountServices, refreshServices, closeOpenService } from "./views/services.js";
 import { mountAgents, loadAgents, setAgentsSnippet } from "./views/agents.js";
 import { mountDirectory, loadDirectory } from "./views/directory.js";
@@ -92,18 +92,14 @@ async function boot() {
   mountAgents();
   mountDirectory();
   mountSettings();
-  bindShortcuts();
 
   try {
     const meta = await api.meta();
     state.meta = meta;
-    setHeaderVersion(meta.version);
+    await applyZoom(state.prefs.zoom ?? meta.defaultZoom, false);
+    bindShortcuts();
     setAgentsSnippet(meta.configSnippet);
     renderSettings();
-
-    if (Math.abs(state.prefs.zoom - 1.0) > 0.01) {
-      await applyZoom(state.prefs.zoom, false);
-    }
 
     switchTab(meta.initialTab || "services", true);
     void refreshServices();

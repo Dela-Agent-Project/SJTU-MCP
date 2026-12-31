@@ -60,7 +60,7 @@ function renderDirectory() {
         <button type="button" class="row interactive dir-row" data-open-url="${esc(item.url)}">
           <span class="name">${esc(item.name)}</span>
           <span class="dir-url">${esc(item.url.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
-          <span class="dir-ext" aria-hidden="true">↗</span>
+          <span class="pill-btn external" aria-hidden="true">${ICONS.globe}打开</span>
         </button>
       `
     )
