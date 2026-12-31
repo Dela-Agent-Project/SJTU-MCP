@@ -385,6 +385,7 @@ func runLiveWebViewSmoke() error {
 		version       string
 		serviceCards  int
 		agentRows     int
+		agentIconsOK  bool
 		snippetHasMCP bool
 		evalErr       error
 	)
@@ -416,6 +417,11 @@ func runLiveWebViewSmoke() error {
 						version: document.querySelector('#about-version')?.textContent || '',
 						serviceCards: document.querySelectorAll('#services-list .svc-row').length,
 						agentRows: document.querySelectorAll('#agents-list .agent-row').length,
+						agentIconsOK: [...document.querySelectorAll('#agents-list .agent-row')].every(row => {
+							const icons = [...row.querySelectorAll('img.agent-icon')];
+							return icons.filter(img => getComputedStyle(img).display !== 'none').length === 1 &&
+								icons.every(img => img.complete && img.naturalWidth > 0 && img.alt === '');
+						}),
 						snippetHasMcp: (document.querySelector('#config-snippet')?.textContent || '').includes('"mcp"')
 					})`)
 					if err != nil {
@@ -430,12 +436,17 @@ func runLiveWebViewSmoke() error {
 						if f, ok := m["agentRows"].(float64); ok {
 							agentRows = int(f)
 						}
+						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 5 && agentRows >= 12 {
+					if version != "" && serviceCards == 5 && agentRows >= 12 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
+				}
+				if !agentIconsOK {
+					evalErr = fmt.Errorf("missing or broken client icons in %d agent rows", agentRows)
+					return
 				}
 				settingsOK, err := win.Page().Eval(`!document.querySelector('#app-header .brand-ver') &&
 					document.querySelectorAll('[data-pref-zoom]').length === 6 &&

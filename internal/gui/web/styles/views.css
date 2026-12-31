@@ -86,7 +86,26 @@
 .agent-row {
   min-height: 48px;
   padding: 7px 14px;
+  gap: 10px;
   cursor: pointer;
+}
+
+.agent-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.agent-icon.mono { --dark-filter: invert(.92); }
+/* Lighten Qoder's black half while keeping its green accent. */
+.agent-icon.qoder { --dark-filter: invert(1) contrast(.59) hue-rotate(180deg) brightness(1.7); }
+
+:root[data-theme="dark"] .agent-icon { filter: var(--dark-filter, none); }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .agent-icon { filter: var(--dark-filter, none); }
 }
 
 .agent-row.selected {
@@ -445,6 +464,16 @@
 }
 
 @media (max-width: 520px) {
+  .agent-row {
+    padding-inline: 10px;
+    gap: 8px;
+  }
+
+  .agent-icon {
+    width: 21px;
+    height: 21px;
+  }
+
   .zoom-pick,
   .accent-pick {
     flex-basis: 100%;

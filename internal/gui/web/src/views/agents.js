@@ -6,6 +6,33 @@ import { ICONS } from "../utils/icons.js";
 import { showStatus } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
+const qoderIcon = { src: "agents/qoder-color.svg", tone: "qoder" };
+const AGENT_ICONS = {
+  Codex: { src: "agents/codex-color.svg" },
+  "Claude Code": { src: "agents/claudecode-color.svg" },
+  "MiniMax Code": { src: "agents/minimax-color.svg" },
+  Dela: { src: "dela-mark-light.png", dark: "dela-mark-dark.png" },
+  "DeepSeek Harness": { src: "agents/deepseek-harness.svg", dark: "agents/deepseek-harness-dark.svg" },
+  ZCode: { src: "agents/zcode.png" },
+  WorkBuddy: { src: "agents/workbuddy-color.svg" },
+  Qoder: qoderIcon,
+  "Qoder CN": qoderIcon,
+  OpenCode: { src: "agents/opencode.svg", dark: "agents/opencode-dark.svg" },
+  "Gemini CLI": { src: "agents/geminicli-color.svg" },
+  Cursor: { src: "agents/cursor.svg", tone: "mono" },
+  "GitHub Copilot CLI": { src: "agents/githubcopilot.svg", tone: "mono" },
+};
+
+function renderAgentIcon(name) {
+  const icon = AGENT_ICONS[name];
+  if (!icon?.src) return "";
+  const image = (src, cls = "") =>
+    `<img class="agent-icon ${cls}" src="/assets/${src}" alt="" draggable="false" />`;
+  return icon.dark
+    ? image(icon.src, "img-light") + image(icon.dark, "img-dark")
+    : image(icon.src, icon.tone);
+}
+
 export function mountAgents() {
   const host = $("#view-agents");
   host.innerHTML = `
@@ -115,6 +142,7 @@ function renderAgentRow(agent) {
   return `
     <label class="row interactive agent-row ${checked ? "selected" : ""}">
       <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} />
+      ${renderAgentIcon(agent.name)}
       <div class="who">
         <div class="name">${esc(agent.name)}</div>
         ${subHTML}
