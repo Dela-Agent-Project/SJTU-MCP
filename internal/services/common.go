@@ -127,7 +127,8 @@ func PlainTextHTML(rawHTML string, maxRunes int) string {
 	}
 	doc, err := html.Parse(strings.NewReader(rawHTML))
 	if err != nil {
-		return CleanText(rawHTML, maxRunes)
+		// Source markup can contain credentials in attributes and hidden content.
+		return ""
 	}
 	return plainTextNode(doc, maxRunes)
 }

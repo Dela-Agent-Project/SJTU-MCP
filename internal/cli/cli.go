@@ -636,6 +636,14 @@ func serviceHelpText(svcName string) string {
     查询课程公告
   canvas files --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课件与课程文件
+  canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看教师编排的章节。没有章节的课可以单独查 files 和 pages
+  canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查章节内的文件、作业、讨论、页面和已知的完成状态
+  canvas pages --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    按标题查课程页面及其短名 slug
+  canvas page --course 编号 --slug 页面短名 --confirm-view
+    确认后阅读正文（最多 12000 字），Canvas 可能记为已查看并更新章节进度
   --json  输出结构化数据`
 	case "jcourse":
 		return `sjtu-mcp login jcourse  连接服务
@@ -881,8 +889,26 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing":
+	case "canvas page":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "slug": true}, map[string]bool{"json": true, "confirm-view": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ReadCanvasPage(ctx, services.CanvasReadPageQuery{Course: course, Slug: pf.values["slug"], ConfirmView: pf.bools["confirm-view"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "canvas assignments", "canvas announcements", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages":
 		values := map[string]bool{"course": true, "query": true, "page": true, "limit": true}
+		if action == "items" {
+			values["module"] = true
+		}
 		if action == "deadlines" {
 			values["start"], values["days"] = true, true
 		}
@@ -912,6 +938,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
 		case "files":
 			data, text, err = svc.ListCanvasFiles(ctx, q)
+		case "modules":
+			data, text, err = svc.ListCanvasModules(ctx, services.CanvasCourseQuery(q))
+		case "items":
+			module, parseErr := parsePosInt(pf.values["module"])
+			if parseErr != nil {
+				return parseErr
+			}
+			data, text, err = svc.ListCanvasModuleItems(ctx, services.CanvasModuleItemsQuery{CanvasCourseQuery: services.CanvasCourseQuery(q), Module: module})
+		case "pages":
+			data, text, err = svc.ListCanvasPages(ctx, services.CanvasCourseQuery(q))
 		case "deadlines":
 			days, errDays := intFlag(pf.values, "days")
 			if errDays != nil {
