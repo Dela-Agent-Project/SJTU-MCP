@@ -26,6 +26,8 @@ const (
 	RepoURL = "https://github.com/Dela-Agent-Project/SJTU-MCP"
 	// WebsiteURL points to the official sjtu-mcp website hosted on Cloudflare Workers.
 	WebsiteURL = "https://sjtumcp.changyo.me"
+	// DelaURL points to the official Dela website featured in Acknowledgements.
+	DelaURL = "https://dela.changyo.me"
 	// UpdateManifestURL points to the latest release manifest stored in Cloudflare R2.
 	UpdateManifestURL = "https://sjtumcp.changyo.me/download/sjtumcp/latest.json"
 )
@@ -93,6 +95,7 @@ type AppMeta struct {
 	Arch          string        `json:"arch"`
 	RepoURL       string        `json:"repoUrl"`
 	WebsiteURL    string        `json:"websiteUrl"`
+	DelaURL       string        `json:"delaUrl"`
 	InitialTab    string        `json:"initialTab"`
 	DefaultZoom   float64       `json:"defaultZoom"`
 	ZoomLevels    []float64     `json:"zoomLevels"`
@@ -149,6 +152,7 @@ func (a *API) Meta() AppMeta {
 		Arch:          runtime.GOARCH,
 		RepoURL:       RepoURL,
 		WebsiteURL:    WebsiteURL,
+		DelaURL:       DelaURL,
 		InitialTab:    a.initialTab,
 		DefaultZoom:   defaultZoom,
 		ZoomLevels:    zoomLevels,
@@ -399,6 +403,11 @@ func isAllowedExternalURL(rawURL string) (string, bool) {
 		host == "github.com"
 	if !allowed && WebsiteURL != "" {
 		if wu, err := url.Parse(WebsiteURL); err == nil && strings.EqualFold(wu.Hostname(), host) {
+			allowed = true
+		}
+	}
+	if !allowed && DelaURL != "" {
+		if du, err := url.Parse(DelaURL); err == nil && strings.EqualFold(du.Hostname(), host) {
 			allowed = true
 		}
 	}

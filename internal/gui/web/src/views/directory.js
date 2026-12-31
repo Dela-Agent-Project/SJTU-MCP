@@ -11,7 +11,10 @@ export function mountDirectory() {
     <div class="search-wrap">
       ${ICONS.search}
       <input id="directory-search" class="search-input" type="search" placeholder="筛选交大网址（课表、作业、录像、校历、图书馆…）" autocomplete="off" spellcheck="false" />
-      <button type="button" class="search-clear" id="btn-clear-search" hidden aria-label="清空">✕</button>
+      <span class="search-meta">
+        <span class="dir-count" id="directory-count"></span>
+        <button type="button" class="search-clear" id="btn-clear-search" hidden aria-label="清空">✕</button>
+      </span>
     </div>
     <div class="list" id="directory-list"></div>
   `;
@@ -49,6 +52,8 @@ export async function loadDirectory(query) {
 
 function renderDirectory() {
   const list = $("#directory-list");
+  const count = $("#directory-count");
+  if (count) count.textContent = `${state.directoryItems.length} 项`;
   if (!list) return;
   if (state.directoryItems.length === 0) {
     list.innerHTML = '<div class="empty-row">未找到匹配的校园网址</div>';
@@ -60,7 +65,7 @@ function renderDirectory() {
         <button type="button" class="row interactive dir-row" data-open-url="${esc(item.url)}">
           <span class="name">${esc(item.name)}</span>
           <span class="dir-url">${esc(item.url.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
-          <span class="pill-btn external" aria-hidden="true">${ICONS.globe}打开</span>
+          <span class="dir-open" aria-hidden="true"><span>打开</span>${ICONS.externalArrow}</span>
         </button>
       `
     )

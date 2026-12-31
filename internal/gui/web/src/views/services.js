@@ -1,12 +1,33 @@
 // Campus services view: grouped list with inline expandable connect & manage editors.
 import { api } from "../api.js";
 import { state } from "../store.js";
-import { $, esc, errText } from "../utils/dom.js";
+import { $, esc, errText, copyText } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
 let jumpToAgents = () => {};
+let pendingConfirm = null; // { id: string, action: "logout" | "revoke" } | null
+let confirmTimer = null;
+
+function clearConfirm() {
+  if (confirmTimer) {
+    clearTimeout(confirmTimer);
+    confirmTimer = null;
+  }
+  pendingConfirm = null;
+}
+
+function armConfirm(id, action) {
+  clearConfirm();
+  pendingConfirm = { id, action };
+  confirmTimer = setTimeout(() => {
+    pendingConfirm = null;
+    confirmTimer = null;
+    if (state.openService === id) renderServices();
+  }, 4000);
+  renderServices();
+}
 
 export function mountServices({ onJumpAgents }) {
   jumpToAgents = onJumpAgents;
@@ -26,6 +47,7 @@ export function mountServices({ onJumpAgents }) {
 
   const list = $("#services-list", host);
   list.addEventListener("click", handleListClick);
+  list.addEventListener("input", handleListInput);
   list.addEventListener("change", handleListChange);
   list.addEventListener("submit", handleListSubmit);
 
@@ -82,6 +104,7 @@ export function renderServices() {
       const subText = showErr ? st.message : svc.tags;
       const subClass = showErr ? (st.state === "unavailable" ? "sub err" : "sub warn") : "sub";
       const btnLabel = isConn ? "管理" : "连接";
+      const btnClass = isConn ? "pill-btn" : "pill-btn soft-primary";
 
       return `
         <div class="row interactive svc-row ${isConn ? "connected" : ""} ${isOpen ? "open" : ""}" data-svc-row="${esc(svc.id)}">
@@ -94,7 +117,7 @@ export function renderServices() {
             <div class="${subClass}">${esc(subText)}</div>
           </div>
           ${statusIndicatorHTML(st)}
-          <button type="button" class="pill-btn" data-toggle-svc="${esc(svc.id)}" aria-expanded="${isOpen}">
+          <button type="button" class="${btnClass}" data-toggle-svc="${esc(svc.id)}" aria-expanded="${isOpen}">
             <span>${btnLabel}</span>${ICONS.chev}
           </button>
         </div>
@@ -111,28 +134,59 @@ export function renderServices() {
 
 export function closeOpenService() {
   if (!state.openService || state.busyService) return false;
+  clearConfirm();
   state.openService = null;
   state.openServiceMode = "auto";
   renderServices();
   return true;
 }
 
+function renderTools(svc) {
+  return `
+    <div class="tool-panel">
+      <div class="tool-list-head">包含的只读 MCP 工具 · 点击名称复制</div>
+      <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
+        ${svc.tools
+          .map(
+            (tool) => `
+          <dt><code data-copy-tool="${esc(tool.name)}" title="点击复制工具名">${esc(tool.name)}</code></dt>
+          <dd>${esc(tool.description)}</dd>
+        `
+          )
+          .join("")}
+      </dl>
+    </div>
+  `;
+}
+
 function renderEditor(svc, st) {
   const connected = st?.state === "connected";
   const mode = state.openServiceMode === "connect" ? "connect" : connected ? "manage" : "connect";
   const msg = state.serviceMsg[svc.id];
-  const msgHTML = msg ? `<div class="ed-msg ${esc(msg.tone || "")}">${esc(msg.text)}</div>` : "";
+  const msgHTML = msg
+    ? `<div class="ed-msg ${esc(msg.tone || "")}">${msg.tone === "err" ? ICONS.alert : ""}<span>${esc(msg.text)}</span></div>`
+    : "";
   const busy = state.busyService === svc.id;
-  const tools = `
-    <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
-      ${svc.tools.map((tool) => `
-        <dt><code>${esc(tool.name)}</code></dt>
-        <dd>${esc(tool.description)}</dd>
-      `).join("")}
-    </dl>
-  `;
+  const tools = renderTools(svc);
+  const drafts = state.serviceDrafts;
 
   if (mode === "manage") {
+    const isConfirming = pendingConfirm?.id === svc.id;
+    const confirmAction = isConfirming ? pendingConfirm.action : "";
+    const rightControls = isConfirming
+      ? `
+          <button type="button" class="text-btn" data-ed-action="cancel-confirm" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>取消</button>
+          <button type="button" class="pill-btn danger-confirm" data-ed-action="confirm-${esc(confirmAction)}" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>${confirmAction === "revoke" ? "确认撤销" : "确认断开"}</button>
+        `
+      : `
+          ${
+            svc.id === "shuiyuan"
+              ? `<button type="button" class="text-btn danger" data-ed-action="ask-revoke" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>撤销远端授权</button>`
+              : ""
+          }
+          <button type="button" class="text-btn danger" data-ed-action="ask-logout" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>断开连接</button>
+        `;
+
     return `
       <div class="editor" data-editor="${esc(svc.id)}">
         ${tools}
@@ -140,12 +194,7 @@ function renderEditor(svc, st) {
         <div class="ed-bar">
           <button type="button" class="text-btn" data-ed-action="reconnect" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>重新连接</button>
           <div class="ed-bar-right">
-            ${
-              svc.id === "shuiyuan"
-                ? `<button type="button" class="text-btn danger" data-ed-action="revoke" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>撤销远端授权</button>`
-                : ""
-            }
-            <button type="button" class="text-btn danger" data-ed-action="logout" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>断开连接</button>
+            ${rightControls}
           </div>
         </div>
       </div>
@@ -173,8 +222,9 @@ function renderEditor(svc, st) {
     const openURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
     const linkText = isCanvas ? "打开 Canvas 账号设置" : "打开选课社区 API Key 页面";
     const hint = isCanvas
-      ? "在「已批准的集成」点击「+ 新访问令牌」生成个人令牌，粘贴到下方即可。"
-      : "登录后点击「新建 API Key」，把生成的密钥粘贴到下方即可。";
+      ? "在「已批准的集成」点击「+ 新访问令牌」生成后粘贴到下方。"
+      : "登录后点击「新建 API Key」，复制密钥粘贴到下方。";
+    const draftVal = drafts[svc.id] || "";
 
     return `
       <form class="editor" data-editor="${esc(svc.id)}" data-token-form="${esc(svc.id)}">
@@ -184,8 +234,8 @@ function renderEditor(svc, st) {
         </div>
         <div class="ed-row">
           <div class="pass-wrap">
-            <input class="ed-input" id="in-token-${esc(svc.id)}" type="password" placeholder="粘贴访问令牌" autocomplete="off" spellcheck="false" />
-            <button type="button" class="pass-eye" data-toggle-pass="in-token-${esc(svc.id)}" aria-label="显示或隐藏">${ICONS.eye}</button>
+            <input class="ed-input" id="in-token-${esc(svc.id)}" type="password" value="${esc(draftVal)}" placeholder="粘贴访问令牌" autocomplete="off" spellcheck="false" />
+            <button type="button" class="pass-eye" data-toggle-pass="in-token-${esc(svc.id)}" aria-label="显示或隐藏" aria-pressed="false">${ICONS.eye}</button>
           </div>
           <button type="submit" class="pill-btn primary" ${busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
           ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}">取消</button>` : ""}
@@ -210,7 +260,7 @@ function renderEditor(svc, st) {
           <button type="button" class="pill-btn external" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""}>${ICONS.globe}打开水源授权页</button>
           <span class="ed-note">点击「授权」后，复制页面返回的密文粘贴到下方。</span>
         </div>
-        <textarea class="ed-textarea" id="in-sy-cipher" placeholder="粘贴水源授权页返回的密文" spellcheck="false"></textarea>
+        <textarea class="ed-textarea" id="in-sy-cipher" placeholder="粘贴水源授权页返回的密文" spellcheck="false">${esc(drafts.shuiyuan || "")}</textarea>
         ${msgHTML}
         <div class="ed-bar">
           ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="shuiyuan">取消</button>' : "<span></span>"}
@@ -227,10 +277,10 @@ function renderEditor(svc, st) {
     <form class="editor" data-editor="mail" data-mail-form>
       <p class="ed-note">通过 TLS 只读 IMAP（<code>imap.sjtu.edu.cn:993</code>）查询，不改变已读状态。若已启用客户端专用密码，请填写专用密码。</p>
       <div class="ed-grid">
-        <input class="ed-input" id="in-mail-addr" type="email" placeholder="yourname@sjtu.edu.cn" autocomplete="username" spellcheck="false" />
+        <input class="ed-input" id="in-mail-addr" type="email" value="${esc(drafts.mailAddr || "")}" placeholder="yourname@sjtu.edu.cn" autocomplete="username" spellcheck="false" />
         <div class="pass-wrap">
-          <input class="ed-input" id="in-mail-pass" type="password" placeholder="邮箱密码" autocomplete="current-password" />
-          <button type="button" class="pass-eye" data-toggle-pass="in-mail-pass" aria-label="显示或隐藏">${ICONS.eye}</button>
+          <input class="ed-input" id="in-mail-pass" type="password" value="${esc(drafts.mailPass || "")}" placeholder="邮箱密码" autocomplete="current-password" />
+          <button type="button" class="pass-eye" data-toggle-pass="in-mail-pass" aria-label="显示或隐藏" aria-pressed="false">${ICONS.eye}</button>
         </div>
       </div>
       ${msgHTML}
@@ -247,6 +297,7 @@ function renderEditor(svc, st) {
 
 function toggleServiceRow(id) {
   if (state.busyService) return;
+  clearConfirm();
   if (state.openService === id) {
     state.openService = null;
     state.openServiceMode = "auto";
@@ -265,13 +316,20 @@ function revealEditor() {
   const row = $(".svc-row.open", view);
   const bounds = view.getBoundingClientRect();
   if (row.getBoundingClientRect().top < bounds.top || editor.getBoundingClientRect().bottom > bounds.bottom) {
-    row.scrollIntoView({ block: "start" });
+    row.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   const inp = editor.querySelector('input:not([type="checkbox"]), textarea');
   if (inp) setTimeout(() => inp.focus(), 20);
 }
 
 function handleListClick(e) {
+  const copyTool = e.target.closest("[data-copy-tool]");
+  if (copyTool) {
+    const name = copyTool.dataset.copyTool;
+    if (name) void copyText(name, `已复制 ${name}`);
+    return;
+  }
+
   const openUrlBtn = e.target.closest("[data-open-url]");
   if (openUrlBtn) {
     void api.openExternal(openUrlBtn.dataset.openUrl).catch((err) => showStatus(errText(err), "err"));
@@ -281,7 +339,11 @@ function handleListClick(e) {
   const eyeBtn = e.target.closest("[data-toggle-pass]");
   if (eyeBtn) {
     const inp = $(`#${eyeBtn.dataset.togglePass}`);
-    if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    if (inp) {
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      eyeBtn.setAttribute("aria-pressed", String(show));
+    }
     return;
   }
 
@@ -294,20 +356,31 @@ function handleListClick(e) {
   if (edBtn) {
     const { edAction, id } = edBtn.dataset;
     if (edAction === "reconnect") {
+      clearConfirm();
       state.openServiceMode = "connect";
       delete state.serviceMsg[id];
       renderServices();
       revealEditor();
     } else if (edAction === "back-manage") {
+      clearConfirm();
       state.openServiceMode = "auto";
       delete state.serviceMsg[id];
       renderServices();
       revealEditor();
     } else if (edAction === "login-teaching") {
       void runTeachingLogin();
-    } else if (edAction === "logout") {
+    } else if (edAction === "ask-logout") {
+      armConfirm(id, "logout");
+    } else if (edAction === "ask-revoke") {
+      armConfirm(id, "revoke");
+    } else if (edAction === "cancel-confirm") {
+      clearConfirm();
+      renderServices();
+    } else if (edAction === "confirm-logout") {
+      clearConfirm();
       void runLogout(id, false);
-    } else if (edAction === "revoke") {
+    } else if (edAction === "confirm-revoke") {
+      clearConfirm();
       void runLogout(id, true);
     }
     return;
@@ -315,6 +388,15 @@ function handleListClick(e) {
 
   const row = e.target.closest("[data-svc-row]");
   if (row) toggleServiceRow(row.dataset.svcRow);
+}
+
+function handleListInput(e) {
+  const { id, value } = e.target;
+  if (id === "in-token-canvas") state.serviceDrafts.canvas = value;
+  else if (id === "in-token-jcourse") state.serviceDrafts.jcourse = value;
+  else if (id === "in-sy-cipher") state.serviceDrafts.shuiyuan = value;
+  else if (id === "in-mail-addr") state.serviceDrafts.mailAddr = value;
+  else if (id === "in-mail-pass") state.serviceDrafts.mailPass = value;
 }
 
 function handleListChange(e) {
@@ -357,7 +439,9 @@ async function runTeachingLogin() {
 
 async function runTokenLogin(id) {
   if (state.busyService) return;
-  const token = $(`#in-token-${id}`)?.value.trim() || "";
+  const raw = $(`#in-token-${id}`)?.value ?? state.serviceDrafts[id] ?? "";
+  state.serviceDrafts[id] = raw;
+  const token = raw.trim();
   if (!token) {
     state.serviceMsg[id] = { tone: "err", text: "请先粘贴访问令牌" };
     renderServices();
@@ -370,6 +454,7 @@ async function runTokenLogin(id) {
   try {
     const res = await api.loginToken(id, token);
     state.serviceStates[id] = res;
+    state.serviceDrafts[id] = "";
     delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
@@ -397,7 +482,9 @@ async function runShuiyuanStart() {
 
 async function runShuiyuanComplete() {
   if (state.busyService) return;
-  const cipher = $("#in-sy-cipher")?.value.trim() || "";
+  const raw = $("#in-sy-cipher")?.value ?? state.serviceDrafts.shuiyuan ?? "";
+  state.serviceDrafts.shuiyuan = raw;
+  const cipher = raw.trim();
   if (!cipher) {
     state.serviceMsg.shuiyuan = { tone: "err", text: "请先粘贴水源授权密文" };
     renderServices();
@@ -410,6 +497,7 @@ async function runShuiyuanComplete() {
   try {
     const res = await api.completeShuiyuanAuth(cipher);
     state.serviceStates.shuiyuan = res;
+    state.serviceDrafts.shuiyuan = "";
     state.shuiyuanStarted = false;
     delete state.serviceMsg.shuiyuan;
     state.openService = null;
@@ -425,8 +513,11 @@ async function runShuiyuanComplete() {
 
 async function runMailLogin() {
   if (state.busyService) return;
-  const addr = $("#in-mail-addr")?.value.trim() || "";
-  const pass = $("#in-mail-pass")?.value || "";
+  const rawAddr = $("#in-mail-addr")?.value ?? state.serviceDrafts.mailAddr ?? "";
+  const pass = $("#in-mail-pass")?.value ?? state.serviceDrafts.mailPass ?? "";
+  state.serviceDrafts.mailAddr = rawAddr;
+  state.serviceDrafts.mailPass = pass;
+  const addr = rawAddr.trim();
   if (!addr || !pass) {
     state.serviceMsg.mail = { tone: "err", text: "请输入完整的 @sjtu.edu.cn 邮箱地址和密码" };
     renderServices();
@@ -438,6 +529,8 @@ async function runMailLogin() {
   try {
     const res = await api.loginMail(addr, pass);
     state.serviceStates.mail = res;
+    state.serviceDrafts.mailAddr = "";
+    state.serviceDrafts.mailPass = "";
     delete state.serviceMsg.mail;
     state.openService = null;
     state.openServiceMode = "auto";

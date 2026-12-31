@@ -279,6 +279,7 @@ func TestAPIOpenExternalAllowlist(t *testing.T) {
 		"https://course.sjtu.plus/api-key",
 		"https://shuiyuan.sjtu.edu.cn/tos",
 		"https://github.com/Dela-Agent-Project/SJTU-MCP",
+		"https://dela.changyo.me",
 	}
 	for _, u := range allowed {
 		if err := api.OpenExternal(u); err != nil {
@@ -440,9 +441,23 @@ func runLiveWebViewSmoke() error {
 					document.querySelectorAll('[data-pref-zoom]').length === 6 &&
 					document.querySelector('[data-pref-zoom].on')?.textContent === '125%' &&
 					document.querySelectorAll('[data-pref-accent]').length === 10 &&
-					document.querySelectorAll('#settings-panel .external svg').length === 2`)
+					document.querySelectorAll('[data-set-tab]').length === 3 &&
+					document.querySelectorAll('#settings-panel .external svg').length === 3`)
 				if err != nil || settingsOK != true || win.Page().ZoomFactor() != defaultZoom {
 					evalErr = fmt.Errorf("unexpected default settings: ok=%v, zoom=%v, error=%v", settingsOK, win.Page().ZoomFactor(), err)
+					return
+				}
+				shortcutsOK, err := win.Page().Eval(`(() => {
+					document.querySelector('[data-set-tab="shortcuts"]')?.click();
+					const panel = document.querySelector('#settings-panel');
+					const rows = panel?.querySelectorAll('.shortcut-row').length || 0;
+					const kbds = panel?.querySelectorAll('kbd').length || 0;
+					const editable = panel?.querySelectorAll('input, textarea, button').length || 0;
+					document.querySelector('[data-set-tab="general"]')?.click();
+					return rows >= 8 && kbds >= 10 && editable === 0;
+				})()`)
+				if err != nil || shortcutsOK != true {
+					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
 				toolsOK, err := win.Page().Eval(`(() => {
@@ -468,10 +483,13 @@ func runLiveWebViewSmoke() error {
 							_ = os.WriteFile(filepath.Join(captureDir, name), png, 0o600)
 						}
 					}
-					capture("01-settings-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('#nav button[data-tab="settings"]')?.click(); setTimeout(() => document.querySelector('[data-set-action="check-update"]')?.click(), 60);`)
-					capture("02-settings-dark-crimson.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-pref-accent="crimson"]')?.click();`)
-					capture("03-settings-diagnostics.png", `document.documentElement.dataset.theme='light'; document.querySelector('[data-pref-accent="graphite"]')?.click(); document.querySelector('[data-set-tab="diagnostics"]')?.click();`)
-					capture("04-services-blue.png", `document.querySelector('[data-pref-accent="blue"]')?.click(); document.querySelector('#nav button[data-tab="services"]')?.click(); setTimeout(() => document.querySelector('[data-svc-row="canvas"]')?.click(), 60);`)
+					capture("01-settings-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('#nav button[data-tab="settings"]')?.click(); document.querySelector('[data-set-tab="general"]')?.click(); document.querySelector('#view-settings').scrollTop = 0; setTimeout(() => document.querySelector('[data-set-action="check-update"]')?.click(), 60);`)
+					capture("01b-settings-general-bottom.png", `document.querySelector('#view-settings').scrollTop = 9999;`)
+					capture("01c-settings-shortcuts-light.png", `document.querySelector('[data-set-tab="shortcuts"]')?.click(); document.querySelector('#view-settings').scrollTop = 0;`)
+					capture("02-settings-dark-crimson.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-set-tab="general"]')?.click(); document.querySelector('#view-settings').scrollTop = 0; setTimeout(() => document.querySelector('[data-pref-accent="crimson"]')?.click(), 40);`)
+					capture("02b-settings-dark-ack.png", `document.querySelector('#view-settings').scrollTop = 9999;`)
+					capture("03-settings-diagnostics.png", `document.documentElement.dataset.theme='light'; document.querySelector('#view-settings').scrollTop = 0; document.querySelector('[data-pref-accent="graphite"]')?.click(); document.querySelector('[data-set-tab="diagnostics"]')?.click();`)
+					capture("04-services-blue.png", `document.querySelector('#nav button[data-tab="services"]')?.click(); setTimeout(() => document.querySelector('[data-svc-row="canvas"]')?.click(), 60);`)
 				}
 			}()
 		})

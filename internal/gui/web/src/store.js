@@ -42,6 +42,13 @@ export const state = {
   openService: null,
   openServiceMode: "auto", // "auto" | "connect"
   serviceMsg: {},
+  serviceDrafts: {
+    canvas: "",
+    jcourse: "",
+    shuiyuan: "",
+    mailAddr: "",
+    mailPass: "",
+  },
   shuiyuanAgreed: false,
   shuiyuanStarted: false,
   busyService: null,

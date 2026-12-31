@@ -19,25 +19,42 @@ export function mountAgents() {
 
     <div class="list" id="agents-list"></div>
 
-    <div class="section-head">
-      <span class="label">手动配置</span>
-      <button type="button" class="text-btn" id="btn-copy-snippet">复制 JSON</button>
+    <div class="code-card">
+      <div class="code-card-head">
+        <span class="label">手动配置 JSON</span>
+        <button type="button" class="text-btn" id="btn-copy-snippet">${ICONS.copy}<span>复制</span></button>
+      </div>
+      <pre class="code-box" id="config-snippet"></pre>
     </div>
-    <pre class="code-box" id="config-snippet"></pre>
   `;
 
   const list = $("#agents-list", host);
   list.addEventListener("click", (e) => {
-    if (e.target.closest("#btn-fold-agents")) {
-      state.agentsFoldOpen = !state.agentsFoldOpen;
+    const foldBtn = e.target.closest("#btn-fold-agents");
+    if (!foldBtn) return;
+    state.agentsFoldOpen = !state.agentsFoldOpen;
+    const wrap = $("#agents-fold-wrap");
+    const label = foldBtn.querySelector("[data-fold-label]");
+    const undetectedCount = state.agents.filter((a) => !a.detected).length;
+    foldBtn.setAttribute("aria-expanded", String(state.agentsFoldOpen));
+    if (label) {
+      label.textContent = state.agentsFoldOpen
+        ? "收起未检测到的客户端"
+        : `显示其他 ${undetectedCount} 款未检测到的客户端`;
+    }
+    if (wrap) {
+      wrap.classList.toggle("open", state.agentsFoldOpen);
+    } else {
       renderAgents();
     }
   });
+
   list.addEventListener("change", (e) => {
     const cb = e.target.closest('input[type="checkbox"][data-agent]');
     if (!cb) return;
     if (cb.checked) state.selectedAgents.add(cb.dataset.agent);
     else state.selectedAgents.delete(cb.dataset.agent);
+    cb.closest(".agent-row")?.classList.toggle("selected", cb.checked);
     syncImportButton();
   });
 
@@ -96,7 +113,7 @@ function renderAgentRow(agent) {
     : `<div class="sub mono" title="${esc(agent.file)}">${esc(agent.file)}</div>`;
 
   return `
-    <label class="row interactive agent-row">
+    <label class="row interactive agent-row ${checked ? "selected" : ""}">
       <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} />
       <div class="who">
         <div class="name">${esc(agent.name)}</div>
@@ -124,10 +141,10 @@ export function renderAgents() {
   if (undetected.length > 0) {
     html += `
       <button type="button" class="fold-btn" id="btn-fold-agents" aria-expanded="${state.agentsFoldOpen}">
-        <span>${state.agentsFoldOpen ? "收起未检测到的客户端" : `显示其他 ${undetected.length} 款未检测到的客户端`}</span>
+        <span data-fold-label>${state.agentsFoldOpen ? "收起未检测到的客户端" : `显示其他 ${undetected.length} 款未检测到的客户端`}</span>
         ${ICONS.chevDown}
       </button>
-      <div class="fold-wrap ${state.agentsFoldOpen ? "open" : ""}">
+      <div class="fold-wrap ${state.agentsFoldOpen ? "open" : ""}" id="agents-fold-wrap">
         <div class="fold-inner">
           ${undetected.map(renderAgentRow).join("")}
         </div>

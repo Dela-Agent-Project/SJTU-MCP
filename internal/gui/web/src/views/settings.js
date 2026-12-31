@@ -4,13 +4,14 @@ import { state, THEMES, ACCENTS, applyTheme, applyAccent, applyZoom } from "../s
 import { $, esc, errText, copyText } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 import { showStatus } from "../components/status.js";
-import { setRefreshing } from "../components/header.js";
+import { setRefreshing, positionThumb } from "../components/header.js";
 
 export function mountSettings() {
   const host = $("#view-settings");
   host.innerHTML = `
     <div class="choice-seg sub-tabs" role="tablist" aria-label="设置分区">
       <button type="button" role="tab" id="set-general" data-set-tab="general" aria-controls="settings-panel">通用</button>
+      <button type="button" role="tab" id="set-shortcuts" data-set-tab="shortcuts" aria-controls="settings-panel">快捷键</button>
       <button type="button" role="tab" id="set-diagnostics" data-set-tab="diagnostics" aria-controls="settings-panel">环境诊断</button>
     </div>
     <div id="settings-panel" role="tabpanel"></div>
@@ -45,6 +46,32 @@ export async function loadDoctor() {
   }
 }
 
+function syncPreferenceControls() {
+  const panel = $("#settings-panel");
+  if (!panel) return false;
+  const themeButtons = panel.querySelectorAll("[data-pref-theme]");
+  const accentButtons = panel.querySelectorAll("[data-pref-accent]");
+  const zoomButtons = panel.querySelectorAll("[data-pref-zoom]");
+  if (!themeButtons.length || !accentButtons.length || !zoomButtons.length) return false;
+
+  themeButtons.forEach((btn) => {
+    const on = btn.dataset.prefTheme === state.prefs.theme;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  accentButtons.forEach((btn) => {
+    const on = btn.dataset.prefAccent === state.prefs.accent;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  zoomButtons.forEach((btn) => {
+    const on = Number(btn.dataset.prefZoom) === state.prefs.zoom;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  return true;
+}
+
 export function renderSettings() {
   const panel = $("#settings-panel");
   if (!panel) return;
@@ -56,7 +83,13 @@ export function renderSettings() {
     btn.tabIndex = selected ? 0 : -1;
   });
   panel.setAttribute("aria-labelledby", `set-${settingsTab}`);
-  panel.innerHTML = settingsTab === "general" ? renderGeneralTab(meta) : renderDiagnosticsTab(meta);
+  if (settingsTab === "shortcuts") {
+    panel.innerHTML = renderShortcutsTab(meta);
+  } else if (settingsTab === "diagnostics") {
+    panel.innerHTML = renderDiagnosticsTab(meta);
+  } else {
+    panel.innerHTML = renderGeneralTab(meta);
+  }
 }
 
 function renderGeneralTab(meta) {
@@ -107,7 +140,7 @@ function renderGeneralTab(meta) {
       <div class="row pref-row">
         <div class="who">
           <div class="name">界面缩放</div>
-          <div class="sub">${modifier} + / − 调整，${modifier} + 0 重置</div>
+          <div class="sub"><kbd>${modifier}</kbd> <kbd>+</kbd> / <kbd>−</kbd> 调整，<kbd>${modifier}</kbd> <kbd>0</kbd> 重置</div>
         </div>
         <div class="choice-seg zoom-pick" role="group" aria-label="界面缩放">${zoomButtons}</div>
       </div>
@@ -124,36 +157,108 @@ function renderGeneralTab(meta) {
         <div class="head-actions">
           ${
             state.updateInfo?.available && state.updateInfo?.downloadUrl
-              ? `<button type="button" class="pill-btn external" data-set-action="open-download">${ICONS.globe}下载 v${esc(state.updateInfo.latestVersion)}</button>`
+              ? `<button type="button" class="pill-btn primary" data-set-action="open-download">${ICONS.download}<span>下载 v${esc(state.updateInfo.latestVersion)}</span></button>`
               : ""
           }
-          <button type="button" class="pill-btn" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
-            ${state.checkingUpdate ? "检查中…" : "检查更新"}
+          <button type="button" class="pill-btn ${state.checkingUpdate ? "btn-spin" : ""}" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
+            ${state.checkingUpdate ? `${ICONS.refresh}<span>检查中…</span>` : "<span>检查更新</span>"}
           </button>
         </div>
       </div>
 
-      <div class="row pref-row">
+      <div class="row pref-row link-row">
         <div class="who">
           <div class="name">官方网站</div>
           <div class="sub">${esc(websiteSub)}</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-website" ${hasWebsite ? "" : "disabled"} title="${hasWebsite ? "在默认浏览器打开官网" : "官网上线后将在此开放直达"}">
-          ${ICONS.globe}打开官网
+          ${ICONS.globe}<span>打开官网</span>
         </button>
       </div>
 
-      <div class="row pref-row">
+      <div class="row pref-row link-row">
         <div class="who">
           <div class="name">开源仓库</div>
           <div class="sub mono">${esc(repoLabel)}</div>
         </div>
-        <button type="button" class="pill-btn external" data-set-action="open-repo">${ICONS.globe}打开仓库</button>
+        <button type="button" class="pill-btn external" data-set-action="open-repo">${ICONS.globe}<span>打开仓库</span></button>
+      </div>
+    </div>
+
+    <div class="section-head"><span class="label">鸣谢</span></div>
+    <div class="list">
+      <div class="row pref-row link-row">
+        <span class="ack-mark" aria-hidden="true">
+          <img class="img-light" src="/assets/dela-mark-light.png" alt="" width="34" height="34" />
+          <img class="img-dark" src="/assets/dela-mark-dark.png" alt="" width="34" height="34" />
+        </span>
+        <div class="who">
+          <div class="name">Dela</div>
+          <div class="sub">专为交大在校生打造的开源桌面 Agent · dela.changyo.me</div>
+        </div>
+        <button type="button" class="pill-btn external" data-set-action="open-dela" title="在默认浏览器打开 Dela 官网">
+          ${ICONS.globe}<span>访问官网</span>
+        </button>
       </div>
     </div>
 
     <p class="after-note">上海交通大学校园服务本地 MCP Server（非官方）· 凭据仅加密存于本机钥匙串。</p>
   `;
+}
+
+function renderShortcutsTab(meta) {
+  const modifier = meta?.os === "darwin" ? "⌘" : "Ctrl";
+  const groups = [
+    {
+      title: "导航与视图",
+      items: [
+        { label: "切换到校园服务", combos: [[modifier, "1"]] },
+        { label: "切换到 AI 助手", combos: [[modifier, "2"]] },
+        { label: "切换到校园网址", combos: [[modifier, "3"]] },
+        { label: "切换到设置", combos: [[modifier, "4"], [modifier, ","]] },
+        { label: "切换导航或设置标签", note: "聚焦标签栏时", combos: [["←", "→"]] },
+      ],
+    },
+    {
+      title: "显示与交互",
+      items: [
+        { label: "放大界面", combos: [[modifier, "+"]] },
+        { label: "缩小界面", combos: [[modifier, "−"]] },
+        { label: "重置界面缩放", combos: [[modifier, "0"]] },
+        { label: "聚焦校园网址搜索", note: "在校园网址页", combos: [["/"], [modifier, "K"]] },
+        { label: "收起已展开的服务面板", combos: [["Esc"]] },
+      ],
+    },
+  ];
+
+  return groups
+    .map(
+      (g) => `
+        <div class="section-head"><span class="label">${esc(g.title)}</span></div>
+        <div class="list">
+          ${g.items
+            .map((item) => {
+              const keysHTML = item.combos
+                .map(
+                  (combo) =>
+                    `<span class="shortcut-combo">${combo.map((k) => `<kbd>${esc(k)}</kbd>`).join("")}</span>`
+                )
+                .join('<span class="key-sep">/</span>');
+              return `
+                <div class="row shortcut-row">
+                  <div class="who">
+                    <div class="name">${esc(item.label)}</div>
+                    ${item.note ? `<div class="sub">${esc(item.note)}</div>` : ""}
+                  </div>
+                  <div class="shortcut-keys">${keysHTML}</div>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      `
+    )
+    .join("");
 }
 
 function renderDiagnosticsTab(meta) {
@@ -193,17 +298,17 @@ function renderDiagnosticsTab(meta) {
       <div class="row kv-row">
         <span class="kv-k">程序路径</span>
         <code class="kv-v">${esc(cmd)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(cmd)}">复制</button>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(cmd)}">${ICONS.copy}<span>复制</span></button>
       </div>
       <div class="row kv-row">
         <span class="kv-k">MCP 命令</span>
         <code class="kv-v">${esc(mcpCmd)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(mcpCmd)}">复制</button>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(mcpCmd)}">${ICONS.copy}<span>复制</span></button>
       </div>
       <div class="row kv-row">
         <span class="kv-k">数据目录</span>
         <code class="kv-v">${esc(dataHome)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(dataHome)}">复制</button>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(dataHome)}">${ICONS.copy}<span>复制</span></button>
       </div>
     </div>
   `;
@@ -223,14 +328,14 @@ async function handleSettingsClick(e) {
   const themeBtn = e.target.closest("[data-pref-theme]");
   if (themeBtn) {
     applyTheme(themeBtn.dataset.prefTheme, true);
-    renderSettings();
+    if (!syncPreferenceControls()) renderSettings();
     return;
   }
 
   const accentBtn = e.target.closest("[data-pref-accent]");
   if (accentBtn) {
     applyAccent(accentBtn.dataset.prefAccent, true);
-    renderSettings();
+    if (!syncPreferenceControls()) renderSettings();
     return;
   }
 
@@ -238,7 +343,8 @@ async function handleSettingsClick(e) {
   if (zoomBtn) {
     try {
       const applied = await applyZoom(Number(zoomBtn.dataset.prefZoom), true);
-      renderSettings();
+      positionThumb(true);
+      if (!syncPreferenceControls()) renderSettings();
       showStatus(`缩放已设为 ${Math.round(applied * 100)}%`);
     } catch (err) {
       showStatus(errText(err), "err");
@@ -274,6 +380,9 @@ async function handleSettingsClick(e) {
     if (dl) void api.openExternal(dl).catch((err) => showStatus(errText(err), "err"));
   } else if (action === "open-website") {
     void api.openWebsite().catch((err) => showStatus(errText(err), "err"));
+  } else if (action === "open-dela") {
+    const dela = state.meta?.delaUrl || "https://dela.changyo.me";
+    void api.openExternal(dela).catch((err) => showStatus(errText(err), "err"));
   } else if (action === "open-repo") {
     const repo = state.meta?.repoUrl;
     if (repo) void api.openExternal(repo).catch((err) => showStatus(errText(err), "err"));

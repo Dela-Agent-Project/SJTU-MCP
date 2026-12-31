@@ -9,6 +9,8 @@ const TABS = [
   { id: "settings", label: "设置" },
 ];
 
+let navObserver = null;
+
 export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
   const host = $("#app-header");
   host.innerHTML = `
@@ -21,7 +23,7 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
       <span class="thumb" id="nav-thumb" aria-hidden="true"></span>
       ${TABS.map(
         (t, i) =>
-          `<button type="button" role="tab" data-tab="${t.id}" class="${i === 0 ? "on" : ""}" aria-selected="${i === 0}">${t.label}</button>`
+          `<button type="button" role="tab" data-tab="${t.id}" class="${i === 0 ? "on" : ""}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${t.label}</button>`
       ).join("")}
     </nav>
 
@@ -35,12 +37,35 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
     </div>
   `;
 
+  const nav = $("#nav");
   $$("#nav button[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => onTab(btn.dataset.tab));
   });
+  nav.addEventListener("keydown", (e) => {
+    const buttons = Array.from(nav.querySelectorAll("button[data-tab]"));
+    const idx = buttons.indexOf(e.target);
+    if (idx === -1) return;
+    let nextIdx = -1;
+    if (e.key === "ArrowLeft") nextIdx = (idx - 1 + buttons.length) % buttons.length;
+    else if (e.key === "ArrowRight") nextIdx = (idx + 1) % buttons.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = buttons.length - 1;
+    if (nextIdx === -1) return;
+    e.preventDefault();
+    buttons[nextIdx].focus();
+    buttons[nextIdx].click();
+  });
+
   $("#btn-refresh").addEventListener("click", onRefresh);
   $("#btn-theme").addEventListener("click", onToggleTheme);
   window.addEventListener("resize", () => positionThumb(true));
+
+  if (typeof ResizeObserver !== "undefined") {
+    navObserver?.disconnect();
+    navObserver = new ResizeObserver(() => positionThumb(true));
+    navObserver.observe(nav);
+  }
+  document.fonts?.ready?.then(() => positionThumb(true));
 }
 
 export function setActiveNav(tab, still = false) {
@@ -48,6 +73,7 @@ export function setActiveNav(tab, still = false) {
     const on = btn.dataset.tab === tab;
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-selected", String(on));
+    btn.tabIndex = on ? 0 : -1;
   });
   positionThumb(still);
 }
@@ -65,4 +91,9 @@ export function positionThumb(still = false) {
 export function setRefreshing(spinning) {
   const btn = $("#btn-refresh");
   if (btn) btn.classList.toggle("spin", spinning);
+}
+
+export function setHeaderScrolled(scrolled) {
+  const host = $("#app-header");
+  if (host) host.classList.toggle("scrolled", Boolean(scrolled));
 }
