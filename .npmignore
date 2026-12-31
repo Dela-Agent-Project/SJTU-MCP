@@ -1,6 +1,0 @@
-.env
-.env.*
-.npmrc
-.npm-session/
-*.log
-*.tgz

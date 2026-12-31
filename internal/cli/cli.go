@@ -1,0 +1,906 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"golang.org/x/term"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/webview"
+)
+
+// IO configures input/output streams and optional hooks for testing CLI behavior.
+type IO struct {
+	Stdin         io.Reader
+	Stdout        io.Writer
+	Stderr        io.Writer
+	IsTTY         func() bool
+	TeachingLogin func(ctx context.Context, svc *services.Client, onStep func(string, bool)) error
+}
+
+func (ioCfg *IO) defaults() IO {
+	out := IO{
+		Stdin:         os.Stdin,
+		Stdout:        os.Stdout,
+		Stderr:        os.Stderr,
+		TeachingLogin: webview.LoginTeachingStandalone,
+	}
+	if ioCfg != nil {
+		if ioCfg.Stdin != nil {
+			out.Stdin = ioCfg.Stdin
+		}
+		if ioCfg.Stdout != nil {
+			out.Stdout = ioCfg.Stdout
+		}
+		if ioCfg.Stderr != nil {
+			out.Stderr = ioCfg.Stderr
+		}
+		if ioCfg.IsTTY != nil {
+			out.IsTTY = ioCfg.IsTTY
+		}
+		if ioCfg.TeachingLogin != nil {
+			out.TeachingLogin = ioCfg.TeachingLogin
+		}
+	}
+	if out.IsTTY == nil {
+		out.IsTTY = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+	}
+	return out
+}
+
+// HelpText returns top-level CLI usage documentation.
+func HelpText() string {
+	return fmt.Sprintf(`sjtu-mcp %s  上海交通大学校园服务 · GUI + CLI + stdio MCP（非官方）
+
+  sjtu-mcp           直接运行打开桌面引导界面；管道连接时自动提供 stdio MCP 服务
+  gui                打开桌面引导界面
+  install            打开桌面界面并直达「接入 AI 助手」导入页
+  mcp                显式以 stdio 模式启动本地 MCP Server
+  search [关键词]    搜索校园网址，省略关键词列出全部
+  login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
+  status [服务]       在线检查指定服务或全部服务
+  timetable          查询本人本科课表，默认本学期
+  canvas             查课程、作业、公告和文件
+  jcourse            查课程、点评和教师
+  shuiyuan           查看分类、主题、楼层和搜索
+  mail               在线查询邮件、阅读和下载附件
+  logout [服务]       清除指定服务的本机凭据，省略时退出全部
+  doctor             检查本地目录、系统钥匙串和系统 WebView
+  config             输出可直接复制到 Agent 客户端的 MCP JSON 配置
+
+服务名   teaching / canvas / jcourse / shuiyuan / mail
+  sjtu-mcp login canvas
+  sjtu-mcp canvas courses --query 数学
+  sjtu-mcp jcourse courses --query 数据结构
+  sjtu-mcp shuiyuan search --query 图书馆
+  sjtu-mcp mail search --unread --limit 5
+  sjtu-mcp mail --help        查看某个服务的子命令与参数
+  login <服务> --stdin        从管道读入凭据（教务网除外）
+  logout shuiyuan --revoke    同时撤销水源的远端授权
+
+查课示例
+  sjtu-mcp timetable --today
+  sjtu-mcp timetable --week next
+  sjtu-mcp timetable --date 2026-12-31
+  sjtu-mcp timetable --week 3 --weekday 2
+  sjtu-mcp timetable --semester 2026-2027-1
+
+通用参数
+  --json                 输出结构化 JSON
+  -h, --help             查看用法
+  -v, --version          查看版本
+
+请仅在学校官方页面或本机登录提示中输入凭据，勿将密码、密钥或 Cookie 发给助手。`, core.Version)
+}
+
+var (
+	digitsOnly   = regexp.MustCompile(`^\d+$`)
+	oneTwoDigits = regexp.MustCompile(`^\d{1,2}$`)
+)
+
+type parsedFlags struct {
+	positionals []string
+	values      map[string]string
+	bools       map[string]bool
+}
+
+func parseStrictFlags(args []string, valueFlags, boolFlags map[string]bool) (parsedFlags, error) {
+	res := parsedFlags{
+		values: map[string]string{},
+		bools:  map[string]bool{},
+	}
+	seen := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "-h" {
+			arg = "--help"
+		} else if arg == "-v" {
+			arg = "--version"
+		}
+		if strings.HasPrefix(arg, "--") {
+			name := arg[2:]
+			var inlineVal string
+			hasInline := false
+			if eq := strings.IndexByte(name, '='); eq >= 0 {
+				inlineVal = name[eq+1:]
+				name = name[:eq]
+				hasInline = true
+			}
+			if seen[name] {
+				return res, core.NewFailure(core.ErrUsage)
+			}
+			if boolFlags[name] {
+				if hasInline {
+					return res, core.NewFailure(core.ErrUsage)
+				}
+				seen[name] = true
+				res.bools[name] = true
+				continue
+			}
+			if valueFlags[name] {
+				val := inlineVal
+				if !hasInline {
+					if i+1 >= len(args) {
+						return res, core.NewFailure(core.ErrUsage)
+					}
+					i++
+					val = args[i]
+				}
+				seen[name] = true
+				res.values[name] = val
+				continue
+			}
+			return res, core.NewFailure(core.ErrUsage)
+		}
+		if strings.HasPrefix(arg, "-") && len(arg) > 1 {
+			return res, core.NewFailure(core.ErrUsage)
+		}
+		res.positionals = append(res.positionals, arg)
+	}
+	return res, nil
+}
+
+func writeOut(w io.Writer, asJSON bool, data any, text string) error {
+	if asJSON {
+		b, err := json.Marshal(data)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(w, string(b))
+		return err
+	}
+	_, err := fmt.Fprintln(w, text)
+	return err
+}
+
+// Run executes a non-GUI, non-MCP CLI command and returns an exit code (0 or 1).
+func Run(ctx context.Context, svc *services.Client, args []string, ioCfg *IO) int {
+	streams := ioCfg.defaults()
+	asJSON := false
+	for _, a := range args {
+		if a == "--json" {
+			asJSON = true
+			break
+		}
+	}
+	code, err := dispatch(ctx, svc, args, streams)
+	if err != nil {
+		f := core.SafeFailure(err)
+		if asJSON {
+			b, _ := json.Marshal(map[string]any{"error": f})
+			_, _ = fmt.Fprintln(streams.Stdout, string(b))
+		} else {
+			_, _ = fmt.Fprintln(streams.Stderr, f.Message)
+		}
+		return 1
+	}
+	return code
+}
+
+func dispatch(ctx context.Context, svc *services.Client, args []string, streams IO) (int, error) {
+	if len(args) == 0 {
+		return 0, writeOut(streams.Stdout, false, nil, HelpText())
+	}
+	cmd := args[0]
+	switch cmd {
+	case "-h", "--help", "help":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		h := HelpText()
+		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	case "-v", "--version":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "version": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
+	case "canvas", "jcourse", "shuiyuan", "mail":
+		return 0, runServiceSubcommand(ctx, svc, args, streams)
+	case "search":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
+		if err != nil {
+			return 1, err
+		}
+		if pf.bools["help"] {
+			h := HelpText()
+			return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+		}
+		found := services.SearchDirectory(strings.Join(pf.positionals, " "))
+		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]any{"services": found}, services.FormatDirectory(found))
+	case "config":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "local": true, "help": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		spec := core.ServerCommand()
+		cfg := map[string]any{
+			"mcpServers": map[string]any{
+				"sjtu": spec,
+			},
+		}
+		pretty, _ := json.MarshalIndent(cfg, "", "  ")
+		return 0, writeOut(streams.Stdout, pf.bools["json"], cfg, string(pretty))
+	case "doctor":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		report := webview.RunDoctor(svc.Store)
+		lines := make([]string, 0, len(report.Checks))
+		for _, c := range report.Checks {
+			mark := "[失败]"
+			if c.OK {
+				mark = "[通过]"
+			}
+			lines = append(lines, fmt.Sprintf("%s %s  %s", mark, c.Label, c.Message))
+		}
+		exitCode := 0
+		if !report.OK {
+			exitCode = 1
+		}
+		return exitCode, writeOut(streams.Stdout, pf.bools["json"], report, strings.Join(lines, "\n"))
+	case "status":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
+		if err != nil || len(pf.positionals) > 1 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		if len(pf.positionals) == 1 {
+			id, ok := core.ParseService(pf.positionals[0])
+			if !ok {
+				return 1, core.NewFailure(core.ErrUsage)
+			}
+			st := svc.CheckService(ctx, id)
+			exitCode := 0
+			if st.State == "expired" || st.State == "unavailable" {
+				exitCode = 1
+			}
+			return exitCode, writeOut(streams.Stdout, pf.bools["json"], st, services.FormatStatusLines([]services.ServiceState{st}))
+		}
+		summary := svc.CheckAllServices(ctx)
+		exitCode := 0
+		for _, item := range summary.Services {
+			if item.State == "expired" || item.State == "unavailable" {
+				exitCode = 1
+				break
+			}
+		}
+		return exitCode, writeOut(streams.Stdout, pf.bools["json"], summary, services.FormatStatusLines(summary.Services))
+	case "logout":
+		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "revoke": true, "help": true})
+		if err != nil || len(pf.positionals) > 1 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		var target core.Service
+		if len(pf.positionals) == 1 {
+			var ok bool
+			target, ok = core.ParseService(pf.positionals[0])
+			if !ok {
+				return 1, core.NewFailure(core.ErrUsage)
+			}
+		}
+		if pf.bools["revoke"] && target != core.ServiceShuiyuan {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		if pf.bools["revoke"] {
+			if err := svc.RevokeAndLogoutShuiyuan(ctx); err != nil {
+				return 1, err
+			}
+			return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "signed_out"}, "已撤销水源授权并清除本机登录状态。")
+		}
+		if err := svc.Store.Logout(ctx, target, ""); err != nil {
+			return 1, err
+		}
+		scope := "全部服务"
+		if target != "" {
+			scope = core.ServiceNames[target]
+		}
+		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "signed_out"},
+			fmt.Sprintf("已清除%s的本机登录状态。学校和其他应用的会话保持不变。", scope))
+	case "login":
+		return 0, runLoginCommand(ctx, svc, args[1:], streams)
+	case "timetable":
+		return 0, runTimetableCommand(ctx, svc, args[1:], streams)
+	default:
+		return 1, core.NewFailure(core.ErrUsage)
+	}
+}
+
+func runLoginCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
+	pf, err := parseStrictFlags(args, nil, map[string]bool{"json": true, "stdin": true, "help": true})
+	if err != nil || len(pf.positionals) > 1 {
+		return core.NewFailure(core.ErrUsage)
+	}
+	target := core.ServiceTeaching
+	if len(pf.positionals) == 1 {
+		var ok bool
+		target, ok = core.ParseService(pf.positionals[0])
+		if !ok {
+			return core.NewFailure(core.ErrUsage)
+		}
+	}
+	if target == core.ServiceTeaching {
+		if pf.bools["stdin"] {
+			return core.NewFailure(core.ErrUsage)
+		}
+		if !pf.bools["json"] {
+			_, _ = fmt.Fprintln(streams.Stderr, "正在打开系统原生 WebView 窗口。请仅在学校官方页面输入 jAccount 凭据。")
+		}
+		if err := streams.TeachingLogin(ctx, svc, func(step string, _ bool) {
+			if !pf.bools["json"] {
+				_, _ = fmt.Fprintln(streams.Stderr, step)
+			}
+		}); err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected"}, "已连接教学信息服务网。\n试试 sjtu-mcp timetable --today")
+	}
+
+	useStdin := pf.bools["stdin"]
+	isTTY := streams.IsTTY()
+	if isTTY == useStdin {
+		return core.NewFailure(core.ErrTerminal)
+	}
+	if err := svc.Store.CheckDirectory(); err != nil {
+		return err
+	}
+	if err := svc.Store.CheckKeychain(); err != nil {
+		return err
+	}
+
+	var ch *services.ShuiyuanChallenge
+	if target == core.ServiceShuiyuan {
+		ch, err = services.NewShuiyuanAuthorization()
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(streams.Stderr, "水源要求非官方客户端取得社区书面许可。请阅读 https://shuiyuan.sjtu.edu.cn/tos ，仅在已获许可时打开下方链接，核对 sjtu-mcp 只申请读取权限。")
+		_, _ = fmt.Fprintln(streams.Stderr, "如需撤销远端授权，请在本机退出或换号前运行 sjtu-mcp logout shuiyuan --revoke。")
+		_, _ = fmt.Fprintln(streams.Stderr, ch.URL)
+	} else if !useStdin {
+		switch target {
+		case core.ServiceCanvas:
+			_, _ = fmt.Fprintln(streams.Stderr, "仅供本人在本机使用。打开 https://oc.sjtu.edu.cn/profile/settings 获取自己的访问令牌。")
+		case core.ServiceJCourse:
+			_, _ = fmt.Fprintln(streams.Stderr, "请在 https://course.sjtu.plus/api-key 创建个人 API Key。")
+		case core.ServiceMail:
+			_, _ = fmt.Fprintln(streams.Stderr, "连接 mail.sjtu.edu.cn 的加密收信服务。若学校要求专用密码，请使用邮件客户端专用密码。")
+		}
+	}
+
+	expectedLines := 1
+	if target == core.ServiceMail {
+		expectedLines = 2
+	}
+	var inputs []string
+	if useStdin {
+		inputs, err = readExactLines(streams.Stdin, expectedLines)
+		if err != nil {
+			return err
+		}
+	} else {
+		switch target {
+		case core.ServiceMail:
+			addr, err := readHiddenPrompt(streams.Stderr, "交大邮箱地址")
+			if err != nil {
+				return err
+			}
+			pass, err := readHiddenPrompt(streams.Stderr, "邮箱密码")
+			if err != nil {
+				return err
+			}
+			inputs = []string{addr, pass}
+		case core.ServiceShuiyuan:
+			val, err := readHiddenPrompt(streams.Stderr, "授权页面显示的密文")
+			if err != nil {
+				return err
+			}
+			inputs = []string{val}
+		case core.ServiceCanvas:
+			val, err := readHiddenPrompt(streams.Stderr, "Canvas 访问令牌")
+			if err != nil {
+				return err
+			}
+			inputs = []string{val}
+		case core.ServiceJCourse:
+			val, err := readHiddenPrompt(streams.Stderr, "选课社区 API Key")
+			if err != nil {
+				return err
+			}
+			inputs = []string{val}
+		}
+	}
+
+	switch target {
+	case core.ServiceCanvas, core.ServiceJCourse:
+		err = svc.LoginToken(ctx, target, inputs[0])
+	case core.ServiceShuiyuan:
+		err = svc.LoginShuiyuan(ctx, ch, inputs[0])
+	case core.ServiceMail:
+		err = svc.LoginMail(ctx, inputs[0], inputs[1])
+	}
+	if err != nil {
+		return err
+	}
+	return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
+		fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+}
+
+func readExactLines(r io.Reader, expected int) ([]string, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, 16385))
+	if err != nil || len(raw) > 16384 {
+		return nil, core.NewFailure(core.ErrInvalidCredential)
+	}
+	text := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	var lines []string
+	sc := bufio.NewScanner(strings.NewReader(text))
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	if len(lines) != expected {
+		return nil, core.NewFailure(core.ErrInvalidCredential)
+	}
+	return lines, nil
+}
+
+func readHiddenPrompt(stderr io.Writer, label string) (string, error) {
+	_, _ = fmt.Fprintf(stderr, "%s（输入不显示）  ", label)
+	raw, err := term.ReadPassword(int(os.Stdin.Fd()))
+	_, _ = fmt.Fprintln(stderr)
+	if err != nil {
+		return "", core.NewFailure(core.ErrCancelled)
+	}
+	return string(raw), nil
+}
+
+func runTimetableCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
+	pf, err := parseStrictFlags(
+		args,
+		map[string]bool{"semester": true, "week": true, "weekday": true, "date": true},
+		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true},
+	)
+	if err != nil || len(pf.positionals) > 0 {
+		return core.NewFailure(core.ErrUsage)
+	}
+	if pf.bools["help"] {
+		h := HelpText()
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	}
+	dateCount := 0
+	if pf.values["date"] != "" {
+		dateCount++
+	}
+	if pf.bools["today"] {
+		dateCount++
+	}
+	if pf.bools["tomorrow"] {
+		dateCount++
+	}
+	if dateCount > 1 {
+		return core.NewFailure(core.ErrUsage)
+	}
+
+	var q services.TimetableQuery
+	q.Semester = pf.values["semester"]
+	if w, ok := pf.values["week"]; ok {
+		if w == "current" || w == "next" {
+			q.Week = w
+		} else {
+			if !oneTwoDigits.MatchString(w) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			n, _ := strconv.Atoi(w)
+			q.Week = n
+		}
+	}
+	if wd, ok := pf.values["weekday"]; ok {
+		if !oneTwoDigits.MatchString(wd) {
+			return core.NewFailure(core.ErrUsage)
+		}
+		q.Weekday, _ = strconv.Atoi(wd)
+	}
+	if pf.bools["today"] {
+		q.Date = "today"
+	} else if pf.bools["tomorrow"] {
+		q.Date = "tomorrow"
+	} else {
+		q.Date = pf.values["date"]
+	}
+
+	data, err := svc.FetchTimetable(ctx, q)
+	if err != nil {
+		return err
+	}
+	return writeOut(streams.Stdout, pf.bools["json"], data, services.FormatTimetable(data))
+}
+
+func parsePosInt(v string) (int, error) {
+	if !digitsOnly.MatchString(v) {
+		return 0, core.NewFailure(core.ErrUsage)
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return 0, core.NewFailure(core.ErrUsage)
+	}
+	return n, nil
+}
+
+func serviceHelpText(svcName string) string {
+	switch svcName {
+	case "canvas":
+		return `sjtu-mcp login canvas  连接服务
+  canvas courses [--query <值>] [--page <值>] [--limit <值>]
+    列出本人可见的 Canvas 课程
+  canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
+    查询课程作业与提交状态
+  canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
+    查询课程公告
+  canvas files --course <值> [--query <值>] [--page <值>] [--limit <值>]
+    查询课件与课程文件
+  --json  输出结构化数据`
+	case "jcourse":
+		return `sjtu-mcp login jcourse  连接服务
+  jcourse courses [--query <值>] [--department <值>] [--teacher <值>] [--page <值>] [--limit <值>]
+    搜索选课社区课程与评分
+  jcourse course --course <值>
+    查看课程详情与评分分布
+  jcourse reviews --course <值> [--query <值>] [--semester <值>] [--page <值>] [--limit <值>]
+    查看同学点评
+  jcourse teachers [--query <值>] [--department <值>] [--page <值>] [--limit <值>]
+    搜索教师
+  --json  输出结构化数据`
+	case "shuiyuan":
+		return `sjtu-mcp login shuiyuan  连接服务
+  shuiyuan categories
+    列出水源社区分类
+  shuiyuan topics [--category <值>] [--page <值>]
+    查看最新主题
+  shuiyuan search --query <值> [--page <值>]
+    搜索水源社区主题
+  shuiyuan topic --topic <值> [--page <值>] [--limit <值>]
+    分页读取主题楼层
+  --json  输出结构化数据`
+	case "mail":
+		return `sjtu-mcp login mail  连接服务
+  mail folders
+    列出邮箱文件夹
+  mail search [--folder <值>] [--query <值>] [--subject <值>] [--from <值>] [--unread] [--since <值>] [--before <值>] [--page <值>] [--limit <值>]
+    在线搜索邮件摘要与附件清单
+  mail read --id <值> [--folder <值>]
+    阅读纯文本正文（不改变已读状态）
+  mail download --id <值> --part <值> [--folder <值>]
+    下载指定附件到 ~/.sjtu-mcp/downloads/
+  --json  输出结构化数据`
+	default:
+		return HelpText()
+	}
+}
+
+func runServiceSubcommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
+	svcName := args[0]
+	wantsHelp := len(args) < 2
+	wantsJSON := false
+	for _, a := range args[1:] {
+		if a == "--help" || a == "-h" {
+			wantsHelp = true
+		}
+		if a == "--json" {
+			wantsJSON = true
+		}
+	}
+	if wantsHelp {
+		h := serviceHelpText(svcName)
+		return writeOut(streams.Stdout, wantsJSON, map[string]string{"help": h}, h)
+	}
+	action := args[1]
+	rest := args[2:]
+
+	intFlag := func(m map[string]string, k string) (int, error) {
+		v, ok := m[k]
+		if !ok {
+			return 0, nil
+		}
+		return parsePosInt(v)
+	}
+
+	switch svcName + " " + action {
+	case "canvas courses":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListCanvasCourses(ctx, services.CanvasListQuery{Query: pf.values["query"], Page: page, Limit: limit})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "canvas assignments", "canvas announcements", "canvas files":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "query": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.CanvasListQuery{Course: course, Query: pf.values["query"], Page: page, Limit: limit}
+		var data any
+		var text string
+		switch action {
+		case "assignments":
+			data, text, err = svc.ListCanvasAssignments(ctx, q)
+		case "announcements":
+			data, text, err = svc.ListCanvasAnnouncements(ctx, q)
+		case "files":
+			data, text, err = svc.ListCanvasFiles(ctx, q)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse courses":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "teacher": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		teacher, err := intFlag(pf.values, "teacher")
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.SearchJCourseCourses(ctx, services.JCourseCoursesQuery{
+			Query: pf.values["query"], Department: pf.values["department"], Teacher: teacher, Page: page, Limit: limit,
+		})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse course":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.GetJCourseDetail(ctx, course)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse reviews":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "query": true, "semester": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListJCourseReviews(ctx, services.JCourseReviewsQuery{
+			Course: course, Query: pf.values["query"], Semester: pf.values["semester"], Page: page, Limit: limit,
+		})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse teachers":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.SearchJCourseTeachers(ctx, services.JCourseTeachersQuery{
+			Query: pf.values["query"], Department: pf.values["department"], Page: page, Limit: limit,
+		})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan categories":
+		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ListShuiyuanCategories(ctx)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan topics":
+		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		cat, err := intFlag(pf.values, "category")
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListShuiyuanTopics(ctx, cat, page)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan search":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.SearchShuiyuanTopics(ctx, pf.values["query"], page)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan topic":
+		pf, err := parseStrictFlags(rest, map[string]bool{"topic": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		topic, err := parsePosInt(pf.values["topic"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ReadShuiyuanTopic(ctx, topic, page, limit)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "mail folders":
+		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ListMailFolders(ctx)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "mail search":
+		pf, err := parseStrictFlags(
+			rest,
+			map[string]bool{"folder": true, "query": true, "subject": true, "from": true, "since": true, "before": true, "page": true, "limit": true},
+			map[string]bool{"json": true, "unread": true},
+		)
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.SearchMail(ctx, services.MailSearchQuery{
+			Folder: pf.values["folder"], Query: pf.values["query"], Subject: pf.values["subject"],
+			From: pf.values["from"], Unread: pf.bools["unread"], Since: pf.values["since"],
+			Before: pf.values["before"], Page: page, Limit: limit,
+		})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "mail read":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true, "folder": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.ReadMail(ctx, pf.values["id"], pf.values["folder"])
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "mail download":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true, "part": true, "folder": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.DownloadMailAttachment(ctx, pf.values["id"], pf.values["folder"], pf.values["part"])
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	default:
+		return core.NewFailure(core.ErrUsage)
+	}
+}

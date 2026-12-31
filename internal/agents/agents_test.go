@@ -1,0 +1,209 @@
+package agents
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/pelletier/go-toml/v2"
+	"github.com/tailscale/hujson"
+	"gopkg.in/yaml.v3"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+func saveFile(t *testing.T, file, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImportAll12ClientsIdempotently(t *testing.T) {
+	home := t.TempDir()
+	spec := core.ServerSpec{Command: "/usr/local/bin/sjtu-mcp", Args: []string{"mcp"}}
+	emptyEnv := func(string) string { return "" }
+
+	targets := DiscoverTargets(home, emptyEnv)
+	if len(targets) != 12 {
+		t.Fatalf("expected 12 targets, got %d", len(targets))
+	}
+	for _, tgt := range targets {
+		if tgt.Detected {
+			t.Fatalf("expected undetected in empty home: %s", tgt.Name)
+		}
+		if res := ImportServer(tgt, spec); res != "已导入" {
+			t.Fatalf("%s first import = %q, want 已导入", tgt.Name, res)
+		}
+		raw1, err := os.ReadFile(tgt.File)
+		if err != nil {
+			t.Fatalf("%s read: %v", tgt.Name, err)
+		}
+		if res := ImportServer(tgt, spec); res != "已存在" {
+			t.Fatalf("%s second import = %q, want 已存在", tgt.Name, res)
+		}
+		raw2, _ := os.ReadFile(tgt.File)
+		if string(raw1) != string(raw2) {
+			t.Fatalf("%s mutated on idempotent re-import", tgt.Name)
+		}
+		switch tgt.Name {
+		case "Codex":
+			var parsed map[string]any
+			if err := toml.Unmarshal(raw1, &parsed); err != nil {
+				t.Fatal(err)
+			}
+			sjtu := parsed["mcp_servers"].(map[string]any)["sjtu"].(map[string]any)
+			if sjtu["command"] != spec.Command {
+				t.Fatalf("Codex command mismatch: %+v", sjtu)
+			}
+		case "DeepSeek Harness":
+			var docs []map[string]any
+			if err := yaml.Unmarshal(raw1, &docs); err != nil || len(docs) != 1 {
+				t.Fatalf("DSH yaml invalid: %s err=%v", raw1, err)
+			}
+		default:
+			var cfg map[string]any
+			if err := json.Unmarshal(raw1, &cfg); err != nil {
+				t.Fatalf("%s JSON invalid: %s err=%v", tgt.Name, raw1, err)
+			}
+			if tgt.Name == "ZCode" {
+				sjtu := cfg["mcp"].(map[string]any)["servers"].(map[string]any)["sjtu"].(map[string]any)
+				if sjtu["command"] != spec.Command {
+					t.Fatalf("ZCode mismatch: %+v", sjtu)
+				}
+			} else if tgt.Name == "OpenCode" {
+				sjtu := cfg["mcp"].(map[string]any)["sjtu"].(map[string]any)
+				if !reflect.DeepEqual(sjtu["command"], []any{spec.Command, "mcp"}) {
+					t.Fatalf("OpenCode mismatch: %+v", sjtu)
+				}
+			} else {
+				sjtu := cfg["mcpServers"].(map[string]any)["sjtu"].(map[string]any)
+				if sjtu["command"] != spec.Command {
+					t.Fatalf("%s mismatch: %+v", tgt.Name, sjtu)
+				}
+			}
+		}
+	}
+	after := DiscoverTargets(home, emptyEnv)
+	detected := 0
+	for _, tgt := range after {
+		if tgt.Detected {
+			detected++
+		}
+	}
+	if detected != 12 {
+		t.Fatalf("expected all 12 detected after import, got %d", detected)
+	}
+}
+
+func TestImportPreservesCommentsQoderCNAndGuardsZCode(t *testing.T) {
+	home := t.TempDir()
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp"}}
+	envMap := map[string]string{
+		"CODEX_HOME":           filepath.Join(home, "codex-custom"),
+		"DSH_HOME":             filepath.Join(home, "dsh"),
+		"WORKBUDDY_CONFIG_DIR": filepath.Join(home, "workbuddy"),
+	}
+	env := func(k string) string { return envMap[k] }
+
+	saveFile(t, filepath.Join(envMap["CODEX_HOME"], "config.toml"), "# keep me\r\n[mcp_servers.other]\r\ncommand = \"other\"\r\n")
+	saveFile(t, filepath.Join(home, ".config", "opencode", "opencode.jsonc"), "{\n// keep me\n\"mcp\": {\"old\": {\"enabled\": false},},\n}\n")
+	saveFile(t, filepath.Join(envMap["DSH_HOME"], "cordis.patch.yml"), "# keep me\n- insert:\n    - id: old\n      name: example\n")
+	saveFile(t, filepath.Join(envMap["WORKBUDDY_CONFIG_DIR"], ".mcp.json"), `{"mcpServers":{}}`)
+	saveFile(t, filepath.Join(home, ".qoder-cn", "settings.json"), `{"theme":"dark"}`)
+	if err := os.MkdirAll(filepath.Join(home, ".qoder"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	targets := DiscoverTargets(home, env)
+	byName := map[string]Target{}
+	for _, tgt := range targets {
+		byName[tgt.Name] = tgt
+	}
+	if _, ok := byName["Qoder CN"]; !ok {
+		t.Fatal("expected separate Qoder CN target when both .qoder and .qoder-cn exist")
+	}
+	for _, name := range []string{"Codex", "OpenCode", "DeepSeek Harness", "WorkBuddy", "Qoder CN"} {
+		if res := ImportServer(byName[name], spec); res != "已导入" {
+			t.Fatalf("%s import = %q", name, res)
+		}
+	}
+	codexRaw, _ := os.ReadFile(byName["Codex"].File)
+	if !strings.HasPrefix(string(codexRaw), "# keep me\r\n") {
+		t.Fatalf("Codex comment/CRLF not preserved: %q", codexRaw)
+	}
+	openRaw, _ := os.ReadFile(byName["OpenCode"].File)
+	if !strings.Contains(string(openRaw), "// keep me") {
+		t.Fatalf("OpenCode JSONC comment lost: %s", openRaw)
+	}
+	stdOpen, err := hujson.Standardize(openRaw)
+	if err != nil {
+		t.Fatalf("OpenCode invalid hujson: %v", err)
+	}
+	var openCfg map[string]any
+	_ = json.Unmarshal(stdOpen, &openCfg)
+	if openCfg["mcp"].(map[string]any)["old"].(map[string]any)["enabled"] != false {
+		t.Fatal("OpenCode old entry altered")
+	}
+	dshRaw, _ := os.ReadFile(byName["DeepSeek Harness"].File)
+	if !strings.Contains(string(dshRaw), "# keep me") {
+		t.Fatalf("DSH YAML comment lost: %s", dshRaw)
+	}
+
+	// ZCode .agents guard must refuse to shadow existing .agents/mcp.json servers.
+	zHome := t.TempDir()
+	saveFile(t, filepath.Join(zHome, ".agents", "mcp.json"), `{"mcpServers":{"example":{"command":"existing"}}}`)
+	var zcode Target
+	for _, tgt := range DiscoverTargets(zHome, func(string) string { return "" }) {
+		if tgt.Name == "ZCode" {
+			zcode = tgt
+		}
+	}
+	if res := ImportServer(zcode, spec); !strings.Contains(res, ".agents") {
+		t.Fatalf("expected ZCode .agents guard message, got %q", res)
+	}
+	if pathExists(zcode.File) {
+		t.Fatal("ZCode config file should not have been created")
+	}
+}
+
+func TestImportNeverOverwritesConflictsOrMalformedConfigs(t *testing.T) {
+	home := t.TempDir()
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp"}}
+	targets := DiscoverTargets(home, func(string) string { return "" })
+	byName := map[string]Target{}
+	for _, tgt := range targets {
+		byName[tgt.Name] = tgt
+	}
+	cases := []struct {
+		name string
+		text string
+		want string
+	}{
+		{"Codex", "[mcp_servers.sjtu]\ncommand = \"mine\"\n", "同名，已保留"},
+		{"Claude Code", `{"mcpServers":{"sjtu":{"url":"https://example.org"}}}`, "同名，已保留"},
+		{"DeepSeek Harness", "- insert:\n    - id: mcp-sjtu\n      name: custom\n", "同名，已保留"},
+		{"Qoder", `{"mcpServers":[]}`, "格式不兼容，已跳过"},
+		{"ZCode", `{"mcp":{"servers":[]}}`, "格式不兼容，已跳过"},
+		{"Dela", `{"mcpServers":{}, "mcpServers":{}}`, "格式不兼容，已跳过"},
+		{"WorkBuddy", `{"mcpServers":{`, "格式不兼容，已跳过"},
+		{"DeepSeek Harness", "unexpected: true\n", "格式不兼容，已跳过"},
+	}
+	for _, tc := range cases {
+		tgt := byName[tc.name]
+		saveFile(t, tgt.File, tc.text)
+		if got := ImportServer(tgt, spec); got != tc.want {
+			t.Fatalf("%s (%s): got %q, want %q", tc.name, tc.text, got, tc.want)
+		}
+		after, _ := os.ReadFile(tgt.File)
+		if string(after) != tc.text {
+			t.Fatalf("%s file was modified on refusal", tc.name)
+		}
+	}
+}

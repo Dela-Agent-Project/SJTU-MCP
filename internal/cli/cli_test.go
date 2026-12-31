@@ -1,0 +1,99 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+)
+
+func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errBuf bytes.Buffer
+	code := Run(context.Background(), svc, args, &IO{
+		Stdin:  strings.NewReader(""),
+		Stdout: &out,
+		Stderr: &errBuf,
+		IsTTY:  func() bool { return false },
+	})
+	return code, out.String(), errBuf.String()
+}
+
+func TestCLISearchHelpVersionConfigAndStatus(t *testing.T) {
+	store := &core.Store{HomeDir: t.TempDir()}
+	svc := services.NewClient(store)
+
+	code, out, _ := runTestCLI(t, svc, "search", "Ｃａｎｖａｓ", "作业")
+	if code != 0 || strings.TrimSpace(out) != "Canvas 在线教学平台  https://oc.sjtu.edu.cn/" {
+		t.Fatalf("search: code=%d out=%q", code, out)
+	}
+	code, out, _ = runTestCLI(t, svc, "--version")
+	if code != 0 || strings.TrimSpace(out) != core.Version {
+		t.Fatalf("version: code=%d out=%q", code, out)
+	}
+	code, out, _ = runTestCLI(t, svc, "config", "--json")
+	if code != 0 {
+		t.Fatalf("config failed: %d %s", code, out)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal([]byte(out), &cfg); err != nil {
+		t.Fatalf("invalid config json: %v", err)
+	}
+	sjtu := cfg["mcpServers"].(map[string]any)["sjtu"].(map[string]any)
+	if args, ok := sjtu["args"].([]any); !ok || len(args) != 1 || args[0] != "mcp" {
+		t.Fatalf("unexpected mcp args: %+v", sjtu)
+	}
+
+	code, out, _ = runTestCLI(t, svc, "status", "--json")
+	if code != 0 {
+		t.Fatalf("signed-out status should exit 0, got %d", code)
+	}
+	var st map[string]any
+	_ = json.Unmarshal([]byte(out), &st)
+	if st["state"] != "signed_out" {
+		t.Fatalf("expected signed_out, got %+v", st)
+	}
+}
+
+func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
+	store := &core.Store{HomeDir: t.TempDir()}
+	svc := services.NewClient(store)
+
+	badCases := [][]string{
+		{"unsupported"},
+		{"login", "secret-marker"},
+		{"login", "--password", "secret-marker"},
+		{"login", "--stdin"},
+		{"timetable", "--semester", "2026-2028-1"},
+		{"timetable", "--today", "--week", "2"},
+		{"timetable", "--week", "1", "--week", "2"},
+		{"timetable", "--week", "1e1"},
+		{"logout", "canvas", "--revoke"},
+		{"canvas", "assignments", "--course", "1e2"},
+		{"jcourse", "courses", "--query", "abc", "--teacher", "23"},
+		{"mail", "search", "--limit", "51"},
+		{"mail", "download", "--id", "1-0123456789abcdef", "--part", "../../x"},
+		{"mail", "download", "--id", "1-0123456789abcdef", "--part", "1.2", "--path", "secret-marker"},
+	}
+	for _, args := range badCases {
+		code, out, errOut := runTestCLI(t, svc, append(args, "--json")...)
+		if code != 1 {
+			t.Fatalf("%v: expected exit 1, got %d", args, code)
+		}
+		if strings.Contains(out+errOut, "secret-marker") {
+			t.Fatalf("%v: leaked secret marker", args)
+		}
+		var env struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(out), &env); err != nil || env.Error.Code != "usage" {
+			t.Fatalf("%v: expected usage error JSON, got %q", args, out)
+		}
+	}
+}

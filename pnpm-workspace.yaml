@@ -1,3 +1,0 @@
-# pnpm 12 project settings only; no child packages or monorepo.
-saveExact: true
-strictPeerDependencies: true

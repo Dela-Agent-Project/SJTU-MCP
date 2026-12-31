@@ -1,0 +1,50 @@
+package webview
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+// FilterSchoolCookies converts MyGO WebView cookies into a scoped core.CookieJar,
+// retaining only non-expired cookies for i.sjtu.edu.cn, jaccount.sjtu.edu.cn, or .sjtu.edu.cn.
+func FilterSchoolCookies(cookies []mygo.Cookie, now time.Time) *core.CookieJar {
+	jar := &core.CookieJar{}
+	for _, c := range cookies {
+		if c.Name == "" {
+			continue
+		}
+		if !c.Expires.IsZero() && !c.Expires.After(now) {
+			continue
+		}
+		rawDomain := strings.ToLower(strings.TrimSpace(c.Domain))
+		hostOnly := !strings.HasPrefix(rawDomain, ".")
+		domain := strings.TrimPrefix(rawDomain, ".")
+		origin := "https://" + domain
+		allowed := origin == core.TeachingOrigin ||
+			origin == core.JAccountOrigin ||
+			(domain == "sjtu.edu.cn" && !hostOnly)
+		if !allowed {
+			continue
+		}
+		path := c.Path
+		if path == "" {
+			path = "/"
+		}
+		jar.Set(core.CookieRecord{
+			Name:     c.Name,
+			Value:    c.Value,
+			Domain:   domain,
+			HostOnly: hostOnly,
+			Path:     path,
+			Secure:   c.Secure,
+			HTTPOnly: c.HTTPOnly,
+			SameSite: string(c.SameSite),
+			Expires:  c.Expires.UTC(),
+		}, now)
+	}
+	return jar
+}

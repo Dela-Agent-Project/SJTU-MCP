@@ -1,0 +1,357 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha1"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+type fakeRing struct {
+	mu sync.Mutex
+	m  map[string][]byte
+}
+
+func newFakeRing() *fakeRing { return &fakeRing{m: map[string][]byte{}} }
+func (f *fakeRing) Get(s, k string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v, ok := f.m[s+"\x00"+k]
+	if !ok {
+		return nil, core.ErrSecretMissing
+	}
+	return slices.Clone(v), nil
+}
+func (f *fakeRing) Set(s, k string, v []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.m[s+"\x00"+k] = slices.Clone(v)
+	return nil
+}
+func (f *fakeRing) Delete(s, k string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.m, s+"\x00"+k)
+	return nil
+}
+
+func TestDirectorySearchNFKC(t *testing.T) {
+	for _, q := range []string{"作业", " CaNvAs ", "Ｃａｎｖａｓ 作业"} {
+		res := SearchDirectory(q)
+		if len(res) != 1 || res[0].URL != "https://oc.sjtu.edu.cn/" {
+			t.Fatalf("SearchDirectory(%q) = %+v", q, res)
+		}
+	}
+	if all := SearchDirectory(""); len(all) != 11 {
+		t.Fatalf("expected 11 directory entries, got %d", len(all))
+	}
+}
+
+func TestCanvasPaginationIsolationAndProjection(t *testing.T) {
+	ctx := context.Background()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	if err := store.SaveToken(ctx, core.ServiceCanvas, "fixture-canvas"); err != nil {
+		t.Fatal(err)
+	}
+	htmlBody := `<head><title>secret</title></head><p>正文 &amp; 内容</p><img src="https://example.org/img"><script>alert(1)</script>`
+	client := &Client{
+		Store: store,
+		HTTP: &http.Client{
+			Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Header.Get("Authorization") != "Bearer fixture-canvas" {
+					return jsonResp(401, `{}`), nil
+				}
+				switch r.URL.Path {
+				case "/api/v1/users/self/profile":
+					return jsonResp(200, `{"id":2}`), nil
+				case "/api/v1/courses":
+					if r.URL.Query().Get("page") == "two" {
+						return jsonResp(200, `[{"id":3,"name":"操作系统"}]`), nil
+					}
+					resp := jsonResp(200, `[{"id":8,"name":"软件工程","course_code":"SE001","term":{"name":"秋季"}}]`)
+					resp.Header.Set("Link", `<https://oc.sjtu.edu.cn/api/v1/courses?page=two>; rel="next"`)
+					return resp, nil
+				case "/api/v1/courses/8/assignments":
+					b, _ := json.Marshal([]map[string]any{
+						{"id": 42, "name": "小组报告", "description": htmlBody, "submission": map[string]any{"workflow_state": "graded", "missing": true}},
+						{"id": 43, "name": "展示", "submission_types": []string{"on_paper"}},
+					})
+					return jsonResp(200, string(b)), nil
+				case "/api/v1/courses/999/files":
+					return jsonResp(401, `{}`), nil
+				default:
+					return jsonResp(404, `{}`), nil
+				}
+			}),
+		},
+	}
+
+	courses, _, err := client.ListCanvasCourses(ctx, CanvasListQuery{Query: "操作"})
+	if err != nil || len(courses.Items) != 1 || courses.Items[0].ID != 3 {
+		t.Fatalf("ListCanvasCourses: %+v err=%v", courses, err)
+	}
+	assigns, _, err := client.ListCanvasAssignments(ctx, CanvasListQuery{Course: 8})
+	if err != nil || len(assigns.Items) != 2 {
+		t.Fatalf("ListCanvasAssignments: %+v err=%v", assigns, err)
+	}
+	if assigns.Items[0].Status != "缺交" || assigns.Items[0].Description != "正文 & 内容" {
+		t.Fatalf("unexpected assignment 0: %+v", assigns.Items[0])
+	}
+	if assigns.Items[1].Status != "线下或无需提交" {
+		t.Fatalf("unexpected assignment 1: %+v", assigns.Items[1])
+	}
+	// Single-course 401 checks profile and yields denied instead of expired.
+	if _, _, err := client.ListCanvasFiles(ctx, CanvasListQuery{Course: 999}); !core.IsFailureCode(err, core.ErrDenied) {
+		t.Fatalf("expected denied for forbidden course, got %v", err)
+	}
+	// Foreign pagination Link must be rejected.
+	client.HTTP = &http.Client{
+		Transport: rtFunc(func(_ *http.Request) (*http.Response, error) {
+			resp := jsonResp(200, `[]`)
+			resp.Header.Set("Link", `<https://example.org/steal>; rel="next"`)
+			return resp, nil
+		}),
+	}
+	if _, _, err := client.ListCanvasCourses(ctx, CanvasListQuery{}); !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatalf("expected response error on foreign link, got %v", err)
+	}
+}
+
+func TestShuiyuanAuthorizationTopicAndRevoke(t *testing.T) {
+	ctx := context.Background()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+
+	ch, err := NewShuiyuanAuthorization()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsedURL, _ := url.Parse(ch.URL)
+	if parsedURL.Query().Get("scopes") != "read" || parsedURL.Query().Get("padding") != "oaep" {
+		t.Fatalf("unexpected auth params: %s", ch.URL)
+	}
+	block, _ := pem.Decode([]byte(parsedURL.Query().Get("public_key")))
+	pubAny, _ := x509.ParsePKIXPublicKey(block.Bytes)
+	pub := pubAny.(*rsa.PublicKey)
+
+	encryptPayload := func(nonce string) string {
+		raw, _ := json.Marshal(map[string]string{"key": "fixture-water", "nonce": nonce})
+		ct, _ := rsa.EncryptOAEP(sha1.New(), rand.Reader, pub, raw, nil)
+		return base64.StdEncoding.EncodeToString(ct)
+	}
+	if _, err := ch.Decode(encryptPayload("wrong-nonce")); !core.IsFailureCode(err, core.ErrAuthorization) {
+		t.Fatalf("expected authorization error for wrong nonce, got %v", err)
+	}
+	cred, err := ch.Decode(encryptPayload(parsedURL.Query().Get("nonce")))
+	if err != nil || cred.Key != "fixture-water" {
+		t.Fatalf("Decode failed: %+v err=%v", cred, err)
+	}
+	if err := store.SaveShuiyuan(ctx, cred); err != nil {
+		t.Fatal(err)
+	}
+
+	revokeFail := true
+	client := &Client{
+		Store: store,
+		HTTP: &http.Client{
+			Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+				if r.Header.Get("User-Api-Key") != "fixture-water" {
+					return jsonResp(403, `{}`), nil
+				}
+				switch r.URL.Path {
+				case "/session/current.json":
+					return jsonResp(200, `{"current_user":{"username":"sjtu"}}`), nil
+				case "/t/5.json":
+					return jsonResp(200, `{"id":5,"title":"校历","post_stream":{"stream":[9,11],"posts":[{"id":9,"post_number":1,"username":"op","cooked":"<p>一楼</p>"}]}}`), nil
+				case "/t/5/posts.json":
+					return jsonResp(200, `{"post_stream":{"posts":[{"id":11,"post_number":3,"username":"u2","cooked":"<div>三楼</div>"}]}}`), nil
+				case "/user-api-key/revoke":
+					if revokeFail {
+						return jsonResp(500, `{}`), nil
+					}
+					return jsonResp(200, `{"success":true}`), nil
+				default:
+					return jsonResp(404, `{}`), nil
+				}
+			}),
+		},
+	}
+
+	topic, _, err := client.ReadShuiyuanTopic(ctx, 5, 2, 1)
+	if err != nil || len(topic.Items) != 1 || topic.Items[0].Number != 3 || topic.Items[0].Text != "三楼" {
+		t.Fatalf("ReadShuiyuanTopic: %+v err=%v", topic, err)
+	}
+	// Failed remote revoke must keep local key intact for retry.
+	if err := client.RevokeAndLogoutShuiyuan(ctx); !core.IsFailureCode(err, core.ErrRevoke) {
+		t.Fatalf("expected revoke error, got %v", err)
+	}
+	if st := client.CheckService(ctx, core.ServiceShuiyuan); st.State != "connected" {
+		t.Fatalf("expected connected after failed revoke, got %+v", st)
+	}
+	revokeFail = false
+	if err := client.RevokeAndLogoutShuiyuan(ctx); err != nil {
+		t.Fatalf("RevokeAndLogoutShuiyuan retry failed: %v", err)
+	}
+	if st := client.CheckService(ctx, core.ServiceShuiyuan); st.State != "signed_out" {
+		t.Fatalf("expected signed_out after revoke, got %+v", st)
+	}
+}
+
+type mockMailSession struct {
+	uidValidity uint32
+	readOnly    bool
+	fileBytes   []byte
+	streamErr   error
+	streamHook  func()
+}
+
+func (m *mockMailSession) ListFolders(context.Context) ([]MailFolder, error) {
+	total, unread := uint32(2), uint32(1)
+	return []MailFolder{{Path: "INBOX", Total: &total, Unread: &unread}}, nil
+}
+func (m *mockMailSession) OpenReadOnly(context.Context, string) (MailBoxInfo, error) {
+	return MailBoxInfo{ReadOnly: m.readOnly, Exists: 2, UIDValidity: m.uidValidity}, nil
+}
+func (m *mockMailSession) SearchUIDs(context.Context, MailSearchFilter) ([]uint32, error) {
+	return []uint32{11, 35}, nil
+}
+func (m *mockMailSession) FetchMessages(_ context.Context, uids []uint32) ([]MailRawMessage, error) {
+	now := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
+	var out []MailRawMessage
+	for _, uid := range uids {
+		out = append(out, MailRawMessage{
+			UID:      uid,
+			Subject:  "通知",
+			From:     []string{"老师 teacher@sjtu.edu.cn"},
+			Date:     &now,
+			Unread:   true,
+			BodyPart: &MailBodyPart{Part: "1", HTML: true},
+			Attachments: []MailAttachment{
+				{Part: "2", Name: sanitizeAttachmentName("../../测试报告.pdf", "f"), Type: "application/pdf"},
+				{Part: "3", Name: sanitizeAttachmentName(`C:\tmp\hello.cmd`, "f"), Type: "text/plain"},
+			},
+			PartMeta: map[string]partEncoding{},
+		})
+	}
+	return out, nil
+}
+func (m *mockMailSession) FetchOne(ctx context.Context, uid uint32) (*MailRawMessage, error) {
+	list, err := m.FetchMessages(ctx, []uint32{uid})
+	if err != nil || len(list) == 0 {
+		return nil, core.NewFailure(core.ErrMailID)
+	}
+	return &list[0], nil
+}
+func (m *mockMailSession) StreamPart(_ context.Context, _ uint32, part string, _ int64) (io.ReadCloser, error) {
+	if m.streamHook != nil {
+		m.streamHook()
+	}
+	if m.streamErr != nil {
+		return io.NopCloser(&errReader{err: m.streamErr}), nil
+	}
+	if part == "1" {
+		return io.NopCloser(strings.NewReader("<p>正文 &amp; 内容</p><script>bad()</script>")), nil
+	}
+	return io.NopCloser(bytes.NewReader(m.fileBytes)), nil
+}
+func (m *mockMailSession) Close() error { return nil }
+
+type errReader struct{ err error }
+
+func (e *errReader) Read([]byte) (int, error) { return 0, e.err }
+
+type mockMailDialer struct{ sess *mockMailSession }
+
+func (d mockMailDialer) Dial(context.Context, core.MailCredential) (MailSession, error) {
+	return d.sess, nil
+}
+
+func TestMailSearchReadAndSafeAttachmentDownload(t *testing.T) {
+	ctx := context.Background()
+	home := t.TempDir()
+	store := &core.Store{HomeDir: home, Keyring: newFakeRing()}
+	if err := store.SaveMail(ctx, core.MailCredential{Address: "user@sjtu.edu.cn", Password: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte{0, 255, 33, 66, 88, 9, 8, 0}
+	sess := &mockMailSession{uidValidity: 101, readOnly: true, fileBytes: payload}
+	client := &Client{Store: store, MailDialer: mockMailDialer{sess: sess}}
+
+	searched, _, err := client.SearchMail(ctx, MailSearchQuery{Unread: true, Limit: 1})
+	if err != nil || len(searched.Items) != 1 || searched.NextPage == nil || *searched.NextPage != 2 {
+		t.Fatalf("SearchMail: %+v err=%v", searched, err)
+	}
+	msgID := searched.Items[0].ID
+
+	read, _, err := client.ReadMail(ctx, msgID, "INBOX")
+	if err != nil || read.Body != "正文 & 内容" || !read.Unread {
+		t.Fatalf("ReadMail: %+v err=%v", read, err)
+	}
+
+	// Reject non-attachment part.
+	if _, _, err := client.DownloadMailAttachment(ctx, msgID, "INBOX", "1"); !core.IsFailureCode(err, core.ErrAttachment) {
+		t.Fatalf("expected attachment error for body part 1, got %v", err)
+	}
+
+	a, _, err := client.DownloadMailAttachment(ctx, msgID, "INBOX", "2")
+	if err != nil {
+		t.Fatalf("DownloadMailAttachment part 2: %v", err)
+	}
+	b, _, err := client.DownloadMailAttachment(ctx, msgID, "INBOX", "2")
+	if err != nil || a.Path == b.Path {
+		t.Fatalf("expected unique download paths: %q vs %q err=%v", a.Path, b.Path, err)
+	}
+	c, _, err := client.DownloadMailAttachment(ctx, msgID, "INBOX", "3")
+	if err != nil || !strings.HasSuffix(c.Path, "-hello.cmd.download") {
+		t.Fatalf("expected .download suffix for .cmd, got %q err=%v", c.Path, err)
+	}
+	// Verify real directory containment using EvalSymlinks (safe on Windows short paths & macOS /var).
+	realExpected, _ := filepath.EvalSymlinks(filepath.Join(home, "downloads"))
+	realActual, _ := filepath.EvalSymlinks(filepath.Dir(a.Path))
+	if realActual != realExpected {
+		t.Fatalf("attachment dir mismatch: %q != %q", realActual, realExpected)
+	}
+	for _, it := range []MailDownloadResult{a, b, c} {
+		got, err := os.ReadFile(it.Path)
+		if err != nil || !bytes.Equal(got, payload) {
+			t.Fatalf("attachment bytes mismatch for %s", it.Path)
+		}
+	}
+
+	// Stale message ID fails on different folder or UIDVALIDITY.
+	if _, _, err := client.ReadMail(ctx, msgID, "Archive"); !core.IsFailureCode(err, core.ErrMailID) {
+		t.Fatalf("expected mail_id error for wrong folder, got %v", err)
+	}
+	sess.uidValidity = 102
+	if _, _, err := client.ReadMail(ctx, msgID, "INBOX"); !core.IsFailureCode(err, core.ErrMailID) {
+		t.Fatalf("expected mail_id error for changed UIDVALIDITY, got %v", err)
+	}
+
+	// Transfer error cleans up temporary part file.
+	sess.uidValidity = 101
+	sess.streamErr = errors.New("stream reset")
+	if _, _, err := client.DownloadMailAttachment(ctx, msgID, "INBOX", "2"); !core.IsFailureCode(err, core.ErrDownload) {
+		t.Fatalf("expected download error on stream failure, got %v", err)
+	}
+	entries, _ := os.ReadDir(filepath.Join(home, "downloads"))
+	if len(entries) != 3 {
+		t.Fatalf("expected no stray .part files left, got %d files", len(entries))
+	}
+}

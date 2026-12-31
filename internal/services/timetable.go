@@ -1,0 +1,527 @@
+package services
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+var (
+	semesterPattern = regexp.MustCompile(`^\d{4}-\d{4}-[123]$`)
+	isoDatePattern  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	firstIntPattern = regexp.MustCompile(`\d+`)
+)
+
+// ShanghaiDay formats t as YYYY-MM-DD in Asia/Shanghai.
+func ShanghaiDay(t time.Time) string {
+	return t.In(shanghaiLoc).Format("2006-01-02")
+}
+
+// CurrentSemester infers the SJTU academic term (YYYY-YYYY-{1,2,3}) for t in Shanghai time.
+func CurrentSemester(t time.Time) string {
+	local := t.In(shanghaiLoc)
+	year, month := local.Year(), int(local.Month())
+	start := year - 1
+	if month >= 9 {
+		start = year
+	}
+	term := 1
+	switch {
+	case month == 8:
+		term = 3
+	case month >= 3 && month <= 7:
+		term = 2
+	}
+	return fmt.Sprintf("%d-%d-%d", start, start+1, term)
+}
+
+// TimetableQuery filters an undergraduate timetable request.
+type TimetableQuery struct {
+	Semester string `json:"semester,omitempty"`
+	// Week accepts integer 1..30, "current", or "next".
+	Week    any `json:"week,omitempty"`
+	Weekday int `json:"weekday,omitempty"`
+	// Date accepts YYYY-MM-DD, "today", or "tomorrow".
+	Date string `json:"date,omitempty"`
+}
+
+// TimetableItem is one scheduled class entry.
+type TimetableItem struct {
+	CourseName string `json:"courseName"`
+	CourseCode string `json:"courseCode,omitempty"`
+	ClassName  string `json:"className,omitempty"`
+	Teacher    string `json:"teacher,omitempty"`
+	Credits    string `json:"credits,omitempty"`
+	Weekday    int    `json:"weekday"`
+	Date       string `json:"date,omitempty"`
+	Periods    string `json:"periods,omitempty"`
+	Weeks      string `json:"weeks,omitempty"`
+	Campus     string `json:"campus,omitempty"`
+	Classroom  string `json:"classroom,omitempty"`
+}
+
+// PracticeCourse is an unscheduled / practical course entry.
+type PracticeCourse struct {
+	CourseName string `json:"courseName"`
+	Teacher    string `json:"teacher,omitempty"`
+	Time       string `json:"time,omitempty"`
+	Location   string `json:"location,omitempty"`
+	Weeks      string `json:"weeks,omitempty"`
+	Credits    string `json:"credits,omitempty"`
+}
+
+// Timetable is the structured output of get_sjtu_timetable.
+type Timetable struct {
+	Semester  string           `json:"semester"`
+	Date      string           `json:"date,omitempty"`
+	Week      int              `json:"week,omitempty"`
+	Weekday   int              `json:"weekday,omitempty"`
+	FetchedAt string           `json:"fetchedAt"`
+	Items     []TimetableItem  `json:"items"`
+	Practice  []PracticeCourse `json:"practice"`
+}
+
+type validatedTimetableQuery struct {
+	semester string
+	weekNum  int
+	weekRel  string // "current" or "next"
+	weekday  int
+	date     string
+}
+
+func validateTimetableQuery(q TimetableQuery) (validatedTimetableQuery, error) {
+	var out validatedTimetableQuery
+	if q.Semester != "" {
+		if !semesterPattern.MatchString(q.Semester) {
+			return out, core.NewFailure(core.ErrUsage)
+		}
+		y1, _ := strconv.Atoi(q.Semester[:4])
+		y2, _ := strconv.Atoi(q.Semester[5:9])
+		if y2 != y1+1 {
+			return out, core.NewFailure(core.ErrUsage)
+		}
+		out.semester = q.Semester
+	}
+	if q.Week != nil && q.Week != "" {
+		switch v := q.Week.(type) {
+		case int:
+			if v < 1 || v > 30 {
+				return out, core.NewFailure(core.ErrUsage)
+			}
+			out.weekNum = v
+		case float64:
+			n := int(v)
+			if float64(n) != v || n < 1 || n > 30 {
+				return out, core.NewFailure(core.ErrUsage)
+			}
+			out.weekNum = n
+		case string:
+			if v == "current" || v == "next" {
+				out.weekRel = v
+			} else {
+				return out, core.NewFailure(core.ErrUsage)
+			}
+		default:
+			return out, core.NewFailure(core.ErrUsage)
+		}
+	}
+	if q.Weekday != 0 {
+		if q.Weekday < 1 || q.Weekday > 7 {
+			return out, core.NewFailure(core.ErrUsage)
+		}
+		out.weekday = q.Weekday
+	}
+	if q.Date != "" {
+		if q.Date != "today" && q.Date != "tomorrow" {
+			if !isoDatePattern.MatchString(q.Date) {
+				return out, core.NewFailure(core.ErrUsage)
+			}
+			if _, err := time.Parse("2006-01-02", q.Date); err != nil {
+				return out, core.NewFailure(core.ErrUsage)
+			}
+		}
+		out.date = q.Date
+	}
+	if out.date != "" && (out.weekNum != 0 || out.weekRel != "" || out.weekday != 0) {
+		return out, core.NewFailure(core.ErrUsage)
+	}
+	return out, nil
+}
+
+type flexInt struct {
+	set bool
+	val int
+}
+
+func (f *flexInt) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	if s == "" || s == "null" {
+		return nil
+	}
+	if strings.HasPrefix(s, `"`) {
+		var str string
+		if err := json.Unmarshal(b, &str); err != nil {
+			return err
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(str))
+		if err != nil {
+			return err
+		}
+		f.set, f.val = true, n
+		return nil
+	}
+	var n int
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	f.set, f.val = true, n
+	return nil
+}
+
+type rawKBItem struct {
+	KCMC  string  `json:"kcmc"`
+	KCH   string  `json:"kch"`
+	JXBMC string  `json:"jxbmc"`
+	XM    string  `json:"xm"`
+	XF    string  `json:"xf"`
+	XQJ   flexInt `json:"xqj"`
+	JC    string  `json:"jc"`
+	JCS   string  `json:"jcs"`
+	ZCD   string  `json:"zcd"`
+	XQMC  string  `json:"xqmc"`
+	CDMC  string  `json:"cdmc"`
+}
+
+type rawPracticeItem struct {
+	KCMC  string `json:"kcmc"`
+	JSXM  string `json:"jsxm"`
+	SKSJ  string `json:"sksj"`
+	JXDD  string `json:"jxdd"`
+	QSJSZ string `json:"qsjsz"`
+	XF    string `json:"xf"`
+}
+
+type rawCalendarDay struct {
+	XQJ flexInt `json:"xqj"`
+	RQ  string  `json:"rq"`
+}
+
+type rawTimetableResp struct {
+	KBList    []rawKBItem       `json:"kbList"`
+	SJKList   []rawPracticeItem `json:"sjkList"`
+	ZS        flexInt           `json:"zs"`
+	RQAZCList []rawCalendarDay  `json:"rqazcList"`
+}
+
+func fetchRawSchedule(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, semester string, week int) (*rawTimetableResp, error) {
+	termCodes := []string{"3", "12", "16"}
+	idx := int(semester[len(semester)-1] - '1')
+	if idx < 0 || idx >= len(termCodes) {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	xnm := semester[:4]
+	xqm := termCodes[idx]
+
+	var raw json.RawMessage
+	var err error
+	if week == 0 {
+		raw, err = core.TeachingPost(
+			ctx, httpClient, jar,
+			"/kbcx/xskbcx_cxXsgrkb.html?gnmkdm=N2151",
+			"/kbcx/xskbcx_cxXsgrkbIndex.html?gnmkdm=N2151",
+			url.Values{"xnm": {xnm}, "xqm": {xqm}, "kzlx": {"ck"}, "xsdm": {""}},
+		)
+	} else {
+		raw, err = core.TeachingPost(
+			ctx, httpClient, jar,
+			"/kbcx/xskbcxMobile_cxXsKb.html?gnmkdm=N2154",
+			"/kbcx/xskbcxZccx_cxXskbcxIndex.html?gnmkdm=N2154",
+			url.Values{"xnm": {xnm}, "xqm": {xqm}, "zs": {strconv.Itoa(week)}, "kblx": {"1"}, "doType": {"app"}, "xh": {""}},
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Verify kbList is explicitly present as a JSON array (null or missing must fail).
+	var probe struct {
+		KBList json.RawMessage `json:"kbList"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil || len(probe.KBList) == 0 || probe.KBList[0] != '[' {
+		return nil, core.NewFailure(core.ErrInvalidData)
+	}
+	var parsed rawTimetableResp
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return nil, core.NewFailure(core.ErrInvalidData)
+	}
+	for _, row := range parsed.KBList {
+		if CleanField(row.KCMC) == "" || !row.XQJ.set || row.XQJ.val < 1 || row.XQJ.val > 7 {
+			return nil, core.NewFailure(core.ErrInvalidData)
+		}
+	}
+	for _, row := range parsed.SJKList {
+		if CleanField(row.KCMC) == "" {
+			return nil, core.NewFailure(core.ErrInvalidData)
+		}
+	}
+	if week != 0 && (!parsed.ZS.set || parsed.ZS.val != week) {
+		return nil, core.NewFailure(core.ErrWrongWeek)
+	}
+	return &parsed, nil
+}
+
+// FetchTimetableWithJar queries the undergraduate timetable using an explicit CookieJar.
+func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, q TimetableQuery, now time.Time) (*Timetable, error) {
+	v, err := validateTimetableQuery(q)
+	if err != nil {
+		return nil, err
+	}
+	date := v.date
+	if date == "today" {
+		date = ShanghaiDay(now)
+	} else if date == "tomorrow" {
+		date = ShanghaiDay(now.Add(24 * time.Hour))
+	}
+	anchor := date
+	if v.weekRel == "current" {
+		anchor = ShanghaiDay(now)
+	} else if v.weekRel == "next" {
+		anchor = ShanghaiDay(now.Add(7 * 24 * time.Hour))
+	}
+
+	semester := v.semester
+	if semester == "" {
+		ref := now
+		if anchor != "" {
+			if parsedAnchor, err := time.ParseInLocation("2006-01-02", anchor, shanghaiLoc); err == nil {
+				ref = parsedAnchor
+			}
+		}
+		semester = CurrentSemester(ref)
+	}
+
+	week := v.weekNum
+	weekday := v.weekday
+	firstWeek := week
+	if anchor != "" {
+		firstWeek = 1
+	}
+	data, err := fetchRawSchedule(ctx, httpClient, jar, semester, firstWeek)
+	if err != nil {
+		return nil, err
+	}
+	if anchor != "" {
+		var monday string
+		for _, day := range data.RQAZCList {
+			if day.XQJ.set && day.XQJ.val == 1 {
+				monday = CleanField(day.RQ)
+				break
+			}
+		}
+		mondayTime, mErr := time.Parse("2006-01-02", monday)
+		anchorTime, aErr := time.Parse("2006-01-02", anchor)
+		if monday == "" || mErr != nil || aErr != nil || mondayTime.Weekday() != time.Monday {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		diffDays := int(anchorTime.Sub(mondayTime).Hours() / 24)
+		if anchorTime.Before(mondayTime) {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		week = diffDays/7 + 1
+		if week < 1 || week > 30 {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		if week != 1 {
+			data, err = fetchRawSchedule(ctx, httpClient, jar, semester, week)
+			if err != nil {
+				return nil, err
+			}
+		}
+		anchorWD := int(anchorTime.Weekday())
+		if anchorWD == 0 {
+			anchorWD = 7
+		}
+		confirmed := false
+		for _, day := range data.RQAZCList {
+			if CleanField(day.RQ) == anchor && day.XQJ.set && day.XQJ.val == anchorWD {
+				confirmed = true
+				break
+			}
+		}
+		if !confirmed {
+			return nil, core.NewFailure(core.ErrWrongDate)
+		}
+		if date != "" {
+			weekday = anchorWD
+		}
+	}
+
+	dateByDay := map[int]string{}
+	if week != 0 {
+		for _, day := range data.RQAZCList {
+			if day.XQJ.set {
+				dateByDay[day.XQJ.val] = CleanField(day.RQ)
+			}
+		}
+	}
+
+	items := make([]TimetableItem, 0, len(data.KBList))
+	for _, row := range data.KBList {
+		if weekday != 0 && row.XQJ.val != weekday {
+			continue
+		}
+		periods := CleanField(row.JC)
+		if periods == "" {
+			periods = CleanField(row.JCS)
+		}
+		items = append(items, TimetableItem{
+			CourseName: CleanField(row.KCMC),
+			CourseCode: CleanField(row.KCH),
+			ClassName:  CleanField(row.JXBMC),
+			Teacher:    CleanField(row.XM),
+			Credits:    CleanField(row.XF),
+			Weekday:    row.XQJ.val,
+			Date:       dateByDay[row.XQJ.val],
+			Periods:    periods,
+			Weeks:      CleanField(row.ZCD),
+			Campus:     CleanField(row.XQMC),
+			Classroom:  CleanField(row.CDMC),
+		})
+	}
+	periodOrder := func(s string) int {
+		m := firstIntPattern.FindString(s)
+		if m == "" {
+			return 99
+		}
+		n, err := strconv.Atoi(m)
+		if err != nil {
+			return 99
+		}
+		return n
+	}
+	slices.SortStableFunc(items, func(a, b TimetableItem) int {
+		if a.Weekday != b.Weekday {
+			return a.Weekday - b.Weekday
+		}
+		return periodOrder(a.Periods) - periodOrder(b.Periods)
+	})
+
+	practice := make([]PracticeCourse, 0)
+	if weekday == 0 {
+		for _, row := range data.SJKList {
+			practice = append(practice, PracticeCourse{
+				CourseName: CleanField(row.KCMC),
+				Teacher:    CleanField(row.JSXM),
+				Time:       CleanField(row.SKSJ),
+				Location:   CleanField(row.JXDD),
+				Weeks:      CleanField(row.QSJSZ),
+				Credits:    CleanField(row.XF),
+			})
+		}
+	}
+	return &Timetable{
+		Semester:  semester,
+		Date:      date,
+		Week:      week,
+		Weekday:   weekday,
+		FetchedAt: now.UTC().Format(time.RFC3339),
+		Items:     items,
+		Practice:  practice,
+	}, nil
+}
+
+// FetchTimetable queries the undergraduate timetable using the encrypted local teaching session.
+func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetable, error) {
+	if _, err := validateTimetableQuery(q); err != nil {
+		return nil, err
+	}
+	return core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) (*Timetable, error) {
+		return FetchTimetableWithJar(ctx, c.httpClient(), jar, q, c.now())
+	})
+}
+
+func dayLabel(day int) string {
+	days := []rune("一二三四五六日")
+	if day < 1 || day > 7 {
+		return ""
+	}
+	return "周" + string(days[day-1])
+}
+
+// FormatTimetable formats a Timetable for human reading in CLI and MCP responses.
+func FormatTimetable(data *Timetable) string {
+	var header []string
+	header = append(header, data.Semester)
+	if data.Week != 0 {
+		header = append(header, fmt.Sprintf("第 %d 周", data.Week))
+	} else {
+		header = append(header, "全学期")
+	}
+	if data.Date != "" {
+		header = append(header, data.Date)
+	} else if data.Weekday != 0 && len(data.Items) > 0 && data.Items[0].Date != "" {
+		header = append(header, data.Items[0].Date)
+	}
+	if data.Weekday != 0 {
+		header = append(header, dayLabel(data.Weekday))
+	}
+	header = append(header, fmt.Sprintf("本科课表 · %d 条", len(data.Items)))
+
+	lines := []string{strings.Join(header, "  ")}
+	lastDay := 0
+	for _, item := range data.Items {
+		if data.Weekday == 0 && item.Weekday != lastDay {
+			lastDay = item.Weekday
+			parts := []string{dayLabel(lastDay)}
+			if item.Date != "" {
+				parts = append(parts, item.Date)
+			}
+			lines = append(lines, "", strings.Join(parts, "  "))
+		}
+		periods := item.Periods
+		if periods == "" {
+			periods = "节次待定"
+		}
+		row := []string{periods, item.CourseName}
+		if item.Classroom != "" {
+			row = append(row, item.Classroom)
+		}
+		lines = append(lines, "  "+strings.Join(row, "  "))
+		var detail []string
+		for _, v := range []string{item.Campus, item.Teacher, item.Weeks, item.CourseCode} {
+			if v != "" {
+				detail = append(detail, v)
+			}
+		}
+		if len(detail) > 0 {
+			lines = append(lines, "    "+strings.Join(detail, " · "))
+		}
+	}
+	if len(data.Items) == 0 {
+		lines = append(lines, "教务网本次未返回匹配的排课记录。请核对学期和筛选条件。")
+	}
+	if len(data.Practice) > 0 {
+		lines = append(lines, "", "实践教学")
+		for _, p := range data.Practice {
+			var parts []string
+			for _, v := range []string{p.CourseName, p.Time, p.Weeks, p.Location, p.Teacher} {
+				if v != "" {
+					parts = append(parts, v)
+				}
+			}
+			lines = append(lines, "  "+strings.Join(parts, "  "))
+		}
+	}
+	if data.Weekday != 0 {
+		lines = append(lines, "按星期筛选时仅列出有固定星期的课程。")
+	}
+	return strings.Join(lines, "\n")
+}
