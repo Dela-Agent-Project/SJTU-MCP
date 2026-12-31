@@ -1,11 +1,11 @@
 .env
 .env.*
-!.env.example
 .npmrc
 .npm-session/
-node_modules/
+bin/
 dist/
 coverage/
+*.exe
 *.tgz
 *.log
 .DS_Store
