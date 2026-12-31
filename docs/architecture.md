@@ -1,14 +1,6 @@
 # 架构与实现思路
 
-本文只讲 `sjtu-mcp` 背后的设计思想和几条核心实现路径，不展开逐行代码细节。
-
----
-
-## 核心思想：凭据托管与单二进制收敛
-
-给 AI 助手接入校园服务，常见做法是让每个 Agent 各自维护脚本和登录态。这样做有三个麻烦：登录要重复做、账号密码或 Cookie 散落在不同配置里、环境依赖（Node、Python、Playwright 浏览器）经常把不熟悉终端的同学挡在门外。
-
-`sjtu-mcp` 的思路很直接：**用单个纯 Go 原生二进制统一托管校园账号鉴权与会话维护，对外同时提供桌面图形界面、命令行工具和标准的 stdio MCP Server。**
+`sjtu-mcp` 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可执行文件。每个 Agent 按需启动自己的 MCP 进程，共用本机登录状态，无需桌面窗口常驻。
 
 ```text
 ┌───────────────────┐          stdio          ┌──────────────────┐         HTTPS / IMAP         ┌──────────────┐
@@ -24,7 +16,7 @@
                                           └────────────────────────┘
 ```
 
-Agent 只需要知道怎么拉起本机的 `sjtu-mcp mcp`，永远碰不到原始凭据；你在桌面界面或命令行登录一次，本机所有信任的 Agent 立刻共享这份连接状态，退出登录时也会在下次调用立即生效。
+MCP 进程读取并解密对应服务的凭据，向校园服务器发起请求。Agent 收到查询结果，配置中不含登录凭据。
 
 ---
 
@@ -35,7 +27,7 @@ Agent 只需要知道怎么拉起本机的 `sjtu-mcp mcp`，永远碰不到原�
 | 目录 | 职责 |
 | --- | --- |
 | `cmd/sjtu-mcp/` | 唯一可执行入口，根据参数与标准输入输出形态路由到 MCP、GUI 或 CLI |
-| `internal/core/` | 错误码与脱敏、系统钥匙串（`mygo.Secrets`）+ AES-256-GCM 凭据存储、RFC 6265 Cookie Jar、教务网请求与 901 续期 |
+| `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 五项校园服务适配层与本地 11 项校园网址目录；负责入参校验、数据投影与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
 | `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 31 个工具并承载 stdio 传输 |
@@ -47,13 +39,19 @@ Agent 只需要知道怎么拉起本机的 `sjtu-mcp mcp`，永远碰不到原�
 
 ## 几条关键实现路径
 
-### 1. 单二进制的三形态路由
+### 1. 启动与本地安装
 
-入口 `cmd/sjtu-mcp/main.go` 按确定顺序决定运行形态：
+`cmd/sjtu-mcp/main.go` 按以下顺序选择运行方式。
 
-- 传入 `mcp` 子命令，或无参数启动且检测到 stdin / stdout 是管道（被 Agent 客户端拉起）时，直接运行 stdio MCP Server，stdout 只输出 JSON-RPC 协议帧，不混入任何界面或日志字符。
-- 无参数从终端或文件管理器启动，或显式运行 `gui` / `install` 时，启动 MyGO 桌面窗口（`install` 直接定位到「接入 AI 助手」页）。
-- 其余参数进入纯 CLI 分发，执行完毕后立即退出，不拉起 GUI 事件循环。
+| 启动方式 | 行为 |
+| --- | --- |
+| `mcp`，或无参数且标准输入或输出接入管道 | 启动 stdio MCP，跳过安装，标准输出只写 JSON-RPC 消息 |
+| 双击、终端无参数启动、`gui` 或 `install` | 打开桌面界面，`install` 直达「接入 Agent」 |
+| 其他子命令 | 在终端执行，完成后退出 |
+
+桌面界面和命令行启动时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`。Windows 追加用户 PATH，macOS 和 Linux 更新当前 Shell 的启动文件。指定 `SJTU_MCP_HOME` 时只安装到其 `bin/` 子目录，跳过 PATH 设置。
+
+同一时间只有一个进程能更新本地副本。更新前核对版本和 SHA-256 摘要，保留较新版本和用户修改过的文件。旧版被占用时沿用已验证的安装路径。首次安装失败或发现其他同名文件时，程序会提示并临时使用当前可执行文件。
 
 ### 2. 原生临时 WebView 完成教务网登录
 
@@ -78,9 +76,11 @@ Agent 只需要知道怎么拉起本机的 `sjtu-mcp mcp`，永远碰不到原�
 
 CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。上游网络错误、非预期 HTTP 状态或敏感请求头统一在 `core.SafeFailure` 收敛为面向用户的安全错误码与中文提示，避免把 Cookie、令牌或原始服务端堆栈带入模型上下文。
 
-### 5. 无损增量导入 Agent 配置
+### 5. Agent 配置
 
-12 款客户端的配置格式覆盖 JSON、JSONC、TOML 与 YAML。导入器先做只读路径探测，用户勾选后才按各自格式的 AST / 节点树做局部写入（`hujson` 保留 JSONC 注释，`go-toml/v2` 与 `yaml.v3` 保留原有结构）；遇到已存在的同名 `sjtu` 条目默认跳过不覆盖，且配置文件中只写入本机可执行文件路径与 `["mcp"]` 参数，不写入任何校园凭据。
+桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
+
+导入器只修改用户勾选的客户端配置，支持 JSON、JSONC、TOML 和 YAML。已有的同名 `sjtu` 条目会保留。
 
 ---
 
