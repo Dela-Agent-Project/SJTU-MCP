@@ -16,7 +16,8 @@ import { formatServices, search } from './directory.js';
 
 const help = `sjtu-mcp ${version}  上海交通大学校园服务 · 非官方
 
-  sjtu-mcp           在终端打开校园服务总览，↑↓ 选择服务
+  sjtu-mcp           打开校园服务总览，可多选 Agent 导入 MCP
+  install            在终端选择要导入 MCP 的 Agent
   search [关键词]    搜索校园网址，省略关键词列出全部
   login [服务]        默认登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
@@ -196,6 +197,11 @@ async function main(args: string[]) {
   if (values.help || command === 'help') return print({ help }, help);
   if (values.version) return print({ name, version }, version);
   switch (command) {
+    case 'install': {
+      if (values.json || !process.stdin.isTTY || !process.stdout.isTTY) throw new Failure('usage');
+      const { home } = await import('./home.js');
+      return home({ install: true });
+    }
     case 'search': {
       const services = search(rest.join(' '));
       return print({ services }, formatServices(services));

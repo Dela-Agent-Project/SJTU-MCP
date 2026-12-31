@@ -1,6 +1,8 @@
+import { homedir } from 'node:os';
 import { emitKeypressEvents, type Key } from 'node:readline';
 import stringWidth from 'string-width';
 import { checkService, loginService } from './accounts.js';
+import { agentTargets, importServer, type Target } from './agents.js';
 import { run, type Service, safeFailure, serviceIds, services, version } from './common.js';
 import { type Guide, guideChoices, instructions } from './guide.js';
 import { shuiyuanAuthorization } from './shuiyuan.js';
@@ -55,14 +57,35 @@ const guidance = {
 };
 
 type Status = Awaited<ReturnType<typeof checkService>>;
-const entries = [...serviceIds, 'refresh', 'quit'] as const;
+const entries = [...serviceIds, 'agents', 'refresh', 'quit'] as const;
 const actions = ['login', 'commands', 'back'] as const;
+type Picker = {
+  targets: Target[];
+  checked: Set<Target>;
+  cursor: number;
+  results?: Map<Target, string>;
+};
+
+function openPicker(): Picker {
+  return { targets: agentTargets(), checked: new Set(), cursor: 0 };
+}
+
+function pickerItems(picker: Picker) {
+  if (picker.results) return [...picker.checked, 'back'] as const;
+  return [
+    ...picker.targets,
+    ...(picker.targets.some((t) => t.detected) ? ['detected' as const] : []),
+    'confirm',
+    'back',
+  ] as const;
+}
 
 type View = {
   selected: (typeof entries)[number];
   action?: (typeof actions)[number] | 'examples';
   guide?: Guide;
   direct?: boolean;
+  picker?: Picker;
   states: Map<Service, Status>;
   notice: string;
 };
@@ -124,7 +147,7 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
     const exit = fit('❯ 退出程序  Enter', columns - 1);
     return rows > 1 ? `${fit('请放大窗口', columns - 1)}\n${exit}` : exit;
   }
-  const { selected, states, action, notice, guide } = view;
+  const { selected, states, action, notice, picker, guide } = view;
   const service = selectedService(view);
   const status = service && states.get(service);
   const width = Math.min(76, columns - (columns < 50 ? 2 : 6));
@@ -144,7 +167,7 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
     return color(label, basic, rich);
   };
   const lines: string[] = [];
-  const large = width >= 59 && rows >= 20;
+  const large = width >= 59 && rows >= (picker ? 26 : 20);
   if (large) {
     const offset = ' '.repeat(Math.floor((width - 59) / 2));
     for (const [i, [sjtu, dash, mcp]] of logo.entries()) {
@@ -261,6 +284,100 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
     lines.push(available >= 11 ? rule : '', ...footer);
     return frame();
   }
+  if (picker) {
+    const { targets, checked, cursor, results } = picker;
+    const items = pickerItems(picker);
+    const focus = items[cursor];
+    const working = results && results.size < checked.size;
+    const enableWorkBuddy =
+      results &&
+      [...results].some(
+        ([target, result]) =>
+          target.name === 'WorkBuddy' && (result === '已导入' || result === '已存在'),
+      );
+    const heading = results ? (working ? '正在导入' : '导入结果') : '导入到 Agent';
+    const total = results
+      ? `${results.size}/${checked.size}`
+      : `已选 ${checked.size}/${targets.length}`;
+    lines.push(split(accent(heading), warm(total)));
+    if (available >= 12)
+      lines.push(
+        muted(
+          fit(
+            results
+              ? enableWorkBuddy
+                ? '请重启 Agent，并在 WorkBuddy 的 MCP 设置中启用 sjtu'
+                : '请重启已导入的 Agent，再检查 MCP 列表'
+              : '↑↓ 移动   空格或回车勾选   → 前往确认',
+            width,
+          ),
+        ),
+      );
+    if (available >= 10) lines.push(rule);
+    const capacity = rows - lines.length - 2;
+    const start = Math.max(0, Math.min(items.length - capacity, cursor - Math.floor(capacity / 2)));
+    const detected = targets.filter((t) => t.detected);
+    const all = detected.every((t) => checked.has(t));
+    for (const [index, item] of items.entries()) {
+      if (index < start || index >= start + capacity) continue;
+      const active = cursor === index;
+      if (typeof item === 'string') {
+        const text =
+          item === 'back'
+            ? '返回主页'
+            : item === 'confirm'
+              ? `确认导入（${checked.size}）`
+              : all
+                ? '取消全选已检测项'
+                : '全选已检测的 Agent';
+        lines.push(choose(active, text));
+      } else {
+        const result = results?.get(item);
+        const ok = result === '已导入' || result === '已存在';
+        const checkedMark = checked.has(item) ? color('◼', 32, 42) : muted('◻');
+        const marker = results
+          ? result
+            ? ok
+              ? color('✓', 32, 42)
+              : warm('!')
+            : '…'
+          : checkedMark;
+        const name = `${active ? accent('❯ ') : '  '}${marker} ${active ? accent(item.name) : item.name}`;
+        const status =
+          ok && item.name === 'WorkBuddy'
+            ? `${result} · 需启用`
+            : results
+              ? (result ?? '等待写入')
+              : item.detected
+                ? '已检测'
+                : '未检测';
+        const label = results && ok ? color(status, 32, 42) : muted(status);
+        lines.push(
+          stringWidth(name) + stringWidth(status) + 1 <= width ? split(name, label) : name,
+        );
+      }
+    }
+    if (available >= 10) lines.push(rule);
+    else lines.push('');
+    let description = '返回服务列表';
+    if (typeof focus === 'object') {
+      const path = focus.file.replace(homedir(), '~').replaceAll(/[\p{Cc}\p{Bidi_Control}]/gu, '');
+      description =
+        enableWorkBuddy && focus.name === 'WorkBuddy'
+          ? '请在 WorkBuddy 的 MCP 设置中启用 sjtu'
+          : (results?.get(focus) ?? path);
+    } else if (focus === 'confirm') {
+      description = checked.size ? '仅勾选的 Agent 将能使用当前校园账号' : '请先勾选至少一个 Agent';
+    } else if (focus === 'detected') description = '按配置目录判断，可手动选择其他 Agent';
+    else if (results)
+      description = enableWorkBuddy
+        ? '需在 WorkBuddy 中启用 sjtu'
+        : '同名配置保留不变，重启 Agent 后生效';
+    lines.push(
+      focus === 'confirm' ? warm(fit(description, width)) : muted(fit(description, width)),
+    );
+    return frame();
+  }
   let hint = '';
   if (service && action === 'examples') {
     const title = accent(services[service]) + (width >= 42 ? muted('  /  命令示例') : '');
@@ -285,7 +402,8 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
     const title =
       accent(large ? '校园服务' : 'SJTU-MCP') + (width >= 40 ? muted(`  v${version}`) : '');
     const header = width >= 61 ? pad(title, 25) + shortcuts : title;
-    lines.push(split(header, connected ? color(count, 32, 42, true) : muted(count)));
+    if (available > 8 || action)
+      lines.push(split(header, connected ? color(count, 32, 42, true) : muted(count)));
     if (!compact) lines.push(rule);
     for (const id of serviceIds) {
       const active = selected === id;
@@ -313,10 +431,12 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
     if (!compact) lines.push(rule);
     if (!action) {
       const pending = states.size < serviceIds.length;
+      lines.push(choose(selected === 'agents', '导入到 Agent'));
       lines.push(choose(selected === 'refresh', pending ? '正在刷新全部状态…' : '刷新全部状态'));
       lines.push(choose(selected === 'quit', '退出程序'));
     }
-    if (selected === 'quit') hint = '关闭主页，保留已登录的账号';
+    if (selected === 'agents') hint = '选择 Codex、Claude Code 等客户端，导入本地 MCP 服务';
+    else if (selected === 'quit') hint = '关闭主页，保留已登录的账号';
     else if (selected === 'refresh') hint = '重新检查所有服务的登录状态';
     else if (action === 'commands') hint = '只显示命令用法，不会发起查询';
     else if (action === 'back') hint = '返回总览，继续选择其他服务';
@@ -335,12 +455,19 @@ export function renderHome(view: View, columns: number, rows: number, depth: num
   return frame();
 }
 
-export async function home(options: { login?: Service; browser?: 'chrome' | 'edge' } = {}) {
+export async function home(
+  options: { install?: boolean; login?: Service; browser?: 'chrome' | 'edge' } = {},
+) {
   const { stdin, stdout } = process;
+  let { install } = options;
   const view: View = { selected: options.login ?? 'teaching', states: new Map(), notice: '' };
   if (options.login) {
     view.guide = { stage: 'start', cursor: 0 };
     view.direct = true;
+  }
+  if (install) {
+    view.selected = 'agents';
+    view.picker = openPicker();
   }
   const plain = process.env.TERM === 'dumb';
   const depth = plain || process.env.NO_COLOR ? 1 : stdout.getColorDepth();
@@ -373,6 +500,55 @@ export async function home(options: { login?: Service; browser?: 'chrome' | 'edg
     }
   }
 
+  function chooseAgent(picker: Picker, key: string) {
+    const { checked, results } = picker;
+    if (results && results.size < checked.size) return;
+    const items = pickerItems(picker);
+    const item = items[picker.cursor];
+    const enter = key === 'return' || key === 'enter';
+    if (key === 'escape' || key === 'left' || (enter && (item === 'back' || results))) {
+      view.picker = undefined;
+      if (install) {
+        install = false;
+        refresh();
+        return;
+      }
+    } else if (key === 'up' || key === 'k' || key === 'down' || key === 'j') {
+      const delta = key === 'up' || key === 'k' ? -1 : 1;
+      picker.cursor = (picker.cursor + delta + items.length) % items.length;
+    } else if (!results && key === 'right') {
+      picker.cursor = items.length - 2;
+    } else if (!results && (enter || key === 'space')) {
+      if (typeof item === 'object') {
+        if (checked.has(item)) checked.delete(item);
+        else checked.add(item);
+      } else if (item === 'detected') {
+        const detected = picker.targets.filter((t) => t.detected);
+        const all = detected.every((t) => checked.has(t));
+        for (const target of detected) {
+          if (all) checked.delete(target);
+          else checked.add(target);
+        }
+      } else if (item === 'confirm' && enter && checked.size) {
+        const progress = new Map<Target, string>();
+        picker.results = progress;
+        picker.cursor = 0;
+        const pending = [...checked];
+        function next() {
+          if (!active) return;
+          const target = pending.shift();
+          if (!target) return;
+          progress.set(target, importServer(target));
+          picker.cursor = progress.size;
+          draw();
+          if (pending.length) setImmediate(next);
+        }
+        setImmediate(next);
+      }
+    }
+    draw();
+  }
+
   function navigate() {
     return new Promise<Service | 'quit'>((resolve) => {
       function finish(action: Service | 'quit') {
@@ -396,6 +572,7 @@ export async function home(options: { login?: Service; browser?: 'chrome' | 'edg
         }
         // readline 也会把单独按下的 Esc 标为 meta。
         if (key.ctrl || (key.meta && k !== 'escape')) return;
+        if (view.picker) return chooseAgent(view.picker, k ?? '');
         const id = selectedService(view);
         const status = id && view.states.get(id);
         view.notice = '';
@@ -432,7 +609,8 @@ export async function home(options: { login?: Service; browser?: 'chrome' | 'edg
           const choice =
             k === 'r' ? 'refresh' : k === 'l' ? 'login' : (view.action ?? view.selected);
           if (choice === 'quit') return quit();
-          if (choice === 'refresh') {
+          if (choice === 'agents') view.picker = openPicker();
+          else if (choice === 'refresh') {
             if (view.states.size === serviceIds.length) return refresh();
           } else if (choice === 'login') {
             if (id && status) view.guide = { stage: 'start', cursor: 0 };
@@ -461,7 +639,7 @@ export async function home(options: { login?: Service; browser?: 'chrome' | 'edg
     if (!plain) stdout.write('\x1b[?25h\x1b[?1049l');
   };
   try {
-    if (!options.login) refresh();
+    if (!install && !options.login) refresh();
     for (;;) {
       const id = await navigate();
       if (id === 'quit') {

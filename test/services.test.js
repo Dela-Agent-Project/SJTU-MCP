@@ -106,7 +106,7 @@ test('home hands input to the selected login, refreshes status, and never echoes
     [/❯ 打开 Canvas 设置页/, '\x1b[B\r'],
     [/Canvas 访问令牌.*在此粘贴/, '\x03'],
     [/❯ 重新登录 Canvas.*已取消登录/s, '\x1b[A\r'],
-    [/❯ Canvas.*已连接/, '\x1b[B'.repeat(4)],
+    [/❯ Canvas.*已连接/, '\x1b[B'.repeat(5)],
     [/❯ 刷新全部状态/, '\r'],
     [/❯ 刷新全部状态/, '\x1b[B'],
     [/❯ 退出程序/, '\r'],
