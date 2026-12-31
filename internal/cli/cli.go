@@ -71,7 +71,7 @@ func HelpText() string {
   graduate           查研究生院公告、附件与办事表格（无需登录）
   templates          找交大 PPT、Word 和毕业论文模板（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
-  career             查就业网宣讲会与双选会（无需登录）
+  career             查就业网招聘、实习、宣讲会与双选会（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
@@ -771,6 +771,10 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "career":
 		return `sjtu-mcp career  就业网（无需登录）
+  career jobs [--kind jobs|internship] [--query 单位或主题] [--role 岗位名] [--major 专业名] [--page 页码]
+    搜索条件会发往就业网，默认查招聘信息，实习信息用 internship。结果含往期公告。
+  career job --id 公告编号 [--page 页码]
+    每页最多 10 个岗位，工作地点、学历和专业要求以原文为准。
   career events [--kind talk|online|fair] [--when upcoming|all|today|tomorrow|YYYY-MM-DD] [--query 关键词] [--page 页码]
     默认查即将举办的专场宣讲会。关键词会发往就业网。空中宣讲会用 online，双选会用 fair。
     双选会只支持 upcoming 或 all。按日期查询宣讲会时包含当天已结束和已取消的场次。
@@ -1169,8 +1173,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "career events":
-		pf, err := parseStrictFlags(rest, map[string]bool{"kind": true, "when": true, "query": true, "page": true}, map[string]bool{"json": true})
+	case "career jobs", "career job", "career events":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": action == "job", "role": action == "jobs", "major": action == "jobs", "kind": action != "job", "when": action == "events", "query": action != "job", "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1178,11 +1182,20 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		q := services.CareerEventsQuery{Kind: pf.values["kind"], When: pf.values["when"], Query: pf.values["query"]}
+		var pageNum *int
 		if page > 0 {
-			q.Page = &page
+			pageNum = &page
 		}
-		data, text, err := svc.ListCareerEvents(ctx, q)
+		var data any
+		var text string
+		switch action {
+		case "jobs":
+			data, text, err = svc.SearchJobPostings(ctx, services.JobPostingsQuery{Kind: pf.values["kind"], Query: pf.values["query"], Role: pf.values["role"], Major: pf.values["major"], Page: pageNum})
+		case "job":
+			data, text, err = svc.GetJobPosting(ctx, services.JobPostingQuery{ID: pf.values["id"], Page: pageNum})
+		case "events":
+			data, text, err = svc.ListCareerEvents(ctx, services.CareerEventsQuery{Kind: pf.values["kind"], When: pf.values["when"], Query: pf.values["query"], Page: pageNum})
+		}
 		if err != nil {
 			return err
 		}

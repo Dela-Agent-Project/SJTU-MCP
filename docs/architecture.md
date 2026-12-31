@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 91 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 93 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -137,6 +137,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **教务处**。从[通知通告](https://jwc.sjtu.edu.cn/xwtg/tztg.htm)、[办事指南](https://jwc.sjtu.edu.cn/bszn/xjyxy.htm)和[历年校历](https://jwc.sjtu.edu.cn/jxxl/lnxl.htm)提取站内文章。翻页先查首页的归档编号，再读取目标页并核对页码。`info` 和 `content` 两类编号分别生成固定的文章地址。只列出教务处附件链接，图片、表格和附件内容请在原网站核对。
 
 - **[招聘活动](https://www.job.sjtu.edu.cn/career/xjhxx?nrdm=zcxjh1)**。就业网的专场宣讲会、[空中宣讲会](https://www.job.sjtu.edu.cn/career/xjhxx/kzxj?nrdm=kzxj1)和[双选会](https://www.job.sjtu.edu.cn/career/zphxx)按原站表单搜索，每页 10 条。宣讲会按日检索用 `jbrqs`，核对返回日期。`shzt=05` 表示宣讲会已取消。即将举办的列表再按上海时间剔除已开始、已取消的记录。保留双选会起止日期，忽略站外会议地址、报名链接和联系人。点击原文可能需要登录。
+- **[招聘信息](https://www.job.sjtu.edu.cn/career/zpxx/zpxx)与[实习信息](https://www.job.sjtu.edu.cn/career/zpxx/sxzpxx)**。按单位或主题、岗位、专业搜索。保留原站顺序，按上海日期对照 `zpjzrq` 标注的截止日。公告编号按字符串传递，避免长整数在客户端丢失精度。两类详情按网页实际请求读取 `zpxx/data/zpxx/{id}`，仅展示 `sfdlck` 明确为“否”且编号一致的岗位，每页 10 条。`szxmc` 是单位所在地，`gzdz` 是岗位工作地点。略去投递邮箱、申请外链、联系电话及简章富文本，不执行投递。
 - **[学术讲座](https://news.sjtu.edu.cn/xsjz/index.html)**。开讲日期来自列表的讲座时间或详情的 `LectureTime`，与发布日期分开。官网没有按开讲时间严格排序，日期、主讲人和地点只在当前页筛选。`since=today` 使用上海日期，包含今天已结束的场次。
 
 - **[校园地图](https://map.sjtu.edu.cn/)**。沿用[电子地图的地点查询方式](https://map.sjtu.edu.cn/resources/jmap/tab1.js)，用表单提交地点名与校区，类别在本地筛选。按编号查地址、常规时段、简介及地图单独标注的餐厅。忽略维护者账号、联系方式和自由备注。同名地点的类别和坐标可能不同，务必先确认设施类别。

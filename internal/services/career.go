@@ -18,6 +18,7 @@ var careerID = regexp.MustCompile(`^[1-9]\d{0,19}$`)
 
 // A dot in a job title (Node.js, ASP.NET) need not introduce a web address.
 var careerLink = regexp.MustCompile(`(?i)(?:(?:https?:)?//|www\.|(?:[\w-]+\.)+[a-z]{2,}[:/?#])[^[:space:]，。；、（）]*|(?:[\w-]+\.)+(?:cn|com|org|edu|io|cc|top|us)\b`)
+var careerTechPair = regexp.MustCompile(`(?i)^(?:node\.js|asp\.net)/(?:asp\.net|node\.js|c#|c\+\+|java|python|go|typescript|javascript)\p{Han}*$`)
 
 type CareerEventsQuery struct {
 	Kind  string `json:"kind,omitempty" jsonschema:"talk 专场宣讲会（默认）、online 空中宣讲会、fair 大型双选会。"`
@@ -62,10 +63,39 @@ type careerRow struct {
 	Start      string `json:"jbkssj"`
 	End        string `json:"jbjssj"`
 	Place      string `json:"jbdd"`
+
+	JobID     string `json:"zpxxid"`
+	JobKind   string `json:"xxlb"`
+	JobTitle  string `json:"zpzt"`
+	Employer  string `json:"dwmc"`
+	Industry  string `json:"hyyjmc"`
+	Region    string `json:"szxmc"`
+	Published string `json:"fbrq"`
+	Deadline  string `json:"zpjzrq"`
+	RoleNames string `json:"zwmcs"`
 }
 
 func careerField(s string) string {
-	return CleanField(careerLink.ReplaceAllString(PlainTextHTML(s, 500), "[链接已省略]"))
+	return CleanField(careerLink.ReplaceAllStringFunc(PlainTextHTML(s, 500), func(link string) string {
+		if careerTechPair.MatchString(link) {
+			return link
+		}
+		return "[链接已省略]"
+	}))
+}
+
+func careerDenied() error {
+	return &core.Failure{Code: core.ErrDenied, Message: "就业网限制了这页内容，请到交大就业网登录查看。"}
+}
+
+func careerPageNumber(page *int) (int, error) {
+	if page == nil {
+		return 1, nil
+	}
+	if *page < 1 {
+		return 0, core.NewFailure(core.ErrUsage)
+	}
+	return ValidatePage(*page)
 }
 
 func (c *Client) careerRows(ctx context.Context, path string, form url.Values, page int) ([]careerRow, *int, error) {
@@ -87,7 +117,7 @@ func (c *Client) careerRows(ctx context.Context, path string, form url.Values, p
 		return nil, nil, core.NewFailure(core.ErrResponse)
 	}
 	if result.Code == 403 || result.Code == 401 {
-		return nil, nil, &core.Failure{Code: core.ErrDenied, Message: "就业网限制了这页内容，请到交大就业网登录查看。"}
+		return nil, nil, careerDenied()
 	}
 	d := result.Data
 	if result.Code != 200 || d.Page != page || d.Size != 10 || d.Total == nil || *d.Total < 0 || d.Rows == nil || len(d.Rows) != min(10, max(0, *d.Total-(page-1)*10)) {
@@ -167,12 +197,9 @@ func (r careerRow) event(kind string, now time.Time) (CareerEvent, error) {
 
 func (c *Client) ListCareerEvents(ctx context.Context, q CareerEventsQuery) (*CareerEventsPage, string, error) {
 	usage := core.NewFailure(core.ErrUsage)
-	page := 1
-	if q.Page != nil {
-		if *q.Page < 1 || *q.Page > 10000 {
-			return nil, "", usage
-		}
-		page = *q.Page
+	page, err := careerPageNumber(q.Page)
+	if err != nil {
+		return nil, "", err
 	}
 	path, listing, key := "xjhxx/search/01", "xjhxx?nrdm=zcxjh1", "dwmc"
 	switch q.Kind {
@@ -244,4 +271,231 @@ func (c *Client) ListCareerEvents(ctx context.Context, q CareerEventsQuery) (*Ca
 		return strings.TrimSpace(fmt.Sprintf("%s  %s  %s  %s  %s", period, e.Status, e.Title, e.Location, e.URL))
 	})
 	return out, text + "\n" + out.Note + "\n" + out.URL, nil
+}
+
+type JobPostingsQuery struct {
+	Kind  string `json:"kind,omitempty" jsonschema:"jobs 招聘信息（默认）、internship 实习信息。"`
+	Query string `json:"query,omitempty" jsonschema:"单位名称或招聘主题，发往就业网。"`
+	Role  string `json:"role,omitempty" jsonschema:"岗位名称，如编译器，发往就业网。"`
+	Major string `json:"major,omitempty" jsonschema:"专业名称或简称，发往就业网，结果可含不限专业的岗位。"`
+	Page  *int   `json:"page,omitempty" jsonschema:"就业网原始页码，从 1 开始，每页 10 条。"`
+}
+
+type JobPostingQuery struct {
+	ID   string `json:"id" jsonschema:"search_sjtu_job_postings 返回的公告 id，按字符串原样传入。"`
+	Page *int   `json:"page,omitempty" jsonschema:"该公告的岗位页码，从 1 开始，每页 10 条。"`
+}
+
+type JobPosting struct {
+	ID             string `json:"id"`
+	Kind           string `json:"kind"`
+	Employer       string `json:"employer"`
+	Title          string `json:"title"`
+	Industry       string `json:"industry,omitempty"`
+	EmployerRegion string `json:"employerRegion,omitempty"`
+	Published      string `json:"published"`
+	Deadline       string `json:"deadline,omitempty"`
+	DeadlineStatus string `json:"deadlineStatus"`
+	RoleNames      string `json:"roleNames,omitempty"`
+	URL            string `json:"url"`
+}
+
+type JobPostingsPage struct {
+	Kind     string       `json:"kind"`
+	Page     int          `json:"page"`
+	NextPage *int         `json:"nextPage,omitempty"`
+	Items    []JobPosting `json:"items"`
+	Note     string       `json:"note"`
+	URL      string       `json:"url"`
+}
+
+type JobRole struct {
+	Name      string `json:"name"`
+	Location  string `json:"location,omitempty"`
+	Type      string `json:"type,omitempty"`
+	Education string `json:"education,omitempty"`
+	Majors    string `json:"majors,omitempty"`
+}
+
+type JobPostingDetail struct {
+	Posting    JobPosting `json:"posting"`
+	Page       int        `json:"page"`
+	NextPage   *int       `json:"nextPage,omitempty"`
+	TotalRoles int        `json:"totalRoles"`
+	Roles      []JobRole  `json:"roles"`
+	Note       string     `json:"note"`
+}
+
+func (r careerRow) posting(today string) (JobPosting, error) {
+	bad := core.NewFailure(core.ErrResponse)
+	job := JobPosting{
+		ID: r.JobID, Employer: careerField(r.Employer), Title: careerField(r.JobTitle),
+		Industry: careerField(r.Industry), EmployerRegion: careerField(r.Region),
+		RoleNames: careerField(r.RoleNames), Published: r.Published, Deadline: r.Deadline,
+		DeadlineStatus: "截止日期未列出",
+	}
+	switch r.JobKind {
+	case "zpxx":
+		job.Kind = "jobs"
+	case "sxzpxx":
+		job.Kind = "internship"
+	default:
+		return job, bad
+	}
+	if _, err := time.Parse(time.DateOnly, job.Published); err != nil || !careerID.MatchString(job.ID) || job.Title == "" || job.Employer == "" {
+		return job, bad
+	}
+	if job.Deadline != "" {
+		if _, err := time.Parse(time.DateOnly, job.Deadline); err != nil {
+			return job, bad
+		}
+		switch {
+		case job.Deadline < job.Published:
+			job.DeadlineStatus = "截止日期早于发布日期，请核对原文"
+		case job.Deadline < today:
+			job.DeadlineStatus = "已过所列截止日"
+		case job.Deadline == today:
+			job.DeadlineStatus = "今天截止，具体时间请核对原文"
+		default:
+			job.DeadlineStatus = "未到所列截止日"
+		}
+	}
+	job.URL = careerSite + "zpxx/view/" + r.JobKind + "/" + job.ID
+	return job, nil
+}
+
+func (job JobPosting) text() string {
+	line := fmt.Sprintf("%s  %s  %s  %s 发布  %s %s", job.ID, job.Employer, job.Title, job.Published, job.Deadline, job.DeadlineStatus)
+	if job.Industry != "" {
+		line += "  行业 " + job.Industry
+	}
+	if job.EmployerRegion != "" {
+		line += "  单位所在地 " + job.EmployerRegion
+	}
+	if job.RoleNames != "" {
+		line += "  岗位 " + job.RoleNames
+	}
+	return line + "\n" + job.URL
+}
+
+func (c *Client) SearchJobPostings(ctx context.Context, q JobPostingsQuery) (*JobPostingsPage, string, error) {
+	page, err := careerPageNumber(q.Page)
+	if err != nil {
+		return nil, "", err
+	}
+	section := "zpxx"
+	switch q.Kind {
+	case "", "jobs":
+		q.Kind = "jobs"
+	case "internship":
+		section = "sxzpxx"
+	default:
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	form := url.Values{}
+	for name, value := range map[string]string{"dwmc": q.Query, "zwmc": q.Role, "zyyqmc": q.Major} {
+		if value != "" {
+			word, err := ValidateKeyword(value)
+			if err != nil {
+				return nil, "", err
+			}
+			form.Set(name, word)
+		}
+	}
+	rows, next, err := c.careerRows(ctx, "zpxx/search/"+section, form, page)
+	if err != nil {
+		return nil, "", err
+	}
+	out := &JobPostingsPage{Kind: q.Kind, Page: page, NextPage: next, Items: []JobPosting{}, URL: careerSite + "zpxx/" + section,
+		Note: "结果含往期公告。单位所在地与岗位工作地点可能不同。按上海日期对照截止日，实际投递状态以原文为准。"}
+	today := ShanghaiDay(c.now())
+	seen := map[string]bool{}
+	for _, r := range rows {
+		job, err := r.posting(today)
+		if err != nil || job.Kind != q.Kind || seen[job.ID] {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		seen[job.ID] = true
+		out.Items = append(out.Items, job)
+	}
+	return out, FormatRows(out.Items, next, JobPosting.text) + "\n" + out.Note + "\n" + out.URL, nil
+}
+
+func (c *Client) GetJobPosting(ctx context.Context, q JobPostingQuery) (*JobPostingDetail, string, error) {
+	if !careerID.MatchString(q.ID) {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	page, err := careerPageNumber(q.Page)
+	if err != nil {
+		return nil, "", err
+	}
+	// The two official detail pages use the same endpoint, including internships.
+	body, err := c.publicRequest(ctx, careerSite+"zpxx/data/zpxx/"+q.ID, url.Values{})
+	if err != nil {
+		return nil, "", err
+	}
+	var result struct {
+		Code int `json:"code"`
+		Data struct {
+			careerRow
+			LoginRequired string `json:"sfdlck"`
+			Roles         []struct {
+				PostingID string `json:"zpxxid"`
+				Name      string `json:"zwmc"`
+				Location  string `json:"gzdz"`
+				Type      string `json:"gzlxmc"`
+				Education string `json:"xlyqmc"`
+				Majors    string `json:"zyyqmc"`
+			} `json:"zwxxList"`
+		} `json:"data"`
+	}
+	bad := core.NewFailure(core.ErrResponse)
+	if json.Unmarshal(body, &result) != nil {
+		return nil, "", bad
+	}
+	d := result.Data
+	if result.Code == 401 || result.Code == 403 || result.Code == 200 && d.LoginRequired != "否" {
+		return nil, "", careerDenied()
+	}
+	if result.Code != 200 || d.JobID != q.ID || d.Roles == nil || len(d.Roles) > 500 {
+		return nil, "", bad
+	}
+	job, err := d.posting(ShanghaiDay(c.now()))
+	if err != nil {
+		return nil, "", err
+	}
+	start := (page - 1) * 10
+	if page > 1 && start >= len(d.Roles) {
+		return nil, "", core.NewFailure(core.ErrNotFound)
+	}
+	end := min(start+10, len(d.Roles))
+	out := &JobPostingDetail{Posting: job, Page: page, TotalRoles: len(d.Roles), Roles: []JobRole{}, Note: "岗位栏可能不完整，请在就业网核对原简章、申请方式和实际截止时间。"}
+	if end < len(d.Roles) {
+		next := page + 1
+		out.NextPage = &next
+	}
+	for _, row := range d.Roles[start:end] {
+		name := careerField(row.Name)
+		if name == "" || row.PostingID != "" && row.PostingID != q.ID {
+			return nil, "", bad
+		}
+		out.Roles = append(out.Roles, JobRole{Name: name, Location: careerField(row.Location), Type: careerField(row.Type), Education: careerField(row.Education), Majors: careerField(row.Majors)})
+	}
+	roles := "未单列岗位。"
+	if len(out.Roles) > 0 {
+		roles = fmt.Sprintf("共列出 %d 条岗位记录\n", out.TotalRoles) + FormatRows(out.Roles, out.NextPage, func(r JobRole) string {
+			line := strings.TrimSpace(r.Name + "  " + r.Type)
+			if r.Location != "" {
+				line += "  工作地点 " + r.Location
+			}
+			if r.Education != "" {
+				line += "  学历 " + r.Education
+			}
+			if r.Majors != "" {
+				line += "  专业 " + r.Majors
+			}
+			return line
+		})
+	}
+	return out, job.text() + "\n" + roles + "\n" + out.Note, nil
 }

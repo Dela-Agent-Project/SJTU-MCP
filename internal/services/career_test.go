@@ -71,6 +71,14 @@ func TestCareerEvents(t *testing.T) {
 }
 
 func TestCareerNoEndAndMeetingLinks(t *testing.T) {
+	if got := careerField("Node.js/ASP.NET开发岗 ASP.NET/C#"); got != "Node.js/ASP.NET开发岗 ASP.NET/C#" {
+		t.Fatal(got)
+	}
+	for _, link := range []string{"meet.example.live/room?code=TEST", "apply.example.jobs/submit?t=TEST", "ASP.NET/C#?t=TEST", "https://node.js/ASP.NET", "Node.js/ASP.NET/path"} {
+		if got := careerField(link); got != "[链接已省略]" {
+			t.Errorf("unexpected link in %q", got)
+		}
+	}
 	if got := careerField("Node.js开发岗校招宣讲会 ASP.NET岗 meeting.example.cn会议"); got != "Node.js开发岗校招宣讲会 ASP.NET岗 [链接已省略]会议" {
 		t.Fatal(got)
 	}
@@ -79,6 +87,69 @@ func TestCareerNoEndAndMeetingLinks(t *testing.T) {
 	out, text, err := c.ListCareerEvents(t.Context(), CareerEventsQuery{When: "all"})
 	if err != nil || len(out.Items) != 1 || out.Items[0].End != "" || out.Items[0].Start != "2026-09-21 00:05" || !strings.Contains(text, "结束时间待核对") || strings.Contains(text, "已结束") || strings.Contains(text, "example.org") || strings.Contains(text, "secret") {
 		t.Fatalf("%s %v", text, err)
+	}
+}
+
+const careerJob = `{"zpxxid":"276395848139673600","xxlb":"sxzpxx","zpzt":"软件实习","dwmc":"测试公司","hyyjmc":"技术服务","szxmc":"上海市徐汇区","zwmcs":"开发","fbrq":"2026-09-10","zpjzrq":"2026-09-21","zpxxwz":"https://example.org/secret","jltdyx":"secret","zpxxEditor":"secret"}`
+
+func TestCareerPostingsAndRoles(t *testing.T) {
+	form := url.Values{"dwmc": {"研发 & 测试"}, "zwmc": {"开发"}, "zyyqmc": {"计算机"}}
+	q := JobPostingsQuery{Kind: "internship", Role: "开发", Query: "研发 & 测试", Major: "计算机"}
+	c := careerSample(t, "zpxx/search/sxzpxx/1/10", form, careerPayload(1, 1, careerJob))
+	list, text, err := c.SearchJobPostings(t.Context(), q)
+	raw, _ := json.Marshal(list)
+	if err != nil || len(list.Items) != 1 || list.Items[0].DeadlineStatus != "今天截止，具体时间请核对原文" || list.Items[0].URL != careerSite+"zpxx/view/sxzpxx/276395848139673600" || strings.Contains(string(raw)+text, "secret") {
+		t.Fatalf("%s %s %v", raw, text, err)
+	}
+	id := list.Items[0].ID
+	detail := func(roles string) string {
+		return `{"code":200,"data":` + strings.TrimSuffix(careerJob, "}") + `,"sfdlck":"否","zwxxList":[` + roles + `]}}`
+	}
+	role := `{"zwmc":"Node.js/ASP.NET开发","gzdz":"上海市闵行区","xlyqmc":"本科","zyyqmc":"计算机","zwms":"secret","zpyx":"secret","zpdh":"secret"}`
+	payload := detail(strings.Repeat(role+",", 10) + role)
+	c = careerSample(t, "zpxx/data/zpxx/"+id, url.Values{}, payload)
+	job, text, err := c.GetJobPosting(t.Context(), JobPostingQuery{ID: id})
+	raw, _ = json.Marshal(job)
+	if err != nil || job.TotalRoles != 11 || len(job.Roles) != 10 || job.NextPage == nil || *job.NextPage != 2 || job.Posting.EmployerRegion != "上海市徐汇区" || job.Roles[0].Location != "上海市闵行区" || job.Roles[0].Education != "本科" || job.Roles[0].Name != "Node.js/ASP.NET开发" || strings.Contains(string(raw)+text, "secret") {
+		t.Fatalf("%s %s %v", raw, text, err)
+	}
+	page := 2
+	job, _, err = c.GetJobPosting(t.Context(), JobPostingQuery{ID: id, Page: &page})
+	if err != nil || len(job.Roles) != 1 || job.NextPage != nil {
+		t.Fatalf("%+v %v", job, err)
+	}
+	c = careerSample(t, "zpxx/data/zpxx/"+id, url.Values{}, detail(""))
+	if job, text, err := c.GetJobPosting(t.Context(), JobPostingQuery{ID: id}); err != nil || job.TotalRoles != 0 || !strings.Contains(text, "未单列岗位") {
+		t.Fatalf("%s %v", text, err)
+	}
+	for _, broken := range []string{
+		strings.Replace(payload, id, "88", 1),
+		strings.Replace(payload, `"否"`, `"是"`, 1),
+		detail(`{"zpxxid":"123","zwmc":"secret"}`),
+		`{"code":403,"message":"secret"}`,
+	} {
+		c = careerSample(t, "zpxx/data/zpxx/"+id, url.Values{}, broken)
+		if out, text, err := c.GetJobPosting(t.Context(), JobPostingQuery{ID: id}); err == nil || out != nil || text != "" || strings.Contains(err.Error(), "secret") {
+			t.Fatalf("%s %v", text, err)
+		}
+	}
+}
+
+func TestCareerJobDatesAndCategory(t *testing.T) {
+	item := strings.Replace(careerJob, "sxzpxx", "zpxx", 1)
+	for deadline, status := range map[string]string{"2026-09-18": "已过所列截止日", "2027-03-31": "未到所列截止日", "": "截止日期未列出", "2026-09-01": "截止日期早于发布日期，请核对原文"} {
+		body := careerPayload(1, 1, strings.Replace(item, "2026-09-21", deadline, 1))
+		c := careerSample(t, "zpxx/search/zpxx/1/10", url.Values{}, body)
+		out, _, err := c.SearchJobPostings(t.Context(), JobPostingsQuery{})
+		if err != nil || len(out.Items) != 1 || out.Items[0].DeadlineStatus != status {
+			t.Fatalf("%+v %v", out, err)
+		}
+	}
+	for _, broken := range []string{careerJob, strings.Replace(item, "2026-09-21", "2026-09-31", 1), strings.Replace(item, "276395848139673600", "../x", 1)} {
+		c := careerSample(t, "zpxx/search/zpxx/1/10", url.Values{}, careerPayload(1, 1, broken))
+		if out, _, err := c.SearchJobPostings(t.Context(), JobPostingsQuery{}); err == nil || out != nil {
+			t.Fatal("bad response accepted")
+		}
 	}
 }
 

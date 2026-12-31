@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 91 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 93 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -76,6 +76,7 @@ SJTU-MCP 提供 91 个 MCP 工具。在「校园服务」中展开任一服务�
 | 类别 | 能力 | MCP 工具 |
 | --- | --- | --- |
 | **招聘活动** | 默认查即将举办的专场宣讲会。可切换空中宣讲会或双选会，按日期找宣讲会，查往期与取消状态 | `list_sjtu_career_events` |
+| **招聘与实习** | 按单位、主题、岗位或专业筛选公告。区分单位所在地与工作地点，查看岗位的学历、专业要求及所列截止日 | `search_sjtu_job_postings`、`get_sjtu_job_posting` |
 
 ### 学习空间
 
@@ -139,8 +140,8 @@ SJTU-MCP 提供 91 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.41 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.41 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.42 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.42 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -185,6 +186,9 @@ sjtu-mcp lectures list --since today   # 当页今天及以后的讲座，省略
 sjtu-mcp career events --when tomorrow # 明天的专场宣讲会，留意取消标记
 sjtu-mcp career events --kind online   # 即将举办的空中宣讲会
 sjtu-mcp career events --kind fair --when all --query 秋季  # 含往期的秋季双选会
+sjtu-mcp career jobs --kind internship --major 计算机  # 实习公告，可能含专业不限的岗位
+sjtu-mcp career jobs --role 编译器     # 按岗位名查招聘公告，留意截止日期
+sjtu-mcp career job --id 276395848139673600  # 按公告字符串编号查看岗位要求
 sjtu-mcp map search --query 陈瑞球 --category 教学楼  # 默认闵行，可用 --campus 徐汇 等
 sjtu-mcp map place --id 99            # 选择对应设施的编号查看地址
 sjtu-mcp library hours                # 常规开放表与考试季备注
@@ -287,7 +291,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 91 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 93 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
