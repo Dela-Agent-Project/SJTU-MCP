@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -353,6 +354,51 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 	}
 }
 
+// The desktop, CLI and MCP share a catalog. Keep the copyable service ids
+// and tool names in the same categories in the user-facing guide.
+func TestReadmeMatchesToolCategories(t *testing.T) {
+	doc, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sections := map[string]map[string]string{}
+	var section map[string]string
+	for line := range strings.Lines(string(doc)) {
+		if strings.HasPrefix(line, "#") {
+			title := strings.TrimSpace(strings.TrimLeft(line, "#"))
+			if sections[title] == nil {
+				sections[title] = map[string]string{}
+			}
+			section = sections[title]
+			continue
+		}
+		if section != nil {
+			for i, code := range strings.Split(line, "`") {
+				if i%2 == 1 {
+					section[code] = line
+				}
+			}
+		}
+	}
+	catalog, err := services.SelectServices(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, service := range catalog {
+		entries := sections[service.Group]
+		if entries[string(service.ID)] == "" {
+			t.Errorf("README %q missing service id %q", service.Group, service.ID)
+		}
+		for _, tool := range service.Tools {
+			if row := entries[tool.Name]; row == "" {
+				t.Errorf("README %q missing %s tool %q", service.Group, service.ID, tool.Name)
+			} else if strings.HasPrefix(strings.TrimSpace(row), "|") && !strings.Contains(row, "`"+string(service.ID)+"`") {
+				t.Errorf("README row for %s must list service %q", tool.Name, service.ID)
+			}
+		}
+	}
+}
+
 func TestToolCatalogAndSelection(t *testing.T) {
 	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 	svc.Store.UpdateBlocked = true
@@ -409,7 +455,13 @@ func TestToolCatalogAndSelection(t *testing.T) {
 	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "jwc,library", "--query", "时间"); code != 0 || !strings.Contains(text, "get_sjtu_class_times") || strings.Contains(text, "get_sjtu_timetable") {
 		t.Fatalf("search: %d %s", code, text)
 	}
-	for query, want := range map[string]string{"ＣＡＮＶＡＳ　截止": "list_canvas_deadlines", "日历  课表": "export_sjtu_timetable_calendar", "校园网址": "search_sjtu_services", "ddl": "list_canvas_deadlines"} {
+	for query, want := range map[string]string{
+		"ＣＡＮＶＡＳ　截止": "list_canvas_deadlines", "日历  课表": "export_sjtu_timetable_calendar",
+		"校园网址": "search_sjtu_services", "ddl": "list_canvas_deadlines",
+		"巴士 时刻表": "get_sjtu_bus_timetable", "校车 徐汇": "get_sjtu_commute_timetable",
+		"空教室": "list_sjtu_study_rooms", "校园卡": "list_sjtu_it_guides",
+		"生存手册": "search_sjtu_student_guides", "校园网 VPN": "list_sjtu_it_guides",
+	} {
 		if code, text, _ := runTestCLI(t, svc, "tools", "--query", query); code != 0 || !strings.Contains(text, want) || strings.Contains(text, "list_canvas_files") {
 			t.Fatalf("tool search %q: %d %s", query, code, text)
 		}

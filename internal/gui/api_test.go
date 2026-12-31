@@ -678,6 +678,7 @@ func runLiveWebViewSmoke() error {
 						!canvas.includes('list_canvas_deadlines') || !canvas.includes('export_canvas_deadline_calendar') ||
 						canvas.includes('list_canvas_files') || hits.querySelector('.tool-list-head')?.textContent !== 'Canvas · 需登录') return false;
 					if (search('日历  课表').join() !== 'export_sjtu_timetable_calendar') return false;
+					if (!search('巴士 时刻表').includes('get_sjtu_bus_timetable') || !search('校园卡').includes('list_sjtu_it_guides')) return false;
 					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;
 					if (search('draft-marker').length || !hits.querySelector('.empty-row')) return false;
 					if (search('<img src=x>').length || hits.querySelector('img')) return false;

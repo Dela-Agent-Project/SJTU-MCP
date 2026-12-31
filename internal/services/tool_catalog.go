@@ -84,7 +84,7 @@ func PublicServices() []ServiceMeta {
 			Tags:  "上课时间 · 校历与调课 · 教学通知与指南",
 			Tools: []ToolMeta{
 				{Name: "get_sjtu_class_times", Description: "查看各节次起止时间和晚上三节连上安排。"},
-				{Name: "get_sjtu_teaching_week", Description: "按日期查教学周、考试期、假期和调课通知。"},
+				{Name: "get_sjtu_teaching_week", Description: "按校历查指定日期的教学周、考试期、假期和调课通知。"},
 				{Name: "get_sjtu_academic_calendar", Description: "看整学年校历、考试期、寒暑假和调课日期。"},
 				{Name: "list_jwc_notices", Description: "按栏目和标题查看公开通知、指南或历年校历。"},
 				{Name: "read_jwc_notice", Description: "阅读教务处正文，查看原文与附件链接。"},
@@ -170,7 +170,7 @@ func PublicServices() []ServiceMeta {
 			Tags:  "开放时段 · 人数与通知 · 数据库",
 			Tools: []ToolMeta{
 				{Name: "search_sjtu_library_databases", Description: "按学科与文献类型找电子数据库和馆方详情页。"},
-				{Name: "get_sjtu_library_hours", Description: "查看常规开放时段和考试季说明。"},
+				{Name: "get_sjtu_library_hours", Description: "查看图书馆常规开放时间和考试季说明。"},
 				{Name: "search_sjtu_library_notices", Description: "按关键词查节假日安排、临时调整与图书馆新闻。"},
 				{Name: "get_sjtu_library_counts", Description: "查看馆方发布的人数快照及统计时间，过期时提示。"},
 			},
@@ -181,7 +181,7 @@ func PublicServices() []ServiceMeta {
 			Name:  "自习教室",
 			Tags:  "教学楼 · 教室号 · 上报人数",
 			Tools: []ToolMeta{
-				{Name: "list_sjtu_study_rooms", Description: "按楼名或房间号筛选自习教室。人数没有统计时间，空座请现场核对。"},
+				{Name: "list_sjtu_study_rooms", Description: "按楼名或房间号查自习教室。人数缺少统计时间，找空教室时请现场核实。"},
 			},
 		},
 		{
@@ -214,9 +214,9 @@ func PublicServices() []ServiceMeta {
 			Tools: []ToolMeta{
 				{Name: "list_sjtu_bus_stops", Description: "按方向和站名查闵行校园巴士站点与站序。"},
 				{Name: "get_sjtu_bus_routes", Description: "按闵行校园巴士两站查路线、方向、站数和途经站。"},
-				{Name: "get_sjtu_bus_timetable", Description: "核对执行日期，查看站点计划时刻。"},
-				{Name: "get_sjtu_commute_timetable", Description: "查徐汇与闵行间的通勤表及校方当日参考表。"},
-				{Name: "get_sjtu_shuttle_guide", Description: "查校区班车乘车说明和后勤时刻表原图。"},
+				{Name: "get_sjtu_bus_timetable", Description: "查闵行校园巴士各站时刻表和执行日期，实际到站以现场为准。"},
+				{Name: "get_sjtu_commute_timetable", Description: "查徐汇与闵行间的校车时刻表和当日通勤班车参考表。"},
+				{Name: "get_sjtu_shuttle_guide", Description: "查跨校区班车乘车说明和后勤发布的校车时刻表原图。"},
 			},
 		},
 		{
@@ -225,7 +225,7 @@ func PublicServices() []ServiceMeta {
 			Name:  "后勤通知",
 			Tags:  "巴士调整 · 通勤班车 · 假期服务",
 			Tools: []ToolMeta{
-				{Name: "search_sjtu_logistics_notices", Description: "在后勤中心按标题搜索，按当页的发布日期筛选公开通知，返回原文链接。"},
+				{Name: "search_sjtu_logistics_notices", Description: "按标题搜索巴士、班车等后勤通知，按当页发布日期筛选，返回原文链接。"},
 			},
 		},
 		{
@@ -272,7 +272,7 @@ func PublicServices() []ServiceMeta {
 			Name:  "网络信息中心",
 			Tags:  "账号与邮箱 · 校园网 · 信息服务指南",
 			Tools: []ToolMeta{
-				{Name: "list_sjtu_it_guides", Description: "选服务后查当前使用说明和常见问题。"},
+				{Name: "list_sjtu_it_guides", Description: "查校园网、eduroam、VPN、校园卡、邮箱等服务的使用说明和常见问题。"},
 				{Name: "read_sjtu_it_guide", Description: "阅读站内指南、更新时间和原文链接。图片和附件请看原页。"},
 			},
 		},
@@ -292,7 +292,7 @@ func PublicServices() []ServiceMeta {
 			Tags:  "课程笔记 · SJTU Wiki · 交大生存手册",
 			Tools: []ToolMeta{
 				{Name: "search_sjtu_course_notes", Description: "按学科、课程号或名称离线查学生公开分享的往年笔记。"},
-				{Name: "search_sjtu_student_guides", Description: "搜索学生编写的章节和原文链接。现行政策请以学校通知为准。"},
+				{Name: "search_sjtu_student_guides", Description: "查 SJTU Wiki 和交大生存手册的章节与原文链接。现行政策请以学校通知为准。"},
 			},
 		},
 	}

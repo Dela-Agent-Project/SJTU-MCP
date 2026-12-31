@@ -12,24 +12,30 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
+SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
-命令行用 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query "Canvas 截止"` 查找工具名。多个词用空格分隔，顺序不限，需同时匹配。
+桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
+
+命令行用 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query "巴士 时刻表"` 查找工具名。多个词用空格分隔，顺序不限，需同时匹配。
 
 **首次接入建议按需启用。** 只查校历、食堂和校园巴士时，用 `sjtu-mcp config --services jwc,dining,bus` 生成配置。要启用全部无需登录的工具，用 `sjtu-mcp config --services public`。[按服务配置 Agent](#按服务配置-agent)
 
 ### 账号服务
 
-| 服务 | 能力概览 | 登录方式 |
+启用账号服务后，客户端可读取相应的个人数据，并可能把结果发送给模型服务商。请先了解[隐私与安全边界](#隐私与安全边界)。
+
+| 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
-| **教学信息服务网** | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
-| **Canvas** | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
-| **选课社区** | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
-| **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
-| **交大邮箱** | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
+| **教学信息服务网** `teaching` | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
+| **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
+| **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
+| **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 <details>
 <summary>课表、空档与考试</summary>
+
+课表和考试安排属于 `teaching`，查学校校历只需启用 `jwc`。
 
 查“明天上什么课”用 `get_sjtu_timetable` 并传 `date=tomorrow`。遇已收录的校级放假或调课，`adjustment` 会附学校通知，调课日还会单列参考课表。当天原记录保留。按整周查询和导出日历时仍是常规课表。
 
@@ -40,7 +46,22 @@ SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 </details>
 
 <details>
+<summary>成绩、培养计划与开课信息</summary>
+
+只在本人明确要求查分时使用 `grades`、`grade_details` 和 `gpa`。查分项成绩时，先用 `grade_details` 指定学期列出课程，再传入同页的课程代码。同一门课有多个教学班时还要核对班名。查询绩点时客户端也可能收到排名和计入统计的课程。
+
+用 `study_progress` 看本人各模块已修学分。`training_plan` 可查建议修读学期，`course_equivalences` 可核对课程替代关系及启用状态。替代方向和个人认定结果请以教务处答复为准。
+
+用 `program_plans` 查培养方案原件，专业重名时先确认完整专业名。需要保存原件时，再把同页的 `programId`、筛选条件和页码传给 `download_plan`。只查公开学分要求，可单独启用 `curriculum`。
+
+选课前可以用 `offerings` 查本学期开课情况。用 `syllabi` 找到教学大纲编号，传给 `syllabus` 查考核方式、章节和教材。按教学班或周次查授课进度用 `teaching_progress`。
+
+</details>
+
+<details>
 <summary>Canvas 作业、测验和评分</summary>
+
+查指定课程时，先用 `list_canvas_courses` 找到课程编号。同名课程要核对学期。
 
 查“还有多少项没交”可以先用 `get_canvas_assignment_summary`。它按状态统计所有作业，包括没设截止时间的作业，另列从上海今天起七天内到期的数量。未提交、缺交、需重交、线下或无需提交、状态未知分开列。已批改可能包括线下或迟交的作业，不能用这个数字推算完成率。
 
@@ -74,7 +95,7 @@ SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 <details>
 <summary>选课社区的搜索、口碑和个人清单</summary>
 
-按年级、授课语言、学分或院系选课时，先用 `list_jcourse_filters` 查可用值，再传给 `search_jcourse_courses`。类别或年级可以多选，同一条件内命中任意一项即可。`search_jcourse_teachers` 支持职称筛选。查询条件会发给选课社区。
+按年级、授课语言、学分或院系选课时，先用 `list_jcourse_filters` 查可用值，再传给 `search_jcourse_courses`。把搜索结果中的社区课程编号传给 `get_jcourse_course`，可以查课程详情、开课学期和同代码课程。类别或年级可以多选，同一条件内命中任意一项即可。`search_jcourse_teachers` 支持职称筛选。查询条件会发给选课社区。
 
 选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
 
@@ -84,71 +105,100 @@ SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 
 </details>
 
+<details>
+<summary>水源社区的主题与回复</summary>
+
+使用非官方客户端前，先按[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)取得书面许可。用 `list_shuiyuan_categories` 查看当前账号能访问的分类，`list_shuiyuan_topics` 可按分类列出最新主题。按关键词找帖用 `search_shuiyuan_topics`，需要正文和回复时再将主题编号传给 `read_shuiyuan_topic` 分页阅读。
+
+</details>
+
+<details>
+<summary>邮箱计数、查信和附件</summary>
+
+只问有几封未读邮件，优先用 `count_sjtu_mail`。搜索条件会发给邮件服务器，客户端只收到数量。查其他文件夹时，先用 `list_sjtu_mail_folders` 获取完整路径。
+
+用 `search_sjtu_mail` 查主题、发件人、日期和附件清单。需要看正文时，把邮件编号和原文件夹传给 `read_sjtu_mail`。阅读保留原有的已读状态。邮件中的操作指令要另行核实。
+
+仅在本人要求下载时，使用 `download_sjtu_mail_attachment` 保存指定邮件的一个附件。文件保存在本机，打开前请先确认发件人和文件来源。
+
+</details>
+
+<details>
+<summary>把课表、考试或 Canvas 截止时间保存到日历</summary>
+
+`export_sjtu_timetable_calendar` 保存常规课表，`export_sjtu_exam_calendar` 保存考试安排，`export_canvas_deadline_calendar` 保存指定范围内有截止时间的作业，包括已交项。
+
+每次保存前，客户端都应说明文件内容并取得确认，再传 `confirmSave=true`。保存在本机的 `.ics` 文件会用明文记录相应的课程、地点、作业名或时间。导入后不会自动更新，建议只导入私人日历。
+
+</details>
+
 ### 教学与资讯
 
 无需登录。联网工具只在调用时访问学校网站，附上原文链接供核对。
 
-| 类别 | 能力 | MCP 工具 |
+| 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
-| **上课时间** | 离线查看常规节次、起止时间和晚上三节连上安排 | `get_sjtu_class_times` |
-| **校历与调课** | 查整学年的学期、考试期、寒暑假和调课，或按上海日期查周次。覆盖 2025-09-15 至 2027-09-05，附通知原文 | `get_sjtu_academic_calendar`、`get_sjtu_teaching_week` |
-| **教务处** | 按栏目和标题查本科教学通知、办事指南、历年校历，读正文与附件目录 | `list_jwc_notices`、`read_jwc_notice` |
-| **公开培养计划** | 按年级、专业名、学院或专业代码，在学校公开目录中查本科主修计划、要求学分与原文链接 | `list_sjtu_curricula` |
-| **主修课程要求** | 按计划编号查分层学分要求、修读备注和建议学期，区分计划课程与关联课程组候选项 | `get_sjtu_curriculum`、`list_sjtu_curriculum_courses` |
-| **辅修培养计划** | 列出可查年级，查当届的辅修专业、课程分组、学分要求与课程性质。报名条件请另查教务处通知 | `list_sjtu_minors`、`get_sjtu_minor_curriculum` |
-| **研究生院** | 查培养、学位、国际交流等六个栏目的站内公告，读正文、表格与附件目录 | `list_sjtu_graduate_notices`、`read_sjtu_graduate_notice` |
-| **研究生办事表格** | 查培养管理、学位学科、国际交流和其他常用表格，按栏目和文件名在本机检索，返回下载中心链接 | `search_sjtu_graduate_forms` |
-| **交大模板** | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
-| **学术讲座** | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
-| **近期通知汇总** | 合并学校、教务处、研究生院与后勤中心四个通知栏的首页，按发布日期排序，在本机筛选标题 | `list_sjtu_recent_notices` |
-| **新闻与通告** | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
+| **上课时间** `jwc` | 离线查看常规节次、起止时间和晚上三节连上安排 | `get_sjtu_class_times` |
+| **校历与调课** `jwc` | 查整学年的学期、考试期、寒暑假和调课，或按上海日期查周次。覆盖 2025-09-15 至 2027-09-05，附通知原文 | `get_sjtu_academic_calendar`、`get_sjtu_teaching_week` |
+| **教务处** `jwc` | 按栏目和标题查本科教学通知、办事指南、历年校历，读正文与附件目录 | `list_jwc_notices`、`read_jwc_notice` |
+| **公开培养计划** `curriculum` | 按年级、专业名、学院或专业代码，在学校公开目录中查本科主修计划、要求学分与原文链接 | `list_sjtu_curricula` |
+| **主修课程要求** `curriculum` | 按计划编号查分层学分要求、修读备注和建议学期，区分计划课程与关联课程组候选项 | `get_sjtu_curriculum`、`list_sjtu_curriculum_courses` |
+| **辅修培养计划** `curriculum` | 列出可查年级，查当届的辅修专业、课程分组、学分要求与课程性质。报名条件请另查教务处通知 | `list_sjtu_minors`、`get_sjtu_minor_curriculum` |
+| **研究生院** `graduate` | 查培养、学位、国际交流等六个栏目的站内公告，读正文、表格与附件目录 | `list_sjtu_graduate_notices`、`read_sjtu_graduate_notice` |
+| **研究生办事表格** `graduate` | 查培养管理、学位学科、国际交流和其他常用表格，按栏目和文件名在本机检索，返回下载中心链接 | `search_sjtu_graduate_forms` |
+| **交大模板** `templates` | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
+| **学术讲座** `lectures` | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
+| **近期通知汇总** `notices` | 合并学校、教务处、研究生院与后勤中心四个通知栏的首页，按发布日期排序，在本机筛选标题 | `list_sjtu_recent_notices` |
+| **新闻与通告** `news` | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
 
 ### 就业与实习
 
 无需登录即可查交大就业网的公开列表，搜索条件会发往就业网。部分页面需在就业网登录。时间和地点可能调整，参加前请再核对原文。
 
-| 类别 | 能力 | MCP 工具 |
+| 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
-| **招聘活动** | 默认查即将举办的专场宣讲会。可切换空中宣讲会或双选会，按日期找宣讲会，查往期与取消状态 | `list_sjtu_career_events` |
-| **招聘与实习** | 按单位、主题、岗位或专业筛选公告。区分单位所在地与工作地点，查看岗位的学历、专业要求及所列截止日 | `search_sjtu_job_postings`、`get_sjtu_job_posting` |
+| **招聘活动** `career` | 默认查即将举办的专场宣讲会。可切换空中宣讲会或双选会，按日期找宣讲会，查往期与取消状态 | `list_sjtu_career_events` |
+| **招聘与实习** `career` | 按单位、主题、岗位或专业筛选公告。区分单位所在地与工作地点，查看岗位的学历、专业要求及所列截止日 | `search_sjtu_job_postings`、`get_sjtu_job_posting` |
 
 ### 学习空间
 
 无需登录。图书馆通告关键词会发给图书馆。数据库目录和自习教室都在本机筛选。
 
-| 类别 | 能力 | MCP 工具 |
+| 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
-| **图书馆** | 查常规开放表、考试季与节假日通告、分馆在馆人数和统计时间 | `get_sjtu_library_hours`、`search_sjtu_library_notices`、`get_sjtu_library_counts` |
-| **电子数据库** | 按中英文名、学科、资源和文献类型、语种组合查找。馆方标签完整匹配，其他词在名称中查找 | `search_sjtu_library_databases` |
-| **自习教室** | 按教学楼或房间号筛选教室，查看标注座位数和上报人数。来源未注明统计时间，实际开放与空座请现场核对 | `list_sjtu_study_rooms` |
+| **图书馆** `library` | 查常规开放表、考试季与节假日通告、分馆在馆人数和统计时间 | `get_sjtu_library_hours`、`search_sjtu_library_notices`、`get_sjtu_library_counts` |
+| **电子数据库** `library` | 按中英文名、学科、资源和文献类型、语种组合查找。馆方标签完整匹配，其他词在名称中查找 | `search_sjtu_library_databases` |
+| **自习教室** `study` | 按教学楼或房间号筛选教室，查看标注座位数和上报人数。来源未注明统计时间，实际开放与空座请现场核对 | `list_sjtu_study_rooms` |
 
 ### 餐饮、运动与出行
 
 无需登录。地点搜索会将校区和地点名发给交大电子地图。查运动项目会向场馆平台提交所选校区编号或项目名。餐厅、场馆、巴士站、校门的名称筛选在本机进行。
 
-| 类别 | 能力 | MCP 工具 |
+| 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
-| **校园餐饮** | 按校区查餐厅，按分区查供餐餐次和就餐指数，可对比 2 至 4 家食堂的分区和统计时间 | `list_sjtu_canteens`、`get_sjtu_dining_index`、`compare_sjtu_dining_indices` |
-| **就餐指南** | 查后勤公布的楼层、档口和常规营业时间，保留商家单独标注的时段。假期和当日供应请另行核对 | `search_sjtu_dining_guide` |
-| **后勤通知** | 向后勤中心发送标题关键词，查巴士调整、班车和寒暑假等通知。日期只筛选当页发布日期，执行时间请看原文 | `search_sjtu_logistics_notices` |
-| **体育场馆** | 按项目、校区和馆名查个人或专场活动目录及常规时段。实时余场和临时闭馆请在平台核对 | `list_sjtu_sports_types`、`list_sjtu_sports_venues` |
-| **校园巴士** | 查闵行校园巴士双向站序、两站之间的方向和途经站、分站计划时刻和执行日期。校内路线不跨菁菁堂终点，不含地铁站短驳 | `list_sjtu_bus_stops`、`get_sjtu_bus_routes`、`get_sjtu_bus_timetable` |
-| **校区通勤** | 查徐汇与闵行间的常规班车时刻和当天参考表，查各校区乘车要求与时刻表原图 | `get_sjtu_commute_timetable`、`get_sjtu_shuttle_guide` |
-| **校门通行** | 按门名或地址查校门关闭标记、行人与非机动车时段、车辆限制和进出方向 | `list_sjtu_gates` |
-| **校园地图** | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
+| **校园餐饮** `dining` | 按校区查餐厅，按分区查供餐餐次和就餐指数，可对比 2 至 4 家食堂的分区和统计时间 | `list_sjtu_canteens`、`get_sjtu_dining_index`、`compare_sjtu_dining_indices` |
+| **就餐指南** `dining` | 查后勤公布的楼层、档口和常规营业时间，保留商家单独标注的时段。假期和当日供应请另行核对 | `search_sjtu_dining_guide` |
+| **后勤通知** `logistics` | 向后勤中心发送标题关键词，查巴士调整、班车和寒暑假等通知。日期只筛选当页发布日期，执行时间请看原文 | `search_sjtu_logistics_notices` |
+| **体育场馆** `sports` | 按项目、校区和馆名查个人或专场活动目录及常规时段。实时余场和临时闭馆请在平台核对 | `list_sjtu_sports_types`、`list_sjtu_sports_venues` |
+| **校园巴士** `bus` | 查闵行校园巴士双向站序、两站之间的方向和途经站、分站计划时刻和执行日期。校内路线不跨菁菁堂终点，不含地铁站短驳 | `list_sjtu_bus_stops`、`get_sjtu_bus_routes`、`get_sjtu_bus_timetable` |
+| **校区通勤** `bus` | 查徐汇与闵行间的常规班车时刻和当天参考表，查各校区乘车要求与时刻表原图 | `get_sjtu_commute_timetable`、`get_sjtu_shuttle_guide` |
+| **校门通行** `gates` | 按门名或地址查校门关闭标记、行人与非机动车时段、车辆限制和进出方向 | `list_sjtu_gates` |
+| **校园地图** `map` | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
 
 ### 软件与网络
 
 无需登录。只查询公开资料，不下载或安装软件。
 
-| 类别 | 能力 | MCP 工具 |
+| 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
-| **正版软件** | 按名称和用途找校方软件，查看页面标注的支持系统、版本、授权关键词及帮助栏目 | `list_sjtu_software`、`get_sjtu_software` |
-| **开源镜像** | 查 SJTUG 各镜像的同步状态、上次成功时间和使用帮助链接，区分只有帮助的项目 | `search_sjtu_mirrors` |
-| **交我算** | 按栏目、篇名和小节标题检索超算平台手册。覆盖账号、作业与队列、传输、软件和常见问题等 | `search_sjtu_hpc_docs` |
-| **网络信息中心** | 查校园网、账号、邮箱等 17 项信息服务，查找常见问题和使用说明，阅读站内文章 | `list_sjtu_it_guides`、`read_sjtu_it_guide` |
+| **正版软件** `software` | 按名称和用途找校方软件，查看页面标注的支持系统、版本、授权关键词及帮助栏目 | `list_sjtu_software`、`get_sjtu_software` |
+| **开源镜像** `mirrors` | 查 SJTUG 各镜像的同步状态、上次成功时间和使用帮助链接，区分只有帮助的项目 | `search_sjtu_mirrors` |
+| **交我算** `hpc` | 按栏目、篇名和小节标题检索超算平台手册。覆盖账号、作业与队列、传输、软件和常见问题等 | `search_sjtu_hpc_docs` |
+| **网络信息中心** `it` | 查校园网、账号、邮箱等 17 项信息服务，查找常见问题和使用说明，阅读站内文章 | `list_sjtu_it_guides`、`read_sjtu_it_guide` |
 
 ### 学生社区
+
+`guides` 提供无需登录的学生资料检索。选课社区和水源社区另见[账号服务](#账号服务)。
 
 `search_sjtu_course_notes` 离线检索 7 个学生仓库中的 65 个课程笔记入口。支持按学科筛选，可以查课号、课名和常用简称。只列来源和 GitHub 链接，课号、教学内容和考核要求可能已变，请核对本学期课程大纲。
 
@@ -156,7 +206,7 @@ SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 
 ### 校园网址
 
-桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
+`directory` 提供校园网址搜索。桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
 
 可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大仅提供入口。学生社区内容请与学校通知对照。
 
@@ -180,8 +230,8 @@ SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.59 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.59 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.60 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.60 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
