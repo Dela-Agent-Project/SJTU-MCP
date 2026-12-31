@@ -24,13 +24,20 @@ export async function copyText(text, label = "已复制") {
     showStatus(label, "ok");
   } catch {
     const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-    showStatus(label, "ok");
+    let copied = false;
+    try {
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      copied = document.execCommand("copy");
+    } catch {
+      copied = false;
+    } finally {
+      ta.remove();
+    }
+    if (copied) showStatus(label, "ok");
+    else showStatus("复制失败，请手动复制并核对内容", "err");
   }
 }

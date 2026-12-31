@@ -149,7 +149,7 @@ async function boot() {
     state.meta = meta;
     await applyZoom(state.prefs.zoom ?? meta.defaultZoom, false);
     bindShortcuts();
-    setAgentsSnippet(meta.configSnippet);
+    setAgentsSnippet();
     renderSettings();
 
     switchTab(requestedTab || meta.initialTab || "services", true);

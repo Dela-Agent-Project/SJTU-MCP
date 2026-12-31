@@ -1,6 +1,54 @@
 package services
 
-import "github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+import (
+	"strings"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+// SelectServices validates a comma-separated selection. Only nil selects all services.
+func SelectServices(filter *string) ([]ServiceMeta, error) {
+	public := append(PublicServices(), DirectoryService())
+	all := append(public, AccountServices()...)
+	if filter == nil {
+		return all, nil
+	}
+	wanted := map[string]bool{}
+	for part := range strings.SplitSeq(*filter, ",") {
+		id := strings.TrimSpace(part)
+		if id == "" || wanted[id] {
+			return nil, core.NewFailure(core.ErrUsage)
+		}
+		wanted[id] = true
+	}
+	includePublic := wanted["public"]
+	delete(wanted, "public")
+	var out []ServiceMeta
+	for i, svc := range all {
+		id := string(svc.ID)
+		if wanted[id] || includePublic && i < len(public) {
+			out = append(out, svc)
+			delete(wanted, id)
+		}
+	}
+	if len(wanted) > 0 || len(out) == 0 {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	return out, nil
+}
+
+// ScopedServerCommand validates the same launch options for printed and imported configurations.
+func (c *Client) ScopedServerCommand(raw string) (core.ServerSpec, error) {
+	if _, err := SelectServices(&raw); err != nil {
+		return core.ServerSpec{}, err
+	}
+	if c.Store.UpdateBlocked {
+		return core.ServerSpec{}, &core.Failure{Code: core.ErrStorage, Message: "本机更新未完成，暂时无法生成按服务启用的配置。请关闭可能占用旧版程序的客户端，再启动新版重试。"}
+	}
+	spec := c.Store.ServerCommand()
+	spec.Args = append(spec.Args, "--services", raw)
+	return spec, nil
+}
 
 // ToolMeta pairs the registered MCP name with a short description for the shared catalog.
 type ToolMeta struct {

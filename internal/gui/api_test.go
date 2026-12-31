@@ -125,9 +125,9 @@ func TestInstalledAgentCommand(t *testing.T) {
 	t.Setenv("USERPROFILE", agentDir)
 	t.Setenv("WORKBUDDY_CONFIG_DIR", agentDir)
 	file := filepath.Join(agentDir, "mcp.json")
-	results := api.ImportAgents([]string{"WorkBuddy"})
-	if len(results) != 1 || results[0].File != file || !results[0].OK {
-		t.Fatalf("import failed: %+v", results)
+	results, err := api.ImportAgents([]string{"WorkBuddy"}, "all")
+	if err != nil || len(results) != 1 || results[0].File != file || !results[0].OK {
+		t.Fatalf("import failed: %+v %v", results, err)
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
@@ -143,6 +143,47 @@ func TestInstalledAgentCommand(t *testing.T) {
 		spec := cfg.Servers["sjtu"]
 		if spec.Command != meta.Command || !slices.Equal(spec.Args, []string{"mcp"}) {
 			t.Fatalf("inconsistent config: %s", text)
+		}
+	}
+	results, err = api.ImportAgents([]string{"WorkBuddy"}, "public")
+	if err != nil || len(results) != 1 || results[0].OK || !strings.Contains(results[0].Notice, "新范围未生效") {
+		t.Fatal(results, err)
+	}
+	if saved, err := os.ReadFile(file); err != nil || string(saved) != string(raw) {
+		t.Fatal("overwrote conflicting server configuration", err)
+	}
+}
+
+func TestScopedAgentImport(t *testing.T) {
+	api := newTestAPI(t, nil, "agents")
+	for _, scope := range []string{"public", "jwc,dining,canvas", "directory"} {
+		dir := t.TempDir()
+		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
+		file := filepath.Join(dir, "mcp.json")
+		for _, invalid := range []string{"", "custom", ",", "jwc,unknown", "jwc,jwc", "all,mail"} {
+			if results, err := api.ImportAgents([]string{"WorkBuddy"}, invalid); results != nil || !core.IsFailureCode(err, core.ErrUsage) {
+				t.Fatal(invalid, results, err)
+			}
+		}
+		api.svc.Store.UpdateBlocked = true
+		if _, err := api.ImportAgents([]string{"WorkBuddy"}, scope); !core.IsFailureCode(err, core.ErrStorage) || !api.Meta().UpdateBlocked {
+			t.Fatal("update block not honored", err)
+		}
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatal("unexpected config file", err)
+		}
+		api.svc.Store.UpdateBlocked = false
+		results, err := api.ImportAgents([]string{"WorkBuddy"}, scope)
+		if err != nil || len(results) != 1 || results[0].File != file || !results[0].OK {
+			t.Fatal(scope, results, err)
+		}
+		var cfg struct {
+			Servers map[string]core.ServerSpec `json:"mcpServers"`
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(raw, &cfg) != nil || cfg.Servers["sjtu"].Command != api.Meta().Command ||
+			!slices.Equal(cfg.Servers["sjtu"].Args, []string{"mcp", "--services", scope}) {
+			t.Fatalf("inconsistent config: %s %v", raw, err)
 		}
 	}
 }
@@ -179,7 +220,7 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 			t.Errorf("public service %s must not require account setup", service.ID)
 		}
 	}
-	for _, service := range append(slices.Concat(meta.Services, meta.PublicServices), services.DirectoryService()) {
+	for _, service := range append(slices.Concat(meta.Services, meta.PublicServices), meta.DirectoryService) {
 		if len(service.Tools) == 0 {
 			t.Errorf("%s has no tools", service.ID)
 		}
@@ -503,6 +544,46 @@ func runLiveWebViewSmoke() error {
 				}
 				if !agentIconsOK {
 					evalErr = fmt.Errorf("missing or broken client icons in %d agent rows", agentRows)
+					return
+				}
+				scopeOK, err := win.Page().Eval(`(() => {
+					const select = mode => document.querySelector('[data-scope="' + mode + '"]').click();
+					const snippet = document.querySelector('#config-snippet');
+					const args = () => JSON.parse(snippet.textContent).mcpServers.sjtu.args.join(' ');
+					const copy = document.querySelector('#btn-copy-snippet');
+					const write = document.querySelector('#btn-import-agents');
+					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
+					select('public');
+					if (args() !== 'mcp --services public' || snippet.dataset.scope !== 'public' || copy.disabled) return false;
+					// Both copy paths are stubbed. Never touch the user's clipboard.
+					const n = document.querySelectorAll('textarea').length;
+					Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {
+						writeText() { throw new Error('unavailable'); }
+					}});
+					document.execCommand = () => false;
+					try {
+						copy.click();
+						if (!document.querySelector('#status-pill.err')?.textContent.includes('复制失败') ||
+							document.querySelectorAll('textarea').length !== n) return false;
+					} finally {
+						delete navigator.clipboard;
+						delete document.execCommand;
+						document.querySelector('#status-pill').hidden = true;
+					}
+					select('custom');
+					if (snippet.textContent || snippet.dataset.scope || !copy.disabled || !write.disabled) return false;
+					for (const id of ['canvas','directory','jwc']) {
+						document.querySelector('#scope-options input[value="' + id + '"]').click();
+					}
+					if (args() !== 'mcp --services jwc,directory,canvas' || snippet.dataset.scope !== 'jwc,directory,canvas' ||
+						!document.querySelector('#scope-note').textContent.includes('账号') || copy.disabled) return false;
+					select('public');
+					if (args() !== 'mcp --services public' || !document.querySelector('#scope-options').hidden) return false;
+					select('all');
+					return args() === 'mcp' && snippet.dataset.scope === 'all';
+				})()`)
+				if err != nil || scopeOK != true {
+					evalErr = fmt.Errorf("unexpected Agent tool selection: ok=%v error=%v", scopeOK, err)
 					return
 				}
 				settingsOK, err := win.Page().Eval(`!document.querySelector('#app-header .brand-ver') &&

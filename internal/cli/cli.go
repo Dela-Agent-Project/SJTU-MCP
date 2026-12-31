@@ -220,34 +220,10 @@ sjtu-mcp mcp [--services 服务列表]
   选择服务会启用该服务下的全部工具。范围只对按此参数启动的进程生效。`
 
 func selectedServices(pf parsedFlags) ([]services.ServiceMeta, error) {
-	public := append(services.PublicServices(), services.DirectoryService())
-	all := append(public, services.AccountServices()...)
-	raw, provided := pf.values["services"]
-	if !provided {
-		return all, nil
+	if raw, ok := pf.values["services"]; ok {
+		return services.SelectServices(&raw)
 	}
-	wanted := map[string]bool{}
-	for part := range strings.SplitSeq(raw, ",") {
-		id := strings.TrimSpace(part)
-		if id == "" || wanted[id] {
-			return nil, core.NewFailure(core.ErrUsage)
-		}
-		wanted[id] = true
-	}
-	includePublic := wanted["public"]
-	delete(wanted, "public")
-	var out []services.ServiceMeta
-	for i, svc := range all {
-		id := string(svc.ID)
-		if wanted[id] || includePublic && i < len(public) {
-			out = append(out, svc)
-			delete(wanted, id)
-		}
-	}
-	if len(wanted) > 0 || len(out) == 0 {
-		return nil, core.NewFailure(core.ErrUsage)
-	}
-	return out, nil
+	return services.SelectServices(nil)
 }
 
 // MCPToolNames uses nil only for the legacy invocation with no options.
@@ -393,13 +369,10 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		spec := svc.Store.ServerCommand()
 		if raw, ok := pf.values["services"]; ok {
-			if _, err := selectedServices(pf); err != nil {
+			spec, err = svc.ScopedServerCommand(raw)
+			if err != nil {
 				return 1, err
 			}
-			if svc.Store.UpdateBlocked {
-				return 1, &core.Failure{Code: core.ErrStorage, Message: "本机更新未完成，暂时无法生成按服务启用的配置。请关闭可能占用旧版程序的客户端，再启动新版重试。"}
-			}
-			spec.Args = append(spec.Args, "--services", raw)
 		}
 		if spec.Command == "" {
 			return 1, core.NewFailure(core.ErrStorage)

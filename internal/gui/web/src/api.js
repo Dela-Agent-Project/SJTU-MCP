@@ -15,7 +15,7 @@ export const api = {
   loginMail: (address, password) => call("LoginMail", address, password),
   logout: (service, revoke = false) => call("Logout", service, revoke),
   listAgents: () => call("ListAgents"),
-  importAgents: (names) => call("ImportAgents", names),
+  importAgents: (names, scope) => call("ImportAgents", names, scope),
   searchDirectory: (query) => call("SearchDirectory", query),
   runDoctor: () => call("RunDoctor"),
   setWindowButtonsTheme: (theme) => call("SetWindowButtonsTheme", theme),

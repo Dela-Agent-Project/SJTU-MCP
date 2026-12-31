@@ -1,7 +1,7 @@
 // AI Agents integration view: detected clients first, undetected folded, plus manual JSON snippet.
 import { api } from "../api.js";
 import { state } from "../store.js";
-import { $, esc, errText, copyText } from "../utils/dom.js";
+import { $, $$, esc, errText, copyText } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 import { showStatus } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
@@ -37,6 +37,20 @@ export function mountAgents() {
   const host = $("#view-agents");
   host.innerHTML = `
     <div class="head-note" id="install-warning" hidden></div>
+    <fieldset class="list agent-scope" id="agent-scope" aria-label="工具范围" disabled>
+      <div class="row">
+        <div class="who">
+          <div class="name">工具范围 <span class="head-note" id="scope-count"></span></div>
+          <div class="sub" id="scope-note" aria-live="polite"></div>
+        </div>
+        <div class="choice-seg" role="group" aria-label="选择工具范围">
+          <button type="button" data-scope="all">全部</button>
+          <button type="button" data-scope="public">仅公开</button>
+          <button type="button" data-scope="custom" aria-controls="scope-options">自选</button>
+        </div>
+      </div>
+      <div id="scope-options" hidden></div>
+    </fieldset>
     <div class="row-head">
       <span id="agents-summary" class="head-note">正在扫描本机客户端…</span>
       <div class="head-actions">
@@ -50,11 +64,20 @@ export function mountAgents() {
     <div class="code-card">
       <div class="code-card-head">
         <span class="label">手动配置 JSON</span>
-        <button type="button" class="text-btn" id="btn-copy-snippet">${ICONS.copy}<span>复制</span></button>
+        <button type="button" class="text-btn" id="btn-copy-snippet" disabled>${ICONS.copy}<span>复制</span></button>
       </div>
       <pre class="code-box" id="config-snippet"></pre>
     </div>
   `;
+
+  const scope = $("#agent-scope", host);
+  scope.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-scope]");
+    if (!button || state.importingAgents || state.agentScope === button.dataset.scope) return;
+    state.agentScope = button.dataset.scope;
+    updateScope();
+  });
+  scope.addEventListener("change", () => updateScope());
 
   const list = $("#agents-list", host);
   list.addEventListener("click", (e) => {
@@ -93,16 +116,70 @@ export function mountAgents() {
   });
   $("#btn-import-agents", host).addEventListener("click", () => void importSelectedAgents());
   $("#btn-copy-snippet", host).addEventListener("click", () => {
-    if (state.meta?.configSnippet) void copyText(state.meta.configSnippet, "已复制 JSON 配置");
+    const snippet = $("#config-snippet").textContent;
+    if (snippet) void copyText(snippet, "已复制 JSON 配置");
   });
 }
 
-export function setAgentsSnippet(snippet) {
+export function setAgentsSnippet() {
   const warning = $("#install-warning");
   warning.textContent = state.meta?.installWarning || "";
   warning.hidden = !warning.textContent;
-  const el = $("#config-snippet");
-  if (el) el.textContent = snippet || "";
+  const groups = new Map();
+  for (const svc of [...state.meta.publicServices, state.meta.directoryService, ...state.meta.services]) {
+    if (!groups.has(svc.group)) groups.set(svc.group, []);
+    groups.get(svc.group).push(svc);
+  }
+  $("#scope-options").innerHTML = Array.from(groups, ([group, services]) => `
+    <fieldset class="scope-group">
+      <legend>${esc(group)}</legend>
+      <div class="scope-grid">
+        ${services.map((svc) => `
+          <label title="${esc(svc.tags)}">
+            <input type="checkbox" value="${esc(svc.id)}" />
+            ${esc(svc.id === "directory" ? "站点检索" : svc.name)}
+          </label>`).join("")}
+      </div>
+    </fieldset>`).join("");
+  updateScope();
+}
+
+function updateScope() {
+  const meta = state.meta;
+  const mode = state.agentScope;
+  for (const btn of $$("#agent-scope button[data-scope]")) {
+    const on = mode === btn.dataset.scope;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", String(on));
+  }
+  $("#scope-options").hidden = mode !== "custom";
+  const publicServices = [...meta.publicServices, meta.directoryService];
+  const all = [...publicServices, ...meta.services];
+  const checked = new Set($$("#scope-options input:checked").map((input) => input.value));
+  const selected = mode === "all" ? all : mode === "public" ? publicServices : all.filter((s) => checked.has(s.id));
+  const scope = mode === "custom" ? selected.map((s) => s.id).join(",") : mode;
+  const tools = selected.reduce((n, svc) => n + svc.tools.length, 0);
+  const hasAccounts = meta.services.some((s) => selected.includes(s));
+  $("#scope-count").textContent = `· ${selected.length} 个服务，${tools} 个工具`;
+  let note = hasAccounts ? "客户端可读取所选服务中已登录账号的数据。" : "只提供无需登录的工具。";
+  let snippet = meta.configSnippet;
+  if (!scope) {
+    snippet = "";
+    note = "请至少选择一个服务。";
+  } else if (mode !== "all" && meta.updateBlocked) {
+    snippet = "";
+    note = "请先关闭占用旧版的客户端，再启动新版完成更新。";
+  } else if (mode !== "all" && snippet) {
+    const config = JSON.parse(snippet);
+    config.mcpServers.sjtu.args.push("--services", scope);
+    snippet = JSON.stringify(config, null, 2);
+  }
+  $("#scope-note").textContent = note;
+  $("#config-snippet").textContent = snippet;
+  $("#config-snippet").dataset.scope = snippet ? scope : "";
+  $("#btn-copy-snippet").disabled = !snippet;
+  state.importOutcomes = {};
+  renderAgents();
 }
 
 export async function loadAgents(resetOutcomes = false) {
@@ -126,8 +203,10 @@ function syncImportButton() {
   const n = state.selectedAgents.size;
   const btn = $("#btn-import-agents");
   if (!btn) return;
-  btn.disabled = n === 0;
-  btn.textContent = n > 0 ? `写入配置 (${n})` : "写入配置";
+  btn.disabled = state.importingAgents || n === 0 || !$("#config-snippet").dataset.scope;
+  btn.textContent = state.importingAgents ? "写入中…" : n > 0 ? `写入配置 (${n})` : "写入配置";
+  $("#agent-scope").disabled = state.importingAgents;
+  $("#btn-select-detected").disabled = state.importingAgents;
 }
 
 function renderAgentRow(agent) {
@@ -145,7 +224,7 @@ function renderAgentRow(agent) {
 
   return `
     <label class="row interactive agent-row ${checked ? "selected" : ""}">
-      <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} />
+      <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} ${state.importingAgents ? "disabled" : ""} />
       ${renderAgentIcon(agent.name)}
       <div class="who">
         <div class="name">${esc(agent.name)}</div>
@@ -188,22 +267,23 @@ export function renderAgents() {
 }
 
 async function importSelectedAgents() {
+  const scope = $("#config-snippet").dataset.scope;
   const names = Array.from(state.selectedAgents);
-  if (names.length === 0) return;
-  const btn = $("#btn-import-agents");
-  btn.disabled = true;
-  btn.textContent = "写入中…";
+  if (!scope || names.length === 0 || state.importingAgents) return;
+  state.importingAgents = true;
+  renderAgents();
   try {
-    const outcomes = await api.importAgents(names);
+    const outcomes = await api.importAgents(names, scope);
     let okCount = 0;
     for (const item of outcomes || []) {
       state.importOutcomes[item.name] = item;
       if (item.ok) okCount++;
     }
-    renderAgents();
     showStatus(`已处理 ${outcomes.length} 个客户端（成功 ${okCount} 个）`, okCount === outcomes.length ? "ok" : "");
   } catch (err) {
     showStatus(errText(err), "err");
+  } finally {
+    state.importingAgents = false;
     renderAgents();
   }
 }

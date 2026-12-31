@@ -165,7 +165,7 @@ SJTU-MCP 提供 103 个 MCP 工具。可在桌面「校园服务」中展开查�
 
 1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 直接打开 `.exe`，macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
 2. 在「校园服务」中展开需要的服务，按提示登录。
-3. 在「接入 Agent」中勾选客户端，点击「写入配置」，重启客户端。WorkBuddy 还需要在 MCP 设置中手动启用 `sjtu`。
+3. 在「接入 Agent」中选择工具范围，勾选客户端，点击「写入配置」，重启客户端。WorkBuddy 还需要在 MCP 设置中手动启用 `sjtu`。
 
 首次启动会自动安装到 `~/.sjtu-mcp/bin/`，并将该目录加入用户 PATH。**重开终端后，可在任意目录运行 `sjtu-mcp --version` 验证安装。** 关闭桌面窗口后，命令行和 Agent 仍可使用。
 
@@ -175,8 +175,8 @@ SJTU-MCP 提供 103 个 MCP 工具。可在桌面「校园服务」中展开查�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.52 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.52 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.53 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.53 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -187,7 +187,11 @@ npx -y sjtu-mcp@1.0.52 mcp            # 供 Agent 启动 MCP 服务
 
 ### 按服务配置 Agent
 
-先用 `tools` 确认工具范围，再用相同的 `--services` 生成配置。`config` 只打印内容。把需要的启动参数填入客户端实际使用的配置并重启客户端，才能改变它可以调用的工具。
+桌面端「接入 Agent」默认选中「全部」。首次尝试建议选「仅公开」，无需登录就可以查校历、图书馆和食堂。选「自选」可按分类勾选服务，例如只接入教务处与 Canvas。工具数量和手动配置 JSON 会随选择更新。每次重新打开桌面程序都从「全部」开始，不会自动更改客户端。
+
+若显示「同名，已保留」，原配置仍然有效。请在客户端核对 `sjtu` 的启动参数，按下方预览手动修改并重启。仅改变桌面端的选择不会撤回旧配置已经提供的工具。
+
+命令行先用 `tools` 确认工具范围，再用相同的 `--services` 生成配置。`config` 只打印内容。把需要的启动参数填入客户端实际使用的配置并重启客户端，才能改变它可以调用的工具。
 
 | 想让客户端使用的服务 | 示例命令 |
 | --- | --- |

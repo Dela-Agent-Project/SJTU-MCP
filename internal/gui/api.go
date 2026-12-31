@@ -74,23 +74,25 @@ var zoomLevels = []float64{1, 1.1, 1.15, 1.2, defaultZoom, 1.5}
 
 // AppMeta contains static metadata and config snippet for initial GUI hydration.
 type AppMeta struct {
-	Name           string                 `json:"name"`
-	Version        string                 `json:"version"`
-	OS             string                 `json:"os"`
-	Arch           string                 `json:"arch"`
-	RepoURL        string                 `json:"repoUrl"`
-	WebsiteURL     string                 `json:"websiteUrl"`
-	DelaURL        string                 `json:"delaUrl"`
-	InitialTab     string                 `json:"initialTab"`
-	DefaultZoom    float64                `json:"defaultZoom"`
-	ZoomLevels     []float64              `json:"zoomLevels"`
-	Command        string                 `json:"command"`
-	Args           []string               `json:"args"`
-	ConfigSnippet  string                 `json:"configSnippet"`
-	InstallWarning string                 `json:"installWarning,omitempty"`
-	DataHome       string                 `json:"dataHome"`
-	Services       []services.ServiceMeta `json:"services"`
-	PublicServices []services.ServiceMeta `json:"publicServices"`
+	Name             string                 `json:"name"`
+	Version          string                 `json:"version"`
+	OS               string                 `json:"os"`
+	Arch             string                 `json:"arch"`
+	RepoURL          string                 `json:"repoUrl"`
+	WebsiteURL       string                 `json:"websiteUrl"`
+	DelaURL          string                 `json:"delaUrl"`
+	InitialTab       string                 `json:"initialTab"`
+	DefaultZoom      float64                `json:"defaultZoom"`
+	ZoomLevels       []float64              `json:"zoomLevels"`
+	Command          string                 `json:"command"`
+	Args             []string               `json:"args"`
+	ConfigSnippet    string                 `json:"configSnippet"`
+	InstallWarning   string                 `json:"installWarning,omitempty"`
+	UpdateBlocked    bool                   `json:"updateBlocked"`
+	DataHome         string                 `json:"dataHome"`
+	Services         []services.ServiceMeta `json:"services"`
+	PublicServices   []services.ServiceMeta `json:"publicServices"`
+	DirectoryService services.ServiceMeta   `json:"directoryService"`
 }
 
 // ShuiyuanStartResult returns the freshly generated one-time authorization URL.
@@ -136,23 +138,25 @@ func (a *API) Meta() AppMeta {
 	}
 	dataHome, _ := a.svc.Store.DataHome()
 	return AppMeta{
-		Name:           core.DisplayName,
-		Version:        core.Version,
-		OS:             runtime.GOOS,
-		Arch:           runtime.GOARCH,
-		RepoURL:        RepoURL,
-		WebsiteURL:     WebsiteURL,
-		DelaURL:        DelaURL,
-		InitialTab:     a.initialTab,
-		DefaultZoom:    defaultZoom,
-		ZoomLevels:     zoomLevels,
-		Command:        spec.Command,
-		Args:           spec.Args,
-		ConfigSnippet:  string(pretty),
-		InstallWarning: a.svc.Store.InstallWarning,
-		DataHome:       dataHome,
-		PublicServices: services.PublicServices(),
-		Services:       services.AccountServices(),
+		Name:             core.DisplayName,
+		Version:          core.Version,
+		OS:               runtime.GOOS,
+		Arch:             runtime.GOARCH,
+		RepoURL:          RepoURL,
+		WebsiteURL:       WebsiteURL,
+		DelaURL:          DelaURL,
+		InitialTab:       a.initialTab,
+		DefaultZoom:      defaultZoom,
+		ZoomLevels:       zoomLevels,
+		Command:          spec.Command,
+		Args:             spec.Args,
+		ConfigSnippet:    string(pretty),
+		InstallWarning:   a.svc.Store.InstallWarning,
+		UpdateBlocked:    a.svc.Store.UpdateBlocked,
+		DataHome:         dataHome,
+		PublicServices:   services.PublicServices(),
+		DirectoryService: services.DirectoryService(),
+		Services:         services.AccountServices(),
 	}
 }
 
@@ -261,13 +265,20 @@ func (a *API) ListAgents() []agents.Target {
 	return agents.DiscoverTargets("", nil)
 }
 
-func (a *API) ImportAgents(names []string) []ImportOutcome {
+func (a *API) ImportAgents(names []string, scope string) ([]ImportOutcome, error) {
+	spec := a.svc.Store.ServerCommand()
+	if scope != "all" {
+		var err error
+		spec, err = a.svc.ScopedServerCommand(scope)
+		if err != nil {
+			return nil, core.SafeFailure(err)
+		}
+	}
 	targets := agents.DiscoverTargets("", nil)
 	byName := make(map[string]agents.Target, len(targets))
 	for _, t := range targets {
 		byName[t.Name] = t
 	}
-	spec := a.svc.Store.ServerCommand()
 	outcomes := make([]ImportOutcome, 0, len(names))
 	for _, name := range names {
 		t, ok := byName[name]
@@ -280,7 +291,9 @@ func (a *API) ImportAgents(names []string) []ImportOutcome {
 		}
 		isOK := res == "已导入" || res == "已存在"
 		notice := ""
-		if isOK && t.Name == "WorkBuddy" {
+		if res == "同名，已保留" {
+			notice = "新范围未生效。请在客户端手动核对 sjtu 的启动参数。"
+		} else if isOK && t.Name == "WorkBuddy" {
 			notice = "请在 WorkBuddy 的 MCP 设置中手动启用 sjtu"
 		}
 		outcomes = append(outcomes, ImportOutcome{
@@ -291,7 +304,7 @@ func (a *API) ImportAgents(names []string) []ImportOutcome {
 			Notice: notice,
 		})
 	}
-	return outcomes
+	return outcomes, nil
 }
 
 func (a *API) SearchDirectory(query string) []services.DirectoryEntry {

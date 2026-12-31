@@ -178,6 +178,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 `internal/services/tool_catalog.go` 复用桌面端已有的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
 
+桌面「接入 Agent」按同一份服务目录分组，选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。已有同名但启动参数不同的配置会保留并提示新范围未生效。
+
 `mcp --services` 在启动时校验服务列表并得到允许的工具名。只有命中的工具才传给[官方 Go SDK 的 AddTool](https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp#AddTool)，其余工具在该进程内既不会出现在列表里，也不能按名字调用。未传范围时保留原行为。该参数不改变钥匙串权限、命令行能力或其他进程。
 
 `TestServiceToolsMatchMCP` 对照完整的 MCP 注册清单检查缺漏和重复，`TestToolCatalogAndSelection` 逐个验证服务选择，`TestBinaryCLIAndStdioMCP` 通过生成的配置启动真实子进程，并直接尝试调用没有启用的账号工具。
