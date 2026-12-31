@@ -68,7 +68,7 @@ func HelpText() string {
   search [关键词]    搜索校园网址，省略关键词列出全部
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
-  graduate           查研究生院公告与附件（无需登录）
+  graduate           查研究生院公告、附件与办事表格（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
@@ -716,6 +716,8 @@ func serviceHelpText(svcName string) string {
     通知公告、培养信息、学位学科、国际交流、学术就业、工作信息。只在当前页筛选站内文章标题
   graduate read --id <列表中的完整编号>
     读取公告正文及附件链接。复杂表格和图片需核对原文，个人考试另查
+  graduate forms [--category all|training|degree|exchange|other] [--query 关键词] [--page 页码]
+    搜索研究生院下载中心的培养管理、学位学科、国际交流和其他表格。只返回链接
   --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
@@ -852,8 +854,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "guides search", "hpc search":
-		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides", "topic": svcName == "hpc", "query": true, "page": true}, map[string]bool{"json": true})
+	case "guides search", "hpc search", "graduate forms":
+		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides", "topic": svcName == "hpc", "category": svcName == "graduate", "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -867,9 +869,12 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		var data *services.StudentGuidesPage
 		var text string
-		if svcName == "hpc" {
+		switch svcName {
+		case "graduate":
+			data, text, err = svc.SearchGraduateForms(ctx, services.GraduateFormsQuery{Category: pf.values["category"], Query: pf.values["query"], Page: pageNum})
+		case "hpc":
 			data, text, err = svc.SearchHPCDocs(ctx, services.HPCQuery{Topic: pf.values["topic"], Query: pf.values["query"], Page: pageNum})
-		} else {
+		case "guides":
 			data, text, err = svc.SearchStudentGuides(ctx, services.StudentGuidesQuery{Source: pf.values["source"], Query: pf.values["query"], Page: pageNum})
 		}
 		if err != nil {

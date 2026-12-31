@@ -19,8 +19,104 @@ var (
 	graduateSections   = map[string]string{"all": "", "training": "/train", "degree": "/degree", "exchange": "/exchange/69", "career": "/xsjy", "work": "/work"}
 	graduatePager      = regexp.MustCompile(`\bvar\s+total\s*=\s*'([0-9]{1,8})';\s*var\s+page\s*=\s*'([0-9]{1,5})';\s*var\s+limit\s*=\s*'([0-9]{1,3})';`)
 	graduateID         = regexp.MustCompile(`^Z3M[A-Za-z0-9]{1,15}={0,2}$`)
-	graduateAttachment = regexp.MustCompile(`^https://(?:contribute\.sjtu\.edu\.cn/storage/post|www\.gs\.sjtu\.edu\.cn/storage/gs/web/article)/[0-9]{4}/[0-9]{2}/[0-9a-fA-F]{32}\.(?:pdf|docx?|xlsx?|pptx?|zip)$`)
+	graduateAttachment = regexp.MustCompile(`^https://(?:contribute\.sjtu\.edu\.cn/storage/post|www\.gs\.sjtu\.edu\.cn/storage/gs/web/(?:cn/)?article)/[0-9]{4}/[0-9]{2}/[0-9a-fA-F]{32}\.(?:pdf|docx?|xlsx?|pptx?|zip)$`)
+	graduateFormPath   = regexp.MustCompile(`^/storage/gs/web/(?:cn/)?file/[0-9]{4}/[0-9]{2}/[0-9a-fA-F]{32}\.(?:pdf|docx?|xlsx?|pptx?|rtf|zip|rar)$`)
 )
+
+type GraduateFormsQuery struct {
+	Category string `json:"category,omitempty" jsonschema:"training 培养管理、degree 学位学科、exchange 国际交流、other 其他。默认 all 搜索四个栏目。"`
+	Query    string `json:"query,omitempty" jsonschema:"在本机按栏目和文件名检索，空格分隔的词需全部匹配，如 学位 答辩。留空浏览目录。"`
+	Page     *int   `json:"page,omitempty" jsonschema:"从 1 开始，每页 15 条。"`
+}
+
+func graduateHidden(n *html.Node) bool {
+	for p := n; p != nil; p = p.Parent {
+		if hasAttr(p, "hidden") || p.Data == "template" || p.Data == "noscript" || p.Data == "svg" {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) SearchGraduateForms(ctx context.Context, q GraduateFormsQuery) (*StudentGuidesPage, string, error) {
+	number := 1
+	if q.Page != nil {
+		number = *q.Page
+	}
+	if number < 1 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	page, filter, err := pageFilter(q.Query, number)
+	if err != nil {
+		return nil, "", err
+	}
+	if q.Category == "" {
+		q.Category = "all"
+	}
+	var items []StudentGuide
+	for _, cat := range []struct{ key, label, path string }{
+		{"training", "培养管理", "pygl"}, {"degree", "学位学科", "xwxk"}, {"exchange", "国际交流", "gjjl"}, {"other", "其他", "qt"},
+	} {
+		if q.Category != "all" && q.Category != cat.key {
+			continue
+		}
+		doc, err := c.publicHTML(ctx, graduateSite+"/xzzx/"+cat.path)
+		if err != nil {
+			return nil, "", err
+		}
+		body := firstClass(doc, "mce-content-body")
+		if body == nil || graduateHidden(body) {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		// Each h3 labels only its next group of files. Keep the school's order.
+		section := ""
+		seen := map[string]bool{}
+		for group := range body.ChildNodes() {
+			if group.Type != html.ElementNode {
+				continue
+			}
+			if group.Data == "h3" {
+				section = publicField(group)
+				continue
+			}
+			if group.Data != "div" || !slices.Contains(strings.Fields(attr(group, "class")), "download-list") || hasAttr(group, "hidden") {
+				continue
+			}
+			for a := range group.ChildNodes() {
+				if a.Type != html.ElementNode || a.Data != "a" || !hasAttr(a, "download") || hasAttr(a, "hidden") {
+					continue
+				}
+				path := strings.TrimPrefix(attr(a, "href"), graduateSite)
+				if !graduateFormPath.MatchString(path) || seen[path] {
+					continue
+				}
+				titleNode := firstClass(a, "title")
+				if graduateHidden(titleNode) {
+					continue
+				}
+				title := publicField(titleNode)
+				if section == "" || !strings.HasSuffix(strings.ToLower(title), path[strings.LastIndexByte(path, '.'):]) || len(seen) >= 300 {
+					return nil, "", core.NewFailure(core.ErrResponse)
+				}
+				seen[path] = true
+				label := cat.label
+				if label != section {
+					label += " / " + section
+				}
+				items = append(items, StudentGuide{Source: "研究生院下载中心", Section: label, Title: title, URL: graduateSite + path})
+			}
+			section = ""
+		}
+		if len(seen) == 0 {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+	}
+	if len(items) == 0 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	out := &StudentGuidesPage{Items: []StudentGuide{}, Page: page, Note: "只列研究生院下载中心的文件链接。表格版本和适用要求请核对最新办事通知。"}
+	return out.filterGuides(items, strings.Fields(filter))
+}
 
 type GraduateQuery struct {
 	Category string `json:"category,omitempty" jsonschema:"all 通知公告（默认）、training 培养信息、degree 学位学科、exchange 国际交流、career 学术就业、work 工作信息。"`
@@ -170,15 +266,12 @@ func (c *Client) ReadGraduateNotice(ctx context.Context, q GraduateReadQuery) (*
 	out := &NewsItem{ID: q.ID, Title: title, Date: date, URL: link}
 	seen := map[string]bool{}
 	var tables []*html.Node
-visible:
 	for n := range body.Descendants() {
 		if n.Type != html.ElementNode || n.Data != "table" && n.Data != "a" {
 			continue
 		}
-		for p := n; p != nil; p = p.Parent {
-			if hasAttr(p, "hidden") || p.Data == "template" || p.Data == "noscript" || p.Data == "svg" {
-				continue visible
-			}
+		if graduateHidden(n) {
+			continue
 		}
 		switch n.Data {
 		case "table":
