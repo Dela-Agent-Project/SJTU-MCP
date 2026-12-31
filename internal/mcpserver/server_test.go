@@ -36,6 +36,25 @@ type testTransport func(*http.Request) (*http.Response, error)
 
 func (f testTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
+func TestPublicDiningComparison(t *testing.T) {
+	client := testClient(t, &services.Client{HTTP: &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+		var body string
+		switch req.URL.String() {
+		case "https://campuslife.sjtu.edu.cn/api/jczs/main":
+			body = `{"code":0,"data":[{"id":200,"name":"二餐","campus":"闵行","isOpen":1},{"id":700,"name":"七餐","campus":"闵行","isOpen":1}]}`
+		case "https://campuslife.sjtu.edu.cn/api/jczs/sub?id=200", "https://campuslife.sjtu.edu.cn/api/jczs/sub?id=700":
+			body = `{"code":0,"data":{"scheduleStatus":0,"subs":[{"name":"一楼","isOpen":1}]}}`
+		default:
+			t.Errorf("unexpected URL: %s", req.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}})
+	res, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "compare_sjtu_dining_indices", Arguments: map[string]any{"ids": []int{700, 200}}})
+	if err != nil || res.IsError || res.StructuredContent == nil || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "不足以比较") {
+		t.Fatal(res, err)
+	}
+}
+
 func TestPublicNewsTool(t *testing.T) {
 	client := testClient(t, &services.Client{HTTP: &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != "https://news.sjtu.edu.cn/zhxw/index.html" {
@@ -68,8 +87,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 106 {
-		t.Fatalf("expected 106 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 107 {
+		t.Fatalf("expected 107 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -144,6 +163,7 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_sjtu_curricula", map[string]any{"page": 0}, "参数无效"},
 		{"list_sjtu_minors", map[string]any{"cohort": "all"}, "参数无效"},
 		{"search_sjtu_dining_guide", map[string]any{"campus": "校区"}, "参数无效"},
+		{"compare_sjtu_dining_indices", map[string]any{"ids": []int{200, 200}}, "参数无效"},
 		{"list_sjtu_recent_notices", map[string]any{"days": 0}, "参数无效"},
 		{"list_sjtu_recent_notices", map[string]any{"days": 91}, "参数无效"},
 		{"search_sjtu_logistics_notices", map[string]any{"page": 0}, "参数无效"},

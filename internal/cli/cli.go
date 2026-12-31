@@ -844,6 +844,8 @@ func serviceHelpText(svcName string) string {
     交大生活就餐指数覆盖的餐厅，如 --campus 闵行 --query 二餐
   dining index --id 餐厅编号
     查看分区、供餐餐次和校方指数。非供餐时段、缺失或过期时不推算
+  dining compare --ids 200,700
+    比较 2 至 4 家餐厅的分区指数和统计时间。编号用英文逗号分隔
   dining guide [--campus 闵行|徐汇] [--query 关键词]
     读后勤就餐指南。按餐厅查档口与常规时段，楼层词用空格隔开，如 --query "二餐 二楼 陈香贵"
   --json  输出结构化数据`
@@ -1178,6 +1180,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		} else {
 			data, text, err = svc.ListCanteens(ctx, services.CanteensQuery{Campus: pf.values["campus"], Query: pf.values["query"]})
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "dining compare":
+		pf, err := parseStrictFlags(rest, map[string]bool{"ids": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var ids []int
+		for part := range strings.SplitSeq(pf.values["ids"], ",") {
+			id, err := parsePosInt(strings.TrimSpace(part))
+			if err != nil || len(ids) >= 4 {
+				return core.NewFailure(core.ErrUsage)
+			}
+			ids = append(ids, id)
+		}
+		data, text, err := svc.CompareDiningIndices(ctx, services.DiningCompareQuery{IDs: ids})
 		if err != nil {
 			return err
 		}

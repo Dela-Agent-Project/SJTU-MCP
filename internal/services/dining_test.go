@@ -1,9 +1,11 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -96,6 +98,113 @@ func TestCanteenInvalidQueryAndEnvelope(t *testing.T) {
 		if _, _, err := c.ListCanteens(t.Context(), CanteensQuery{}); !core.IsFailureCode(err, core.ErrResponse) {
 			t.Fatal(body, err)
 		}
+	}
+}
+
+func TestCompareDiningIndices(t *testing.T) {
+	const main = `{"code":0,"data":[
+		{"id":200,"name":"第二餐厅","campus":"闵行","isOpen":1},
+		{"id":300,"name":"第三餐厅","campus":"闵行","isOpen":1},
+		{"id":700,"name":"第七餐厅","campus":"闵行","isOpen":1},
+		{"id":1000,"name":"第二餐厅","campus":"徐汇","isOpen":0}]}`
+	const current = `{"code":0,"data":{"scheduleStatus":1,"scheduleBldId":2,"subs":[
+		{"name":"一楼","bldIds":"1,2,3","isOpen":1,"curRates":[{"time":"2027-01-01 12:02:00","rate":0}]},
+		{"name":"二楼","bldIds":"2","isOpen":1,"curRates":[{"time":"2027-01-01 12:01:59","rate":33.3}]}
+	]}}`
+	var calls, completed atomic.Int32
+	allStarted := make(chan struct{})
+	checked := 0
+	c := &Client{Now: func() time.Time {
+		checked++
+		if completed.Load() != 5 {
+			t.Fatal("expected the shared cutoff after all requests")
+		}
+		return time.Date(2027, 1, 1, 4, 12, 0, 0, time.UTC)
+	}, HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		defer completed.Add(1)
+		if calls.Add(1) == 5 {
+			close(allStarted)
+		}
+		if r.URL.Path == "/api/jczs/sub" {
+			select {
+			case <-allStarted:
+			case <-r.Context().Done():
+				t.Error("expected all detail requests to run concurrently")
+				return nil, r.Context().Err()
+			}
+		}
+		if r.Method != "GET" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected request %s", r.URL)
+		}
+		switch r.URL.String() {
+		case campusLife + "/api/jczs/main":
+			return jsonResp(200, main), nil
+		case campusLife + "/api/jczs/sub?id=200", campusLife + "/api/jczs/sub?id=1000":
+			return jsonResp(200, current), nil
+		case campusLife + "/api/jczs/sub?id=700":
+			return jsonResp(200, strings.Replace(current, `"rate":0`, `"rate":12.5`, 1)), nil
+		case campusLife + "/api/jczs/sub?id=300":
+			return jsonResp(503, "secret"), nil
+		default:
+			t.Errorf("unexpected URL %s", r.URL)
+			return jsonResp(404, ""), nil
+		}
+	})}}
+	q := DiningCompareQuery{IDs: []int{700, 300, 1000, 200}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	p, text, err := c.CompareDiningIndices(ctx, q)
+	if err != nil || len(p.Items) != 3 || p.WithIndex != 2 || len(p.Unavailable) != 1 || p.Unavailable[0].ID != 300 || checked != 1 || calls.Load() != 5 {
+		t.Fatal(p, text, err, checked, calls.Load())
+	}
+	for i, id := range []int{700, 1000, 200} {
+		r := p.Items[i]
+		if r.Canteen.ID != id || r.CheckedAt != "2027-01-01T12:12:00+08:00" || r.Items[1].Index != nil {
+			t.Fatal(r)
+		}
+	}
+	if a, b, z := p.Items[0].Items[0], p.Items[1].Items[0], p.Items[2].Items[0]; a.Index == nil || *a.Index != 12.5 || b.Index != nil || b.Status != "暂停营业" || z.Index == nil || *z.Index != 0 {
+		t.Fatal(a, b, z)
+	}
+	if strings.Contains(text, "33.3") || strings.Contains(text, "secret") || !strings.Contains(text, "读取失败") || strings.Index(text, "[700]") > strings.Index(text, "[200]") {
+		t.Fatal(text)
+	}
+}
+
+func TestCompareDiningErrors(t *testing.T) {
+	const main = `{"code":0,"data":[{"id":100,"name":"一餐","campus":"闵行","isOpen":1},{"id":200,"name":"二餐","campus":"闵行","isOpen":1}]}`
+	var calls atomic.Int32
+	partial := false
+	c := &Client{HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		if r.URL.Path == "/api/jczs/main" {
+			return jsonResp(200, main), nil
+		}
+		if partial && r.URL.Query().Get("id") == "100" {
+			return jsonResp(200, `{"code":0,"data":{"scheduleStatus":0,"subs":[{"name":"一楼","isOpen":1}]}}`), nil
+		}
+		return jsonResp(200, `{"code":0}`), nil
+	})}}
+	for _, ids := range [][]int{nil, {100}, {100, 100}, {100, -1}, {100, 1000000000}, {100, 200, 300, 400, 500}} {
+		if _, _, err := c.CompareDiningIndices(t.Context(), DiningCompareQuery{IDs: ids}); !core.IsFailureCode(err, core.ErrUsage) || calls.Load() != 0 {
+			t.Fatal(ids, err, calls.Load())
+		}
+	}
+	if _, _, err := c.CompareDiningIndices(t.Context(), DiningCompareQuery{IDs: []int{100, 900}}); !core.IsFailureCode(err, core.ErrNotFound) || calls.Load() != 1 {
+		t.Fatal(err, calls.Load())
+	}
+	q := DiningCompareQuery{IDs: []int{100, 200}}
+	if p, _, err := c.CompareDiningIndices(t.Context(), q); p != nil || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(p, err)
+	}
+	partial = true
+	if p, text, err := c.CompareDiningIndices(t.Context(), q); err != nil || len(p.Items) != 1 || len(p.Unavailable) != 1 || p.WithIndex != 0 || !strings.Contains(text, "不足以比较") {
+		t.Fatal(p, text, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if p, _, err := c.CompareDiningIndices(ctx, q); p != nil || !core.IsFailureCode(err, core.ErrInterrupted) {
+		t.Fatal(p, err)
 	}
 }
 

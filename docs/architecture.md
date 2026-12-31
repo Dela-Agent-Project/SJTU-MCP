@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 106 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 107 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -160,7 +160,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **校园交通**。根据[电子地图的巴士查询](https://map.sjtu.edu.cn/resources/jmap/bus.js)读取闵行校园巴士双向站点。站序使用外层 `id`，同一地理站点在起点、终点和不同方向上可有不同编号。查时刻前先核对方向和编号，保留每班的 `execution_date`。只在上海当天有对应班次时计算下一计划时刻，数据可能停留在前一天。[后勤班车指南](https://houqin.sjtu.edu.cn/web/fwdh/jtzn)保留正文顺序，并在原位置标出站内时刻表图片编号。
 - **校区通勤**。按[交大生活](https://campuslife.sjtu.edu.cn/ui/commuting?id=1)的展示逻辑读取 `/api/v1/commute/timetable/1`（徐汇出发）或 `/2`（闵行出发）第一条校区线路，核对两端，不混入小区专线。官网列出 `count=0` 的时刻，结果将它们标为需核对。`/api/v1/curStage` 的 `type` 按校方页面映射到表名，1 对应学期中，2、3 对应节假日，4、5 对应寒暑假。仅当日期是上海当天且表名唯一时标注参考表。考试周调时、春节停驶和预约政策需另查后勤指南与通知。
 
-- **校园餐饮**。参考 [sjtu-agent 的就餐指数查询](https://github.com/kuan-er/sjtu-agent/blob/main/sjtu_agent/data/canteen_crowd.py)，以[交大生活](https://campuslife.sjtu.edu.cn/ui/index)当前的 `jczs/main` 和 `jczs/sub` 为准。按校区区分同名餐厅。`isOpen` 用于提示暂停营业，供餐时段还要核对 `scheduleStatus` 和各分区的 `bldIds`。只展示 `curRates` 中上海当天 10 分钟内的最新记录，缺数据时保留餐次，不以昨日曲线或无时间戳的总览值补齐。
+- **校园餐饮**。参考 [sjtu-agent 的就餐指数查询](https://github.com/kuan-er/sjtu-agent/blob/main/sjtu_agent/data/canteen_crowd.py)，以[交大生活](https://campuslife.sjtu.edu.cn/ui/index)当前的 `jczs/main` 和 `jczs/sub` 为准。按校区区分同名餐厅。`isOpen` 用于提示暂停营业，供餐时段还要核对 `scheduleStatus` 和各分区的 `bldIds`。只展示 `curRates` 中上海当天 10 分钟内的最新记录，缺数据时保留餐次，不以昨日曲线或无时间戳的总览值补齐。`compare_sjtu_dining_indices` 先查一次目录，核对 2 至 4 个不同编号后并行查分区。所有响应到齐时统一检查时间，按指定顺序展示，单独列出未能读取的餐厅。`canteensWithIndex` 统计至少一个分区有当期数据的餐厅数。各分区的指数不相加，也不据此推算空座。
 
 - **[就餐指南](https://houqin.sjtu.edu.cn/web/fwdh/cysy)**。使用后勤的公开查询，核对栏目、标题及发布日期。按校区与餐厅拆分原文，在校园卡充值段落前停止。保留整楼常规餐次、楼层、档口的先后关系和工作日例外，不把大楼时段套给每个商家。和交大生活就餐指数的覆盖范围各自独立。
 

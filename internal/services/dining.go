@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
@@ -103,28 +104,125 @@ func (r Canteen) text() string {
 	return line + "\n" + r.URL
 }
 
-func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult, string, error) {
-	if q.ID <= 0 || q.ID > 999999999 {
-		return nil, "", core.NewFailure(core.ErrUsage)
+type DiningCompareQuery struct {
+	IDs []int `json:"ids" jsonschema:"从 list_sjtu_canteens 选取 2 至 4 个不同的餐厅编号，按输入顺序展示。注意核对校区。"`
+}
+
+type DiningComparison struct {
+	Items       []*DiningResult `json:"items"`
+	Unavailable []Canteen       `json:"unavailable"`
+	WithIndex   int             `json:"canteensWithIndex"`
+	Note        string          `json:"note"`
+}
+
+func (c *Client) diningSelection(ctx context.Context, ids []int) ([]Canteen, error) {
+	for i, id := range ids {
+		if id <= 0 || id > 999999999 || slices.Contains(ids[:i], id) {
+			return nil, core.NewFailure(core.ErrUsage)
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, core.NewFailure(core.ErrInterrupted)
 	}
 	list, _, err := c.ListCanteens(ctx, CanteensQuery{})
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	out := &DiningResult{Items: []DiningArea{}, Note: "餐次来自校方配置。仅显示本时段 10 分钟内的就餐指数，指数不能换算为空座数。"}
-	for _, it := range list.Items {
-		if it.ID == q.ID {
-			out.Canteen = it
-			break
+	selected := make([]Canteen, len(ids))
+	for i, id := range ids {
+		for _, it := range list.Items {
+			if it.ID == id {
+				selected[i] = it
+				break
+			}
+		}
+		if selected[i].ID == 0 {
+			return nil, core.NewFailure(core.ErrNotFound)
 		}
 	}
-	if out.Canteen.ID == 0 {
-		return nil, "", core.NewFailure(core.ErrNotFound)
-	}
-	body, err := c.publicRequest(ctx, campusLife+"/api/jczs/sub?id="+strconv.Itoa(q.ID), nil)
+	return selected, nil
+}
+
+func (c *Client) diningBody(ctx context.Context, id int) ([]byte, error) {
+	return c.publicRequest(ctx, campusLife+"/api/jczs/sub?id="+strconv.Itoa(id), nil)
+}
+
+func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult, string, error) {
+	selected, err := c.diningSelection(ctx, []int{q.ID})
 	if err != nil {
 		return nil, "", err
 	}
+	body, err := c.diningBody(ctx, q.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := parseDiningIndex(selected[0], body, c.now().In(shanghaiLoc))
+	if err != nil {
+		return nil, "", err
+	}
+	return data, data.text() + "\n" + data.Note, nil
+}
+
+func (c *Client) CompareDiningIndices(ctx context.Context, q DiningCompareQuery) (*DiningComparison, string, error) {
+	if len(q.IDs) < 2 || len(q.IDs) > 4 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	selected, err := c.diningSelection(ctx, q.IDs)
+	if err != nil {
+		return nil, "", err
+	}
+	if ctx.Err() != nil {
+		return nil, "", core.NewFailure(core.ErrInterrupted)
+	}
+	// Fetch at most four details after checking every id. Apply the same time
+	// cutoff after the last reply, even when one canteen is slow.
+	bodies := make([][]byte, len(selected))
+	failures := make([]error, len(selected))
+	var wg sync.WaitGroup
+	for i, it := range selected {
+		wg.Go(func() { bodies[i], failures[i] = c.diningBody(ctx, it.ID) })
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return nil, "", core.NewFailure(core.ErrInterrupted)
+	}
+	now := c.now().In(shanghaiLoc)
+	out := &DiningComparison{Unavailable: []Canteen{}}
+	var lines []string
+	for i, it := range selected {
+		var data *DiningResult
+		if failures[i] == nil {
+			data, failures[i] = parseDiningIndex(it, bodies[i], now)
+		}
+		if failures[i] != nil {
+			out.Unavailable = append(out.Unavailable, it)
+			lines = append(lines, it.text()+"\n分区信息读取失败，无法比较。")
+			continue
+		}
+		for _, area := range data.Items {
+			if area.Index != nil {
+				out.WithIndex++
+				break
+			}
+		}
+		out.Items = append(out.Items, data)
+		lines = append(lines, data.text())
+	}
+	if len(out.Items) == 0 {
+		return nil, "", failures[0]
+	}
+	out.Note = fmt.Sprintf("所选 %d 家餐厅中，%d 家有当前分区指数，%d 家读取失败。按输入顺序展示，请对照餐次和统计时间，缺数据不等于零。", len(selected), out.WithIndex, len(out.Unavailable))
+	if out.WithIndex < 2 {
+		out.Note += "当前数据不足以比较两家餐厅。"
+	}
+	out.Note += diningIndexNote
+	return out, out.Note + "\n\n" + strings.Join(lines, "\n\n"), nil
+}
+
+const diningIndexNote = "餐次来自校方配置。仅显示本时段 10 分钟内的就餐指数，指数不能换算为空座数。"
+
+func parseDiningIndex(canteen Canteen, body []byte, now time.Time) (*DiningResult, error) {
+	out := &DiningResult{Canteen: canteen, Items: []DiningArea{}, Note: diningIndexNote}
 	var response struct {
 		Code *int `json:"code"`
 		Data struct {
@@ -146,10 +244,9 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 	}
 	if json.Unmarshal(body, &response) != nil || response.Code == nil || *response.Code != 0 || response.Data.Status == nil ||
 		response.Data.Areas == nil || len(response.Data.Areas) > 100 {
-		return nil, "", core.NewFailure(core.ErrResponse)
+		return nil, core.NewFailure(core.ErrResponse)
 	}
 	data := response.Data
-	now := c.now().In(shanghaiLoc)
 	out.CheckedAt = now.Format(time.RFC3339)
 	out.Period = CleanField(data.Schedule)
 	mealNames := map[string]string{"1": "早餐", "2": "午餐", "3": "晚餐"}
@@ -162,7 +259,7 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 	for _, r := range data.Areas {
 		it := DiningArea{Name: CleanField(r.Name), Meals: []string{}, Note: CleanField(r.Note)}
 		if it.Name == "" || r.Open == nil || *r.Open < 0 || *r.Open > 1 {
-			return nil, "", core.NewFailure(core.ErrResponse)
+			return nil, core.NewFailure(core.ErrResponse)
 		}
 		serves := false
 		for id := range strings.SplitSeq(r.MealIDs, ",") {
@@ -191,7 +288,7 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 			for _, sample := range r.Current {
 				stamp, err := time.ParseInLocation(time.DateTime, sample.Time, shanghaiLoc)
 				if err != nil || sample.Rate == nil || *sample.Rate < 0 {
-					return nil, "", core.NewFailure(core.ErrResponse)
+					return nil, core.NewFailure(core.ErrResponse)
 				}
 				if stamp.After(latest) {
 					latest = stamp
@@ -207,6 +304,10 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 		}
 		out.Items = append(out.Items, it)
 	}
+	return out, nil
+}
+
+func (out *DiningResult) text() string {
 	text := FormatRows(out.Items, nil, func(it DiningArea) string {
 		line := it.Name + "  " + strings.Join(it.Meals, "、") + "  " + it.Status
 		if it.Index != nil {
@@ -220,7 +321,7 @@ func (c *Client) DiningIndex(ctx context.Context, q CanteenQuery) (*DiningResult
 		}
 		return line
 	})
-	return out, out.Canteen.text() + "\n查询时间 " + out.CheckedAt + "  " + out.Period + "\n" + text + "\n" + out.Note, nil
+	return out.Canteen.text() + "\n查询时间 " + out.CheckedAt + "  " + out.Period + "\n" + text
 }
 
 const diningGuideSite = "https://houqin.sjtu.edu.cn/web/fwdh/cysy"
