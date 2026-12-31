@@ -9,7 +9,7 @@ import { setRefreshing, positionThumb } from "../components/header.js";
 export function mountSettings() {
   const host = $("#view-settings");
   host.innerHTML = `
-    <div class="choice-seg sub-tabs" role="tablist" aria-label="设置分区">
+    <div class="seg sub-tabs" role="tablist" aria-label="设置分区">
       <button type="button" role="tab" id="set-general" data-set-tab="general" aria-controls="settings-panel">通用</button>
       <button type="button" role="tab" id="set-shortcuts" data-set-tab="shortcuts" aria-controls="settings-panel">快捷键</button>
       <button type="button" role="tab" id="set-diagnostics" data-set-tab="diagnostics" aria-controls="settings-panel">环境诊断</button>
@@ -114,8 +114,6 @@ function renderGeneralTab(meta) {
     : "";
 
   const hasWebsite = Boolean(meta?.websiteUrl);
-  const websiteSub = hasWebsite ? meta.websiteUrl.replace(/^https:\/\//, "").replace(/\/$/, "") : "官网地址待配置";
-  const repoLabel = (meta?.repoUrl || "").replace(/^https:\/\//, "");
 
   return `
     <div class="section-head"><span class="label">外观与显示</span></div>
@@ -165,7 +163,6 @@ function renderGeneralTab(meta) {
       <div class="row pref-row link-row">
         <div class="who">
           <div class="name">官方网站</div>
-          <div class="sub">${esc(websiteSub)}</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-website" ${hasWebsite ? "" : "disabled"} title="${hasWebsite ? "在默认浏览器打开官网" : "官网上线后将在此开放直达"}">
           ${ICONS.globe}<span>打开官网</span>
@@ -175,7 +172,6 @@ function renderGeneralTab(meta) {
       <div class="row pref-row link-row">
         <div class="who">
           <div class="name">开源仓库</div>
-          <div class="sub mono">${esc(repoLabel)}</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-repo">${ICONS.globe}<span>打开仓库</span></button>
       </div>

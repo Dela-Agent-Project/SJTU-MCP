@@ -299,24 +299,15 @@
   transform: translate(1px, -1px);
 }
 
-/* Settings view: unified quiet sub-tabs (no solid accent block) */
+/* Settings view */
 .sub-tabs {
   align-self: flex-start;
-  margin-bottom: 14px;
-  padding: 3px;
-  border-radius: 9px;
+  margin: 0 0 14px;
 }
 
 .sub-tabs button {
-  height: 26px;
   padding: 0 14px;
-  border-radius: 6.5px;
   font-size: 12px;
-}
-
-.sub-tabs button.on {
-  color: var(--accent);
-  font-weight: 500;
 }
 
 .pref-row {

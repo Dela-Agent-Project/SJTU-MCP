@@ -26,6 +26,8 @@ var webAssets embed.FS
 //go:embed icon.png
 var appIcon []byte
 
+var openTabEvent = mygo.NewEvent[string]("sjtu:open-tab")
+
 func init() {
 	// Ensure ES module scripts and stylesheets always receive standard MIME types
 	// even if the host OS registry has custom overrides (common on Windows).
@@ -52,6 +54,13 @@ func mainWindowOptions() mygo.WindowOptions {
 
 // Run starts the MyGO desktop application with the embedded web frontend.
 func Run(svc *services.Client, initialTab string) error {
+	// A downloaded executable and the installed copy must use the same lock.
+	mygo.App.SetName(core.DisplayName)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
+	svc.Store.InstallLocal()
+
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
 		return err
@@ -59,12 +68,19 @@ func Run(svc *services.Client, initialTab string) error {
 	mygo.SetFrontend(sub)
 	mygo.Bind(NewAPI(svc, initialTab))
 
-	mygo.App.WhenReady(func() {
+	mygo.App.OnReady(func() {
 		// On Windows amd64 MyGO loads the multi-size icon from the executable.
 		if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 			_ = mygo.App.Dock.SetIcon(appIcon)
 		}
-		mygo.NewWindow(mainWindowOptions())
+		win := mygo.NewWindow(mainWindowOptions())
+		mygo.App.OnSecondInstance(func(args []string, _ string) {
+			win.Restore()
+			win.Focus()
+			if len(args) == 1 && args[0] == "install" {
+				_ = openTabEvent.Emit(win, "agents")
+			}
+		})
 	})
 
 	return mygo.App.Run()

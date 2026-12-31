@@ -39,9 +39,6 @@ func main() {
 		return
 	}
 
-	// Only user launches install the local copy. Agent processes never touch PATH.
-	store.InstallLocal()
-
 	// Mode 2: Desktop GUI (no args on terminal/Explorer, `gui`, or `install`).
 	if len(args) == 0 || (len(args) == 1 && (args[0] == "gui" || args[0] == "install")) {
 		tab := "services"
@@ -56,6 +53,7 @@ func main() {
 	}
 
 	// Mode 3: Pure CLI subcommands.
+	store.InstallLocal()
 	if store.InstallWarning != "" {
 		_, _ = fmt.Fprintln(os.Stderr, store.InstallWarning)
 	}

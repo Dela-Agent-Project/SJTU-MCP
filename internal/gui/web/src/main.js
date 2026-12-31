@@ -133,6 +133,13 @@ async function boot() {
   mountDirectory();
   mountSettings();
 
+  // A second launch can request a tab while the first window is still loading.
+  let requestedTab;
+  api.onOpenTab((tab) => {
+    requestedTab = tab;
+    if (state.meta) switchTab(tab);
+  });
+
   $$("main.view").forEach((view) => {
     view.addEventListener("scroll", syncHeaderScroll, { passive: true });
   });
@@ -145,7 +152,7 @@ async function boot() {
     setAgentsSnippet(meta.configSnippet);
     renderSettings();
 
-    switchTab(meta.initialTab || "services", true);
+    switchTab(requestedTab || meta.initialTab || "services", true);
     if (meta.installWarning) showStatus(meta.installWarning, "err");
     void refreshServices();
     void loadAgents();

@@ -24,5 +24,6 @@ export const api = {
   checkUpdate: () => call("CheckUpdate"),
   openWebsite: () => call("OpenWebsite"),
   openExternal: (url) => call("OpenExternal", url),
+  onOpenTab: (fn) => window.mygo.on("sjtu:open-tab", fn),
   onLoginProgress: (fn) => window.mygo.on("sjtu:login-progress", fn),
 };
