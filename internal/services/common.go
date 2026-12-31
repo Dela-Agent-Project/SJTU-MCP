@@ -197,16 +197,41 @@ func plainTextNode(doc *html.Node, maxRunes int) string {
 	return CleanText(parts.String(), maxRunes)
 }
 
-// Callers construct the URL from a fixed campus address and validated IDs.
-// Keep public pages isolated even when the supplied client has a cookie jar.
 func (c *Client) publicHTML(ctx context.Context, target string) (*html.Node, error) {
+	body, err := c.publicRequest(ctx, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	return doc, nil
+}
+
+// Callers construct the URL from a fixed campus address and validated IDs.
+// Keep public requests isolated even when the supplied client has a cookie jar.
+func (c *Client) publicRequest(ctx context.Context, target string, form url.Values) ([]byte, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	method := http.MethodGet
+	var data io.Reader
+	if form != nil {
+		method = http.MethodPost
+		data = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequestWithContext(reqCtx, method, target, data)
 	if err != nil {
 		return nil, core.NewFailure(core.ErrUsage)
 	}
-	req.Header.Set("Accept", "text/html")
+	if form == nil {
+		req.Header.Set("Accept", "text/html")
+	} else {
+		// Without the AJAX headers the campus map can replace Chinese text with '?'.
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	}
 	client := core.NewManualHTTPClient()
 	client.Transport = c.httpClient().Transport
 	resp, err := client.Do(req)
@@ -233,11 +258,7 @@ func (c *Client) publicHTML(ctx context.Context, target string) (*html.Node, err
 	if err != nil || !utf8.Valid(body) {
 		return nil, core.NewFailure(core.ErrResponse)
 	}
-	doc, err := html.Parse(bytes.NewReader(body))
-	if err != nil {
-		return nil, core.NewFailure(core.ErrResponse)
-	}
-	return doc, nil
+	return body, nil
 }
 
 func firstClass(root *html.Node, class string) *html.Node {

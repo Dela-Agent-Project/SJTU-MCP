@@ -41,8 +41,7 @@ export function mountServices({ onJumpAgents }) {
     </div>
     <div class="list" id="services-list" aria-live="polite"></div>
     <p class="after-note">凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</p>
-    <div class="section-head"><span class="label">公开查询 · 无需登录</span></div>
-    <div class="list" id="public-services-list"></div>
+    <div id="public-services-list"></div>
   `;
 
   $("#btn-jump-agents", host).addEventListener("click", () => jumpToAgents());
@@ -130,7 +129,15 @@ export function renderServices() {
     .join("");
 
   $("#services-list").innerHTML = renderRows(services, false);
-  $("#public-services-list").innerHTML = renderRows(state.meta.publicServices || [], true);
+  const publicGroups = new Map();
+  for (const svc of state.meta.publicServices || []) {
+    if (!publicGroups.has(svc.group)) publicGroups.set(svc.group, []);
+    publicGroups.get(svc.group).push(svc);
+  }
+  $("#public-services-list").innerHTML = [...publicGroups].map(([name, items]) => `
+    <div class="section-head"><span class="label">${esc(name)} · 无需登录</span></div>
+    <div class="list">${renderRows(items, true)}</div>
+  `).join("");
   $("#services-summary").textContent = state.loadingServices
     ? "正在检查连接状态…"
     : `账号服务 · 已连接 ${connected} / ${services.length}`;

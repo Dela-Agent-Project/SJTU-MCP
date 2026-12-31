@@ -175,6 +175,9 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 	}
 	meta := api.Meta()
 	for _, service := range meta.PublicServices {
+		if service.Group == "" {
+			t.Errorf("missing category for %s", service.ID)
+		}
 		if _, ok := core.ParseService(string(service.ID)); ok {
 			t.Errorf("public service %s must not require account setup", service.ID)
 		}

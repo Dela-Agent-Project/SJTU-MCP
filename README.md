@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 37 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 39 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -24,7 +24,7 @@ SJTU-MCP 提供 37 个 MCP 工具。在「校园服务」中展开任一服务�
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、搜索邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
-### 公开查询
+### 教学与资讯
 
 无需登录。联网工具只在调用时访问学校网站，附上原文链接供核对。
 
@@ -33,6 +33,14 @@ SJTU-MCP 提供 37 个 MCP 工具。在「校园服务」中展开任一服务�
 | **教务处** | 按栏目和标题查本科教学通知、办事指南、历年校历，读正文与附件目录 | `list_jwc_notices`、`read_jwc_notice` |
 | **学术讲座** | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
 | **新闻与通告** | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
+
+### 校园生活
+
+无需登录。地图查询会把地点关键词和校区发给交大电子地图，请只填写公开地点名称。
+
+| 类别 | 能力 | MCP 工具 |
+| --- | --- | --- |
+| **校园地图** | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
 | **校园网址目录** | 本地搜索 11 个常用交大站点入口 | `search_sjtu_services` |
 
 工具支持查询和下载，不提供选课、提交作业、发帖、发信或删信操作。
@@ -55,8 +63,8 @@ SJTU-MCP 提供 37 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.4 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.4 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.5 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.5 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -89,6 +97,8 @@ sjtu-mcp search 作业                   # 本地搜索校园网址（无需登�
 sjtu-mcp jwc list --category calendar  # 查历年校历，也可用 notices 查教学通知
 sjtu-mcp jwc read --id info/1252/127301  # 读教务处站内文章及附件链接
 sjtu-mcp lectures list --since today   # 当页今天及以后的讲座，省略日期可查往期
+sjtu-mcp map search --query 陈瑞球 --category 教学楼  # 默认闵行，可用 --campus 徐汇 等
+sjtu-mcp map place --id 99            # 选择对应设施的编号查看地址
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
@@ -125,7 +135,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 37 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 39 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

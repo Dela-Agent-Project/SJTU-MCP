@@ -81,6 +81,7 @@ type ToolMeta struct {
 // ServiceMeta describes one campus service card and onboarding details for the GUI.
 type ServiceMeta struct {
 	ID      core.Service `json:"id"`
+	Group   string       `json:"group,omitempty"`
 	Name    string       `json:"name"`
 	Tags    string       `json:"tags"`
 	Summary string       `json:"summary"`
@@ -168,30 +169,43 @@ func (a *API) Meta() AppMeta {
 		DataHome:       dataHome,
 		PublicServices: []ServiceMeta{
 			{
-				ID:   "jwc",
-				Name: "教务处",
-				Tags: "教学通知 · 办事指南 · 历年校历",
+				ID:    "jwc",
+				Group: "教学与资讯",
+				Name:  "教务处",
+				Tags:  "教学通知 · 办事指南 · 历年校历",
 				Tools: []ToolMeta{
 					{Name: "list_jwc_notices", Description: "按栏目和标题查看公开通知、指南或历年校历。"},
 					{Name: "read_jwc_notice", Description: "阅读教务处正文，查看原文与附件链接。"},
 				},
 			},
 			{
-				ID:   "lectures",
-				Name: "学术讲座",
-				Tags: "讲座日程 · 主讲人 · 地点与介绍",
+				ID:    "lectures",
+				Group: "教学与资讯",
+				Name:  "学术讲座",
+				Tags:  "讲座日程 · 主讲人 · 地点与介绍",
 				Tools: []ToolMeta{
 					{Name: "list_sjtu_lectures", Description: "按日期、主讲人、地点或主题筛选新闻学术网当页讲座。"},
 					{Name: "read_sjtu_lecture", Description: "查看开讲时间、地点、主办单位和讲座介绍。"},
 				},
 			},
 			{
-				ID:   "news",
-				Name: "新闻与通告",
-				Tags: "综合新闻 · 交大要闻 · 探索发现 · 学校通告",
+				ID:    "news",
+				Group: "教学与资讯",
+				Name:  "新闻与通告",
+				Tags:  "综合新闻 · 交大要闻 · 探索发现 · 学校通告",
 				Tools: []ToolMeta{
 					{Name: "list_sjtu_news", Description: "按栏目浏览新闻与学校通告，可筛选当页标题。"},
 					{Name: "read_sjtu_news", Description: "根据列表编号阅读纯文本正文，保留原文链接。"},
+				},
+			},
+			{
+				ID:    "map",
+				Group: "校园生活",
+				Name:  "校园地图",
+				Tags:  "校区 · 教学楼 · 食堂 · 校门",
+				Tools: []ToolMeta{
+					{Name: "search_sjtu_places", Description: "按校区搜索公开地点和设施。关键词会发给交大电子地图。"},
+					{Name: "get_sjtu_place", Description: "按编号查看地址、常规开放时段或简介。临时变动请核对通知。"},
 				},
 			},
 		},

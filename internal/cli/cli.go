@@ -69,6 +69,7 @@ func HelpText() string {
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
+  map                查校园地点、设施与开放时段（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -229,7 +230,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -564,6 +565,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "map":
+		return `sjtu-mcp map  交大电子地图（无需登录）
+  map search --query 地点 [--campus 校区] [--category 类别] [--page 页码]
+    校区可选闵行（默认）、徐汇、黄浦、长宁或张江。地点关键词会发给学校，请勿包含个人信息。
+  map place --id 地点编号
+    按编号查地址、常规时段或简介。字段因地点而异，临时调整请核对官方通知。
+  --json  输出结构化数据`
 	case "lectures":
 		return `sjtu-mcp lectures  学术讲座（无需登录）
   lectures list [--query 关键词] [--since today|YYYY-MM-DD] [--before YYYY-MM-DD] [--page 页码]
@@ -664,6 +672,34 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "map search":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "campus": true, "category": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.SearchPlaces(ctx, services.PlacesQuery{Query: pf.values["query"], Campus: pf.values["campus"], Category: pf.values["category"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "map place":
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.GetPlace(ctx, services.PlaceQuery{ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "lectures list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "since": true, "before": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
