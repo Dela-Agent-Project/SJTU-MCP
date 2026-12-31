@@ -99,9 +99,16 @@ function renderGeneralTab(meta) {
           <div class="sub">${esc(versionLine)}</div>
           ${updateMsg}
         </div>
-        <button type="button" class="pill-btn" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
-          ${state.checkingUpdate ? "检查中…" : "检查更新"}
-        </button>
+        <div class="head-actions">
+          ${
+            state.updateInfo?.available && state.updateInfo?.downloadUrl
+              ? `<button type="button" class="pill-btn primary" data-set-action="open-download">下载 v${esc(state.updateInfo.latestVersion)} ↗</button>`
+              : ""
+          }
+          <button type="button" class="pill-btn" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
+            ${state.checkingUpdate ? "检查中…" : "检查更新"}
+          </button>
+        </div>
       </div>
 
       <div class="row pref-row">
@@ -240,6 +247,9 @@ async function handleSettingsClick(e) {
       state.checkingUpdate = false;
       renderSettings();
     }
+  } else if (action === "open-download") {
+    const dl = state.updateInfo?.downloadUrl;
+    if (dl) void api.openExternal(dl).catch((err) => showStatus(errText(err), "err"));
   } else if (action === "open-website") {
     void api.openWebsite().catch((err) => showStatus(errText(err), "err"));
   } else if (action === "open-repo") {

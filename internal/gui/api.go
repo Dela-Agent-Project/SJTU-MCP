@@ -3,11 +3,15 @@ package gui
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"math"
+	"net/http"
 	"net/url"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -20,9 +24,28 @@ import (
 const (
 	// RepoURL points to the public source repository.
 	RepoURL = "https://github.com/Dela-Agent-Project/SJTU-MCP"
-	// WebsiteURL will point to the official project website once published.
-	WebsiteURL = ""
+	// WebsiteURL points to the official sjtu-mcp website hosted on Cloudflare Workers.
+	WebsiteURL = "https://sjtumcp.changyo.me"
+	// UpdateManifestURL points to the latest release manifest stored in Cloudflare R2.
+	UpdateManifestURL = "https://sjtumcp.changyo.me/download/sjtumcp/latest.json"
 )
+
+var updateManifestURL = UpdateManifestURL
+
+type releaseAsset struct {
+	File   string `json:"file"`
+	URL    string `json:"url"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+type releaseManifest struct {
+	Version     string                  `json:"version"`
+	Tag         string                  `json:"tag"`
+	PublishedAt string                  `json:"publishedAt"`
+	Notes       string                  `json:"notes"`
+	Assets      map[string]releaseAsset `json:"assets"`
+}
 
 // UpdateInfo reports the result of checking for application updates.
 type UpdateInfo struct {
@@ -361,14 +384,183 @@ func (a *API) GetZoom(ctx context.Context) float64 {
 	return 1
 }
 
-// CheckUpdate checks for newer releases. Until an update feed is configured,
-// it reports the current version cleanly without making unconfigured requests.
-func (a *API) CheckUpdate(_ context.Context) UpdateInfo {
+func isAllowedExternalURL(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" || u.User != nil {
+		return "", false
+	}
+	host := strings.ToLower(u.Hostname())
+	allowed := strings.HasSuffix(host, ".sjtu.edu.cn") ||
+		host == "sjtu.edu.cn" ||
+		host == "course.sjtu.plus" ||
+		host == "github.com"
+	if !allowed && WebsiteURL != "" {
+		if wu, err := url.Parse(WebsiteURL); err == nil && strings.EqualFold(wu.Hostname(), host) {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return "", false
+	}
+	return u.String(), true
+}
+
+func isAllowedDownloadURL(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" || u.User != nil {
+		return "", false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "github.com" {
+		return u.String(), true
+	}
+	if wu, err := url.Parse(WebsiteURL); err == nil && strings.EqualFold(wu.Hostname(), host) {
+		return u.String(), true
+	}
+	return "", false
+}
+
+func splitSemver(v string) (nums [3]int, pre string, ok bool) {
+	s := strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if s == "" {
+		return nums, "", false
+	}
+	if idx := strings.IndexByte(s, '+'); idx >= 0 {
+		s = s[:idx]
+	}
+	if idx := strings.IndexByte(s, '-'); idx >= 0 {
+		pre = s[idx+1:]
+		s = s[:idx]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return nums, "", false
+	}
+	for i := range 3 {
+		n, err := strconv.Atoi(parts[i])
+		if err != nil || n < 0 {
+			return nums, "", false
+		}
+		nums[i] = n
+	}
+	return nums, pre, true
+}
+
+// compareSemver compares two semantic versions, returning >0 if a > b, <0 if a < b, 0 if equal.
+func compareSemver(a, b string) int {
+	an, apre, aok := splitSemver(a)
+	bn, bpre, bok := splitSemver(b)
+	if !aok || !bok {
+		return strings.Compare(strings.TrimPrefix(a, "v"), strings.TrimPrefix(b, "v"))
+	}
+	for i := range 3 {
+		if an[i] != bn[i] {
+			if an[i] > bn[i] {
+				return 1
+			}
+			return -1
+		}
+	}
+	if apre == bpre {
+		return 0
+	}
+	if apre == "" {
+		return 1
+	}
+	if bpre == "" {
+		return -1
+	}
+	return strings.Compare(apre, bpre)
+}
+
+// CheckUpdate checks the R2 release manifest served through sjtumcp.changyo.me.
+func (a *API) CheckUpdate(ctx context.Context) UpdateInfo {
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, updateManifestURL, nil)
+	if err != nil {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Message:        "暂时无法连接更新源，请稍后重试。",
+		}
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", core.AppName+"/"+core.Version)
+
+	client := a.svc.HTTP
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Message:        "暂时无法连接更新源，请稍后重试。",
+		}
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Available:      false,
+			Message:        "暂未发布正式安装包，当前版本 v" + core.Version,
+		}
+	}
+	if resp.StatusCode != http.StatusOK {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Message:        "暂时无法连接更新源，请稍后重试。",
+		}
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Message:        "暂时无法连接更新源，请稍后重试。",
+		}
+	}
+	var manifest releaseManifest
+	if err := json.Unmarshal(raw, &manifest); err != nil || strings.TrimSpace(manifest.Version) == "" {
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			Configured:     true,
+			Message:        "暂时无法连接更新源，请稍后重试。",
+		}
+	}
+
+	latest := strings.TrimPrefix(strings.TrimSpace(manifest.Version), "v")
+	if compareSemver(latest, core.Version) > 0 {
+		dlURL := WebsiteURL
+		platformKey := runtime.GOOS + "-" + runtime.GOARCH
+		if asset, ok := manifest.Assets[platformKey]; ok {
+			if safe, ok := isAllowedDownloadURL(asset.URL); ok {
+				dlURL = safe
+			}
+		}
+		return UpdateInfo{
+			CurrentVersion: core.Version,
+			LatestVersion:  latest,
+			Available:      true,
+			Configured:     true,
+			DownloadURL:    dlURL,
+			Message:        "发现新版本 v" + latest,
+		}
+	}
+
 	return UpdateInfo{
 		CurrentVersion: core.Version,
+		LatestVersion:  latest,
 		Available:      false,
-		Configured:     false,
-		Message:        "暂未配置更新源，接入发布接口后可在此检查新版本。",
+		Configured:     true,
+		Message:        "当前已是最新版本 (v" + core.Version + ")",
 	}
 }
 
@@ -383,22 +575,9 @@ func (a *API) OpenWebsite() error {
 var openExternalURL = mygo.Shell.OpenExternal
 
 func (a *API) OpenExternal(rawURL string) error {
-	u, err := url.Parse(rawURL)
-	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" || u.User != nil {
+	safe, ok := isAllowedExternalURL(rawURL)
+	if !ok {
 		return core.NewFailure(core.ErrUsage)
 	}
-	host := strings.ToLower(u.Hostname())
-	allowed := strings.HasSuffix(host, ".sjtu.edu.cn") ||
-		host == "sjtu.edu.cn" ||
-		host == "course.sjtu.plus" ||
-		host == "github.com"
-	if !allowed && WebsiteURL != "" {
-		if wu, err := url.Parse(WebsiteURL); err == nil && strings.EqualFold(wu.Hostname(), host) {
-			allowed = true
-		}
-	}
-	if !allowed {
-		return core.NewFailure(core.ErrUsage)
-	}
-	return openExternalURL(u.String())
+	return openExternalURL(safe)
 }

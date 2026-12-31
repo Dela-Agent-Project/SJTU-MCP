@@ -2,7 +2,7 @@
 
 export const ICONS = {
   brand:
-    '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 10 4l7 4.5" /><path d="M5 10v5.5M10 9.5v6M15 10v5.5" /><path d="M3.5 16h13" /></svg>',
+    '<svg viewBox="0 0 32 32" width="18" height="18" fill="none"><circle cx="16" cy="16" r="11" stroke="currentColor" stroke-width="1.6"/><path d="M16 5V27M25.53 10.5L6.47 21.5M25.53 21.5L6.47 10.5" stroke="currentColor" stroke-width="1.35" stroke-opacity="0.72"/><circle cx="16" cy="5" r="2.35" fill="currentColor"/><circle cx="25.53" cy="10.5" r="2.35" fill="currentColor"/><circle cx="25.53" cy="21.5" r="2.35" fill="currentColor"/><circle cx="16" cy="27" r="2.35" fill="currentColor"/><circle cx="6.47" cy="21.5" r="2.35" fill="currentColor"/><circle cx="6.47" cy="10.5" r="2.35" fill="currentColor"/></svg>',
   refresh:
     '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3" /></svg>',
   sun:

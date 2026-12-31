@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -99,16 +100,94 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if z := api.GetZoom(ctx); z != 1 {
 		t.Fatalf("expected fallback zoom 1 without window, got %v", z)
 	}
-	upd := api.CheckUpdate(ctx)
-	if upd.CurrentVersion != core.Version || upd.Configured || upd.Message == "" {
-		t.Fatalf("unexpected CheckUpdate result: %+v", upd)
+	if meta.WebsiteURL != "https://sjtumcp.changyo.me" {
+		t.Fatalf("expected WebsiteURL https://sjtumcp.changyo.me, got %q", meta.WebsiteURL)
 	}
-	if err := api.OpenWebsite(); err == nil {
-		t.Fatalf("expected OpenWebsite to return error while WebsiteURL is empty")
+	origOpen := openExternalURL
+	var openedSite string
+	openExternalURL = func(u string) error {
+		openedSite = u
+		return nil
+	}
+	err := api.OpenWebsite()
+	openExternalURL = origOpen
+	if err != nil || openedSite != "https://sjtumcp.changyo.me" {
+		t.Fatalf("expected OpenWebsite to open https://sjtumcp.changyo.me, got %q err=%v", openedSite, err)
 	}
 
 	// Ensure MyGO's IPC type validator accepts every exported method signature on *API.
 	mygo.BindAs("TestSJTUAPI", api)
+}
+
+func TestAPICheckUpdate(t *testing.T) {
+	platformKey := runtime.GOOS + "-" + runtime.GOARCH
+	origURL := updateManifestURL
+	defer func() { updateManifestURL = origURL }()
+	updateManifestURL = "https://sjtumcp.changyo.me/download/sjtumcp/latest.json"
+
+	t.Run("newer version available", func(t *testing.T) {
+		body := `{"version":"9.0.0","tag":"v9.0.0","assets":{"` + platformKey + `":{"file":"sjtu-mcp-v9.0.0.exe","url":"https://sjtumcp.changyo.me/download/sjtumcp/sjtu-mcp-v9.0.0.exe","size":123,"sha256":"abc"}}}`
+		api := newTestAPI(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Request:    req,
+			}, nil
+		}), "")
+		upd := api.CheckUpdate(context.Background())
+		if !upd.Available || !upd.Configured || upd.LatestVersion != "9.0.0" {
+			t.Fatalf("expected available 9.0.0 update, got %+v", upd)
+		}
+		if upd.DownloadURL != "https://sjtumcp.changyo.me/download/sjtumcp/sjtu-mcp-v9.0.0.exe" {
+			t.Fatalf("unexpected download url: %q", upd.DownloadURL)
+		}
+	})
+
+	t.Run("already latest", func(t *testing.T) {
+		body := `{"version":"` + core.Version + `","assets":{}}`
+		api := newTestAPI(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Request:    req,
+			}, nil
+		}), "")
+		upd := api.CheckUpdate(context.Background())
+		if upd.Available || !upd.Configured || upd.LatestVersion != core.Version {
+			t.Fatalf("expected up-to-date result, got %+v", upd)
+		}
+	})
+
+	t.Run("404 clean message", func(t *testing.T) {
+		api := newTestAPI(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: 404,
+				Body:       io.NopCloser(strings.NewReader(`{"error":"Not found"}`)),
+				Request:    req,
+			}, nil
+		}), "")
+		upd := api.CheckUpdate(context.Background())
+		if upd.Available || !upd.Configured || !strings.Contains(upd.Message, "暂未发布") {
+			t.Fatalf("expected clean 404 message, got %+v", upd)
+		}
+	})
+
+	t.Run("foreign download url falls back to website", func(t *testing.T) {
+		body := `{"version":"9.0.0","assets":{"` + platformKey + `":{"file":"evil.exe","url":"https://evil.example.com/evil.exe"}}}`
+		api := newTestAPI(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(strings.NewReader(body)),
+				Request:    req,
+			}, nil
+		}), "")
+		upd := api.CheckUpdate(context.Background())
+		if !upd.Available || upd.DownloadURL != WebsiteURL {
+			t.Fatalf("expected fallback to WebsiteURL, got %+v", upd)
+		}
+	})
 }
 
 func TestAPISearchDirectoryAndDoctor(t *testing.T) {

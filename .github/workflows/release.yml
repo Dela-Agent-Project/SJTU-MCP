@@ -1,0 +1,182 @@
+name: Release sjtu-mcp
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag to publish (for example, v0.100.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, upload to R2, and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '70c8b3c50602125b730046fc0a60b0a6' }}
+      R2_BUCKET: app-locker-release
+      R2_PREFIX: download/sjtumcp
+      PUBLIC_BASE_URL: https://sjtumcp.changyo.me
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Validate tag and secrets
+        id: meta
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag: $RELEASE_TAG"
+            exit 1
+          fi
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::Missing CLOUDFLARE_API_TOKEN secret. Add it in GitHub repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          VERSION="${RELEASE_TAG#v}"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Cross-compile release binaries
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          rm -rf dist .stage
+          mkdir -p dist .stage
+          LDFLAGS="-s -w -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${VERSION}"
+
+          # Windows amd64 (raw executable)
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" \
+            -o "dist/sjtu-mcp-${TAG}-windows-amd64.exe" ./cmd/sjtu-mcp
+
+          # macOS & Linux archives
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            stage=".stage/${os}-${arch}"
+            mkdir -p "$stage"
+            GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="$LDFLAGS" \
+              -o "${stage}/sjtu-mcp" ./cmd/sjtu-mcp
+            tar -czf "dist/sjtu-mcp-${TAG}-${os}-${arch}.tar.gz" -C "$stage" sjtu-mcp
+          done
+
+          rm -rf .stage
+          (cd dist && sha256sum sjtu-mcp-* > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Generate latest.json manifest
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { createHash } from 'node:crypto';
+          import { readFileSync, statSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+
+          const tag = process.env.TAG;
+          const version = process.env.VERSION;
+          const base = `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
+
+          const files = {
+            'windows-amd64': `sjtu-mcp-${tag}-windows-amd64.exe`,
+            'darwin-arm64': `sjtu-mcp-${tag}-darwin-arm64.tar.gz`,
+            'darwin-amd64': `sjtu-mcp-${tag}-darwin-amd64.tar.gz`,
+            'linux-amd64': `sjtu-mcp-${tag}-linux-amd64.tar.gz`,
+            'linux-arm64': `sjtu-mcp-${tag}-linux-arm64.tar.gz`,
+          };
+
+          const assets = {};
+          for (const [key, file] of Object.entries(files)) {
+            const fullPath = join('dist', file);
+            const buf = readFileSync(fullPath);
+            const sha256 = createHash('sha256').update(buf).digest('hex');
+            assets[key] = {
+              file,
+              url: `${base}/${file}`,
+              size: statSync(fullPath).size,
+              sha256,
+            };
+          }
+
+          const manifest = {
+            version,
+            tag,
+            publishedAt: new Date().toISOString(),
+            notes: '',
+            assets,
+          };
+
+          writeFileSync('dist/latest.json', JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+          NODE
+          cat dist/latest.json
+
+      - name: Upload artifacts and manifest to Cloudflare R2
+        run: |
+          set -euo pipefail
+          put_r2() {
+            local file="$1"
+            local content_type="$2"
+            local cache_control="$3"
+            local name
+            name="$(basename "$file")"
+            echo "Uploading ${R2_PREFIX}/${name}..."
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${R2_PREFIX}/${name}" \
+              --file "$file" \
+              --content-type "$content_type" \
+              --cache-control "$cache_control" \
+              --remote
+          }
+
+          for f in dist/*.exe; do
+            put_r2 "$f" "application/octet-stream" "public, max-age=31536000, immutable"
+          done
+          for f in dist/*.tar.gz; do
+            put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
+          done
+          put_r2 "dist/SHA256SUMS.txt" "text/plain; charset=utf-8" "public, max-age=60"
+          # Upload latest.json last so clients never see a manifest pointing to missing files.
+          put_r2 "dist/latest.json" "application/json; charset=utf-8" "public, max-age=60"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "sjtu-mcp ${TAG}" --generate-notes
+          fi
