@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 97 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 99 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -140,6 +140,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **[招聘信息](https://www.job.sjtu.edu.cn/career/zpxx/zpxx)与[实习信息](https://www.job.sjtu.edu.cn/career/zpxx/sxzpxx)**。按单位或主题、岗位、专业搜索。保留原站顺序，按上海日期对照 `zpjzrq` 标注的截止日。公告编号按字符串传递，避免长整数在客户端丢失精度。两类详情按网页实际请求读取 `zpxx/data/zpxx/{id}`，仅展示 `sfdlck` 明确为“否”且编号一致的岗位，每页 10 条。`szxmc` 是单位所在地，`gzdz` 是岗位工作地点。略去投递邮箱、申请外链、联系电话及简章富文本，不执行投递。
 - **[主修培养计划](https://mentor.sjtu.edu.cn/jwc/plans/)**。`list_sjtu_curricula` 使用学校公开的 `grade`、`keyword` 和 `page` 查询参数，按原站每页 24 条核对总数、当前页与筛选值。仅返回主修计划摘要，专业代码和学分保留原文。公开目录按适用年级展示，含未分流专业，不含微专业和排课占位计划。工具不访问个人计划页。下载教务网原件时，另用已登录的 `program_plans` 查询附件编号。
 - **[主修课程与学分](https://mentor.sjtu.edu.cn/jwc/plans/view/4E34A4CBEA26FFC1E065F8163EE1DCCC/)**。用公开目录中的 `id` 读计划原文。分别核对模块数、直接列出的课程条目数、关联组数和各组候选条数。`scope=plan` 查计划条目，可能包含选修。`scope=group` 查课程组候选。课程搜索在本机完成，保留同课号的多条安排。学分要求按模块列出，上下级学分有包含关系。缺失学分、学时或建议学期时不推断数值，个人课程替代和修业进度需另行确认。
+- **[辅修培养计划](https://mentor.sjtu.edu.cn/jwc/plans/#curriculum-minors)**。先从校方公开的 `api/minors/available_grades/` 读取适用年级，再按年级取专业目录。关键词留在本机。同名专业可能在不同年级使用不同代码，详情须同时核对标题的年级与代码。按原文保留课程分组、最低学分和课程性质，不把限选课全部算作必修，也不据此推断报名资格。
 - **[学术讲座](https://news.sjtu.edu.cn/xsjz/index.html)**。开讲日期来自列表的讲座时间或详情的 `LectureTime`，与发布日期分开。官网没有按开讲时间严格排序，日期、主讲人和地点只在当前页筛选。`since=today` 使用上海日期，包含今天已结束的场次。
 
 - **[校园地图](https://map.sjtu.edu.cn/)**。沿用[电子地图的地点查询方式](https://map.sjtu.edu.cn/resources/jmap/tab1.js)，用表单提交地点名与校区，类别在本地筛选。按编号查地址、常规时段、简介及地图单独标注的餐厅。忽略维护者账号、联系方式和自由备注。同名地点的类别和坐标可能不同，务必先确认设施类别。

@@ -180,3 +180,72 @@ func TestCurriculumModulesAndChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestMinorDirectory(t *testing.T) {
+	const years = `{"grades":["2020","2025","2024"]}`
+	const data = `{"grade":"2025","minors":[{"code":"FX008","name":"数学与应用数学-辅修"},{"code":"FX073","name":"计算机科学与技术-辅修","url":"https://other.example/secret"}]}`
+	create := func(list string) *Client {
+		c := curriculumClient(t, "api/minors/available_grades/", years)
+		transport := c.HTTP.Transport
+		c.HTTP.Transport = rtFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Header.Get("Accept") != "application/json" {
+				t.Fatal("missing JSON accept header")
+			}
+			if r.URL.String() == curriculumSite+"api/minors/grade/2025/" {
+				if r.Method != "GET" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+					t.Fatal("private request")
+				}
+				return jsonResp(200, list), nil
+			}
+			return transport.RoundTrip(r)
+		})
+		return c
+	}
+	c := create(data)
+	out, text, err := c.ListMinors(t.Context(), MinorsQuery{Query: "ｆｘ０７３"})
+	if err != nil || out.Cohort != "2025" || strings.Join(out.AvailableCohorts, ",") != "2025,2024,2020" || len(out.Items) != 1 || out.Items[0].URL != curriculumSite+"minors/FX073/?grade=2025" || !strings.Contains(text, "计算机") || strings.Contains(text, "secret") {
+		t.Fatalf("%+v %s %v", out, text, err)
+	}
+	out, _, err = c.ListMinors(t.Context(), MinorsQuery{Cohort: "2025", Query: "法学"})
+	if err != nil || out.Items == nil || len(out.Items) != 0 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	onlyYears := curriculumClient(t, "api/minors/available_grades/", years)
+	out, text, err = onlyYears.ListMinors(t.Context(), MinorsQuery{Cohort: "2026"})
+	if err != nil || out.Cohort != "2026" || len(out.Items) != 0 || !strings.Contains(text, "尚未列出") || !strings.Contains(text, "2025") {
+		t.Fatalf("%+v %s %v", out, text, err)
+	}
+	for _, body := range []string{`{"grades":[]}`, `{"grades":["2025","2025"]}`, `{"grades":["../me"]}`, `<html>login</html>`} {
+		c := curriculumClient(t, "api/minors/available_grades/", body)
+		if _, _, err := c.ListMinors(t.Context(), MinorsQuery{}); err == nil || core.SafeFailure(err).Code != core.ErrResponse {
+			t.Fatal(body)
+		}
+	}
+	for _, body := range []string{strings.Replace(data, "2025", "2024", 1), strings.Replace(data, "FX073", "FX008", 1), strings.Replace(data, "FX008", "../me", 1), `{"grade":"2025"}`} {
+		if _, _, err := create(body).ListMinors(t.Context(), MinorsQuery{}); err == nil || core.SafeFailure(err).Code != core.ErrResponse {
+			t.Fatal(body)
+		}
+	}
+}
+
+func TestMinorCurriculum(t *testing.T) {
+	const sample = `<h1 class="mpd-title">2025级 计算机科学与技术-辅修 辅修培养计划（FX073）</h1>
+	<table class="mpd-table"><thead><tr><th>课程代码</th><th>课程名称</th><th>学分</th><th>课程性质</th></tr></thead><tbody>
+	<tr class="mpd-group-title"><td colspan="4"><span class="mpd-group-name">1. 专业基础课程</span><span class="mpd-group-req">要求最低学分：6 学分</span></td></tr>
+	<tr><td>CS0501</td><td>数据结构</td><td>3.0</td><td>限选</td></tr>
+	<tr class="mpd-group-title"><td colspan="4"><span class="mpd-group-name">2. 实践</span></td></tr>
+	<tr><td>CS0502</td><td>实践</td><td>—</td><td></td></tr>
+	</tbody></table>`
+	const target = "minors/FX073/?grade=2025"
+	q := MinorQuery{Code: "FX073", Cohort: "2025"}
+	out, text, err := curriculumClient(t, target, sample).GetMinorCurriculum(t.Context(), q)
+	if err != nil || out.Minor.Name != "计算机科学与技术-辅修" || len(out.Groups) != 2 || out.Groups[0].Requirement != "要求最低学分：6 学分" || len(out.Groups[0].Courses) != 1 || out.Groups[0].Courses[0].Nature != "限选" || out.Groups[1].Requirement != "" || out.Groups[1].Courses[0].Credits != "" || !strings.Contains(text, "3.0 学分") {
+		t.Fatalf("%+v %s %v", out, text, err)
+	}
+	for _, change := range [][2]string{{"2025级", "2020级"}, {"FX073", "FX004"}, {"课程性质", "课程学时"}, {"<td>3.0</td>", "<td>三</td>"}, {"mpd-group-title", "missing"}, {"</tbody>", "</tbody><tbody><tr><td>extra</td></tr></tbody>"}, {"<tr><td>CS0502</td><td>实践</td><td>—</td><td></td></tr>", ""}} {
+		body := strings.Replace(sample, change[0], change[1], 1)
+		if out, text, err := curriculumClient(t, target, body).GetMinorCurriculum(t.Context(), q); err == nil || out != nil || text != "" || core.SafeFailure(err).Code != core.ErrResponse {
+			t.Fatal(change)
+		}
+	}
+}

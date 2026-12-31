@@ -419,6 +419,10 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"用 list_sjtu_curricula 返回的 id 查看各层级课程模块、最低学分、备注和关联课程组。上下级学分不能直接相加。实际毕业要求请核对学院规定。", svc.GetCurriculum)
 	addReadTool(server, "list_sjtu_curriculum_courses", "公开培养计划 · 课程与候选项",
 		"用 list_sjtu_curricula 返回的 id 查计划中的课号、课程名称、建议修读学期和学分。默认查计划条目，scope=group 只查关联课程组候选。选修条件还需用 get_sjtu_curriculum 核对。", svc.ListCurriculumCourses)
+	addReadTool(server, "list_sjtu_minors", "公开培养计划 · 辅修专业目录",
+		"列出学校公开的辅修年级。在本机按名称或代码筛选指定年级的辅修专业，默认取最新公布年级。报名资格与名额请看当年教务处通知。", svc.ListMinors)
+	addReadTool(server, "get_sjtu_minor_curriculum", "公开培养计划 · 辅修课程要求",
+		"用 list_sjtu_minors 返回的同一年级与代码查辅修计划。按校方分组列出各组要求、课号、名称、学分与课程性质。", svc.GetMinorCurriculum)
 	addReadTool(server, "list_jwc_notices", "教务处 · 通知与指南",
 		"分页查询本科教务处通知、办事指南和历年校历。无需登录，仅列教务处站内文章，关键词只筛选当页标题。", svc.ListJWCNotices)
 	addReadTool(server, "read_jwc_notice", "教务处 · 阅读通知与附件目录",

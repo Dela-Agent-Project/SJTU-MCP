@@ -807,6 +807,10 @@ func serviceHelpText(svcName string) string {
     查课程模块、最低学分、修读要求和可选课程组。上下级学分有包含关系。
   curriculum courses --id 主修计划编号 [--scope plan|group|all] [--query 关键词] [--page 页码]
     默认查计划直接列出的课程，可用 group 只看课程组候选。按课号、课名、学期或模块检索。
+  curriculum minors [--cohort 2025] [--query 辅修专业名或代码]
+    默认查学校已公布的最新辅修年级，同时列出可查年级。关键词留在本机。
+  curriculum minor --cohort 2025 --code FX073
+    用同一年级的辅修代码查课程、学分、课程性质与各组要求。报名条件请核对教务处通知。
   --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
@@ -1227,6 +1231,22 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.ListLectures(ctx, services.LecturesQuery{Query: pf.values["query"], Since: pf.values["since"], Before: pf.values["before"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "curriculum minors", "curriculum minor":
+		pf, err := parseStrictFlags(rest, map[string]bool{"cohort": true, "query": action == "minors", "code": action == "minor"}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if action == "minors" {
+			data, text, err = svc.ListMinors(ctx, services.MinorsQuery{Cohort: pf.values["cohort"], Query: pf.values["query"]})
+		} else {
+			data, text, err = svc.GetMinorCurriculum(ctx, services.MinorQuery{Cohort: pf.values["cohort"], Code: pf.values["code"]})
+		}
 		if err != nil {
 			return err
 		}
