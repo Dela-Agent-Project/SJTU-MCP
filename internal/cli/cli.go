@@ -121,6 +121,7 @@ func HelpText() string {
 
 var (
 	digitsOnly   = regexp.MustCompile(`^\d+$`)
+	creditNumber = regexp.MustCompile(`^\d+(\.\d+)?$`)
 	oneTwoDigits = regexp.MustCompile(`^\d{1,2}$`)
 )
 
@@ -739,8 +740,12 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "jcourse":
 		return `sjtu-mcp login jcourse  连接服务
-  jcourse courses [--query <值>] [--department <值>] [--teacher <值>] [--page <值>] [--limit <值>]
-    搜索选课社区课程与评分
+  jcourse filters [--scope courses|teachers] [--query 关键词]
+    列出社区当前维护的筛选项和数量
+  jcourse courses [--query 关键词] [--department 院系] [--teacher 主讲教师编号] [--page 页码] [--limit 条数]
+    支持 --credit 学分、--language 授课语言、--categories 类别列表、--years 年级列表
+    列表用英文逗号分隔。可加 --has-review true|false 筛选是否有点评
+    用 --order-by rating_score|rating_count 选综合分或点评条数排序，默认降序，可加 --ascend
   jcourse course --course <值>
     查看课程详情与评分分布
   jcourse hot [--period week|month] [--limit 条数]
@@ -749,7 +754,7 @@ func serviceHelpText(svcName string) string {
     查各学期平均星级和点评条数，仅统计标明学期的点评
   jcourse reviews --course <值> [--query <值>] [--semester <值>] [--page <值>] [--limit <值>]
     查看同学点评
-  jcourse teachers [--query <值>] [--department <值>] [--page <值>] [--limit <值>]
+  jcourse teachers [--query <值>] [--department <值>] [--title 职称] [--page <值>] [--limit <值>]
     搜索教师
   --json  输出结构化数据`
 	case "shuiyuan":
@@ -1191,8 +1196,19 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
+	case "jcourse filters":
+		pf, err := parseStrictFlags(rest, map[string]bool{"scope": true, "query": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.JCourseFilters(ctx, services.JCourseFiltersQuery{Scope: pf.values["scope"], Query: pf.values["query"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "jcourse courses":
-		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "teacher": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "teacher": true, "page": true, "limit": true,
+			"credit": true, "language": true, "categories": true, "years": true, "has-review": true, "order-by": true}, map[string]bool{"json": true, "ascend": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1208,9 +1224,30 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.SearchJCourseCourses(ctx, services.JCourseCoursesQuery{
+		q := services.JCourseCoursesQuery{
 			Query: pf.values["query"], Department: pf.values["department"], Teacher: teacher, Page: page, Limit: limit,
-		})
+			Language: pf.values["language"], OrderBy: pf.values["order-by"], Ascend: pf.bools["ascend"],
+		}
+		if v, ok := pf.values["credit"]; ok {
+			n, err := strconv.ParseFloat(v, 32)
+			if err != nil || !creditNumber.MatchString(v) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			q.Credit = &n
+		}
+		if v, ok := pf.values["has-review"]; ok {
+			if v != "true" && v != "false" {
+				return core.NewFailure(core.ErrUsage)
+			}
+			q.HasReview = new(v == "true")
+		}
+		if v, ok := pf.values["categories"]; ok {
+			q.Categories = strings.Split(v, ",")
+		}
+		if v, ok := pf.values["years"]; ok {
+			q.TargetYears = strings.Split(v, ",")
+		}
+		data, text, err := svc.SearchJCourseCourses(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -1281,7 +1318,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
 	case "jcourse teachers":
-		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "department": true, "title": true, "page": true, "limit": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1294,7 +1331,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.SearchJCourseTeachers(ctx, services.JCourseTeachersQuery{
-			Query: pf.values["query"], Department: pf.values["department"], Page: page, Limit: limit,
+			Query: pf.values["query"], Department: pf.values["department"], Title: pf.values["title"], Page: page, Limit: limit,
 		})
 		if err != nil {
 			return err

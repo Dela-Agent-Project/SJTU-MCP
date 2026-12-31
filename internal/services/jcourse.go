@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,18 +14,12 @@ import (
 
 const jcourseOrigin = "https://course.sjtu.plus"
 
-func (c *Client) jcourseGet(ctx context.Context, key, relPath string, params map[string]string) ([]byte, error) {
+func (c *Client) jcourseGet(ctx context.Context, key, relPath string, params url.Values) ([]byte, error) {
 	u, err := url.Parse(jcourseOrigin + "/api/" + relPath)
 	if err != nil {
 		return nil, core.NewFailure(core.ErrResponse)
 	}
-	q := u.Query()
-	for k, v := range params {
-		if v != "" {
-			q.Set(k, v)
-		}
-	}
-	u.RawQuery = q.Encode()
+	u.RawQuery = params.Encode()
 	body, _, err := c.GetJSON(ctx, u, map[string]string{"Authorization": "Bearer " + key})
 	return body, err
 }
@@ -53,6 +48,7 @@ type rawJCourseTeacher struct {
 }
 
 type rawJCourseRating struct {
+	Score        *float64 `json:"score"`
 	Count        int      `json:"count"`
 	Avg          *float64 `json:"avg"`
 	Distribution []int    `json:"distribution"`
@@ -64,6 +60,9 @@ type rawJCourseCourse struct {
 	Name         string             `json:"name"`
 	Credit       *float64           `json:"credit"`
 	Department   string             `json:"department"`
+	Language     string             `json:"language"`
+	Categories   []string           `json:"categories"`
+	TargetYears  []string           `json:"target_years"`
 	MainTeacher  *rawJCourseTeacher `json:"main_teacher"`
 	LastSemester string             `json:"last_semester"`
 	Rating       *rawJCourseRating  `json:"rating"`
@@ -79,6 +78,7 @@ type rawJCourseDetail struct {
 
 // JCourseSummary is a projected course summary from course.sjtu.plus.
 type JCourseSummary struct {
+	RankingScore *float64 `json:"rankingScore,omitempty"`
 	ID           int      `json:"id"`
 	Code         string   `json:"code"`
 	Name         string   `json:"name"`
@@ -86,6 +86,9 @@ type JCourseSummary struct {
 	TeacherID    int      `json:"teacherId,omitempty"`
 	Department   string   `json:"department,omitempty"`
 	Credits      *float64 `json:"credits,omitempty"`
+	Language     string   `json:"language,omitempty"`
+	Categories   []string `json:"categories,omitempty"`
+	TargetYears  []string `json:"targetYears,omitempty"`
 	LastSemester string   `json:"lastSemester,omitempty"`
 	Average      *float64 `json:"average"`
 	Count        int      `json:"count"`
@@ -127,8 +130,13 @@ type JCourseListPage[T any] struct {
 }
 
 func toJCourseSummary(r rawJCourseCourse) (JCourseSummary, bool) {
-	if r.ID <= 0 {
+	if r.ID <= 0 || len(r.Categories) > 200 || len(r.TargetYears) > 200 {
 		return JCourseSummary{}, false
+	}
+	for _, fields := range [][]string{r.Categories, r.TargetYears} {
+		for i, s := range fields {
+			fields[i] = CleanField(s)
+		}
 	}
 	var teacher string
 	var teacherID int
@@ -136,12 +144,13 @@ func toJCourseSummary(r rawJCourseCourse) (JCourseSummary, bool) {
 		teacher = CleanField(r.MainTeacher.Name)
 		teacherID = r.MainTeacher.ID
 	}
-	var avg *float64
+	var avg, ranking *float64
 	count := 0
 	if r.Rating != nil {
 		count = r.Rating.Count
 		if count > 0 {
 			avg = r.Rating.Avg
+			ranking = r.Rating.Score
 		}
 	}
 	return JCourseSummary{
@@ -152,8 +161,12 @@ func toJCourseSummary(r rawJCourseCourse) (JCourseSummary, bool) {
 		TeacherID:    teacherID,
 		Department:   CleanField(r.Department),
 		Credits:      r.Credit,
+		Language:     CleanField(r.Language),
+		Categories:   r.Categories,
+		TargetYears:  r.TargetYears,
 		LastSemester: CleanField(r.LastSemester),
 		Average:      avg,
+		RankingScore: ranking,
 		Count:        count,
 		URL:          fmt.Sprintf("%s/course/%d", jcourseOrigin, r.ID),
 	}, true
@@ -166,9 +179,25 @@ func jcourseLine(item JCourseSummary) string {
 	}
 	rating := "暂无评分"
 	if item.Average != nil {
-		rating = fmt.Sprintf("评分 %.2f / 5", *item.Average)
+		rating = fmt.Sprintf("平均星级 %.2f / 5", *item.Average)
 	}
-	return fmt.Sprintf("%d  %s %s  %s  %s（%d 条）", item.ID, item.Code, item.Name, teacher, rating, item.Count)
+	line := fmt.Sprintf("%d  %s %s  %s  %s（%d 条）", item.ID, item.Code, item.Name, teacher, rating, item.Count)
+	if item.RankingScore != nil {
+		line += fmt.Sprintf("  综合分 %.2f", *item.RankingScore)
+	}
+	if item.Credits != nil {
+		line += fmt.Sprintf("  %g 学分", *item.Credits)
+	}
+	if item.Language != "" {
+		line += "  " + item.Language
+	}
+	if len(item.Categories) > 0 {
+		line += "  " + strings.Join(item.Categories, "、")
+	}
+	if len(item.TargetYears) > 0 {
+		line += "  面向年级 " + strings.Join(item.TargetYears, "、")
+	}
+	return line
 }
 
 func jcourseListPage[T any](
@@ -178,7 +207,7 @@ func jcourseListPage[T any](
 	queryText string,
 	pageNum int,
 	limitNum int,
-	filters map[string]string,
+	filters url.Values,
 ) (JCourseListPage[T], error) {
 	page, err := ValidatePage(pageNum)
 	if err != nil {
@@ -188,24 +217,27 @@ func jcourseListPage[T any](
 	if err != nil {
 		return JCourseListPage[T]{}, err
 	}
-	params := map[string]string{
-		"page":      strconv.Itoa(page),
-		"page_size": strconv.Itoa(limit),
+	params := url.Values{
+		"page":      {strconv.Itoa(page)},
+		"page_size": {strconv.Itoa(limit)},
 	}
 	if queryText != "" {
 		kw, kwErr := ValidateKeyword(queryText)
 		if kwErr != nil {
 			return JCourseListPage[T]{}, kwErr
 		}
-		params["q"] = kw
+		params.Set("q", kw)
 	}
-	for k, v := range filters {
-		if v != "" {
+	for k, values := range filters {
+		for _, v := range values {
+			if v == "" && k != "categories" && k != "target_years" {
+				continue
+			}
 			kw, kwErr := ValidateKeyword(v)
 			if kwErr != nil {
 				return JCourseListPage[T]{}, kwErr
 			}
-			params[k] = kw
+			params.Add(k, kw)
 		}
 	}
 	return core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) (JCourseListPage[T], error) {
@@ -241,26 +273,47 @@ func jcourseListPage[T any](
 
 // JCourseCoursesQuery filters search_jcourse_courses.
 type JCourseCoursesQuery struct {
-	Query      string `json:"query,omitempty"`
-	Department string `json:"department,omitempty"`
-	Teacher    int    `json:"teacher,omitempty"`
-	Page       int    `json:"page,omitempty"`
-	Limit      int    `json:"limit,omitempty"`
+	Query       string   `json:"query,omitempty" jsonschema:"课程名或课程代码关键词。"`
+	Department  string   `json:"department,omitempty" jsonschema:"开课院系全名，选项来自 list_jcourse_filters。"`
+	Teacher     int      `json:"teacher,omitempty" jsonschema:"选课社区的主讲教师 id，可结合其他条件筛选。"`
+	Credit      *float64 `json:"credit,omitempty" jsonschema:"学分数，支持小数。"`
+	Language    string   `json:"language,omitempty" jsonschema:"授课语言，使用社区返回的原值。"`
+	Categories  []string `json:"categories,omitempty" jsonschema:"课程类别，多个类别中满足任一即可。"`
+	TargetYears []string `json:"targetYears,omitempty" jsonschema:"面向年级列表，匹配其中任一年级。用社区返回的字符串。"`
+	HasReview   *bool    `json:"hasReview,omitempty" jsonschema:"true 仅有点评，false 仅无点评，省略不限。"`
+	OrderBy     string   `json:"orderBy,omitempty" jsonschema:"rating_score 按社区综合分（默认），rating_count 按评价条数。"`
+	Ascend      bool     `json:"ascend,omitempty" jsonschema:"使用升序，默认降序。"`
+	Page        int      `json:"page,omitempty" jsonschema:"从 1 开始的页码。"`
+	Limit       int      `json:"limit,omitempty" jsonschema:"每页条数，最多 50。"`
 }
 
 // SearchJCourseCourses searches courses or lists courses taught by a specific teacher ID.
 func (c *Client) SearchJCourseCourses(ctx context.Context, q JCourseCoursesQuery) (JCourseListPage[JCourseSummary], string, error) {
-	if q.Teacher < 0 {
+	if q.Teacher < 0 || len(q.Categories) > 50 || len(q.TargetYears) > 50 || (q.OrderBy != "" && q.OrderBy != "rating_score" && q.OrderBy != "rating_count") {
 		return JCourseListPage[JCourseSummary]{}, "", core.NewFailure(core.ErrUsage)
 	}
-	if q.Teacher > 0 && (q.Query != "" || q.Department != "") {
-		return JCourseListPage[JCourseSummary]{}, "", core.NewFailure(core.ErrUsage)
+	filters := url.Values{"department": {q.Department}, "language": {q.Language}, "categories": q.Categories, "target_years": q.TargetYears, "order_by": {q.OrderBy}}
+	if q.Credit != nil {
+		if *q.Credit < 0 || *q.Credit > math.MaxFloat32 || math.IsNaN(*q.Credit) {
+			return JCourseListPage[JCourseSummary]{}, "", core.NewFailure(core.ErrUsage)
+		}
+		filters.Set("credit", strconv.FormatFloat(*q.Credit, 'f', -1, 32))
+	}
+	if q.HasReview != nil {
+		if *q.HasReview {
+			filters.Set("has_review", "1")
+		} else {
+			filters.Set("has_review", "0")
+		}
+	}
+	if q.Ascend {
+		filters.Set("ascend", "1")
 	}
 	path := "course/"
 	if q.Teacher > 0 {
 		path = fmt.Sprintf("teacher/%d/course", q.Teacher)
 	}
-	rawPage, err := jcourseListPage[rawJCourseCourse](ctx, c, path, q.Query, q.Page, q.Limit, map[string]string{"department": q.Department})
+	rawPage, err := jcourseListPage[rawJCourseCourse](ctx, c, path, q.Query, q.Page, q.Limit, filters)
 	if err != nil {
 		return JCourseListPage[JCourseSummary]{}, "", err
 	}
@@ -318,10 +371,6 @@ func (c *Client) GetJCourseDetail(ctx context.Context, courseID int) (JCourseDet
 	if err != nil {
 		return detail, "", err
 	}
-	credits := "未知"
-	if detail.Credits != nil {
-		credits = strconv.FormatFloat(*detail.Credits, 'f', -1, 64)
-	}
 	semText := strings.Join(detail.Semesters, "、")
 	if semText == "" {
 		semText = detail.LastSemester
@@ -339,7 +388,7 @@ func (c *Client) GetJCourseDetail(ctx context.Context, courseID int) (JCourseDet
 	}
 	lines := []string{
 		jcourseLine(detail.JCourseSummary),
-		fmt.Sprintf("%s  %s 学分", detail.Department, credits),
+		detail.Department,
 		"开课学期  " + semText,
 		"一至五星人数  " + distText,
 		detail.URL,
@@ -364,7 +413,7 @@ func (c *Client) ListJCourseReviews(ctx context.Context, q JCourseReviewsQuery) 
 	if q.Course <= 0 {
 		return JCourseListPage[JCourseReview]{}, "", core.NewFailure(core.ErrUsage)
 	}
-	rawPage, err := jcourseListPage[JCourseReview](ctx, c, fmt.Sprintf("course/%d/review", q.Course), q.Query, q.Page, q.Limit, map[string]string{"semester": q.Semester})
+	rawPage, err := jcourseListPage[JCourseReview](ctx, c, fmt.Sprintf("course/%d/review", q.Course), q.Query, q.Page, q.Limit, url.Values{"semester": {q.Semester}})
 	if err != nil {
 		return JCourseListPage[JCourseReview]{}, "", err
 	}
@@ -389,15 +438,16 @@ func (c *Client) ListJCourseReviews(ctx context.Context, q JCourseReviewsQuery) 
 
 // JCourseTeachersQuery filters search_jcourse_teachers.
 type JCourseTeachersQuery struct {
-	Query      string `json:"query,omitempty"`
-	Department string `json:"department,omitempty"`
-	Page       int    `json:"page,omitempty"`
-	Limit      int    `json:"limit,omitempty"`
+	Query      string `json:"query,omitempty" jsonschema:"教师姓名关键词。"`
+	Department string `json:"department,omitempty" jsonschema:"所属院系。"`
+	Title      string `json:"title,omitempty" jsonschema:"教师职称，使用 list_jcourse_filters 返回的值。"`
+	Page       int    `json:"page,omitempty" jsonschema:"从 1 开始的页码。"`
+	Limit      int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50。"`
 }
 
 // SearchJCourseTeachers searches teachers by name or department.
 func (c *Client) SearchJCourseTeachers(ctx context.Context, q JCourseTeachersQuery) (JCourseListPage[JCourseTeacher], string, error) {
-	rawPage, err := jcourseListPage[rawJCourseTeacher](ctx, c, "teacher/", q.Query, q.Page, q.Limit, map[string]string{"department": q.Department})
+	rawPage, err := jcourseListPage[rawJCourseTeacher](ctx, c, "teacher/", q.Query, q.Page, q.Limit, url.Values{"department": {q.Department}, "title": {q.Title}})
 	if err != nil {
 		return JCourseListPage[JCourseTeacher]{}, "", err
 	}

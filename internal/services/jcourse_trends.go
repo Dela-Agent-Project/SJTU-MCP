@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 
@@ -41,7 +42,7 @@ func (c *Client) JCourseHot(ctx context.Context, q JCourseHotQuery) (*JCourseHot
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
 	out, err := core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) (*JCourseHotList, error) {
-		body, err := c.jcourseGet(ctx, key, "course/hot", map[string]string{"period": q.Period, "limit": strconv.Itoa(limit)})
+		body, err := c.jcourseGet(ctx, key, "course/hot", url.Values{"period": {q.Period}, "limit": {strconv.Itoa(limit)}})
 		if err != nil {
 			return nil, err
 		}

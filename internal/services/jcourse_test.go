@@ -25,6 +25,79 @@ func jcourseFixture(t *testing.T, transport rtFunc) *Client {
 	return &Client{Store: store, HTTP: client}
 }
 
+func TestJCourseOptionsAndCombinedFilters(t *testing.T) {
+	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/api/course/filter":
+			if len(q) != 0 {
+				t.Fatal(q)
+			}
+			return jsonResp(200, `{"departments":[{"name":"数学科学学院","count":5}],"credits":[{"name":"2.5","count":4}],"categories":[{"name":"CORE","count":2}],"target_years":[{"name":"2026","count":7}],"languages":[{"name":"中文","count":2}],"semesters":[{"name":"2025-2026-1","count":2}],"private":"secret-marker"}`), nil
+		case "/api/teacher/filter":
+			return jsonResp(200, `{"departments":null,"titles":[{"name":"教授","count":10}]}`), nil
+		case "/api/teacher/23/course":
+			if q.Get("department") != "数学科学学院" || q.Get("language") != "中文" || q.Get("q") != "数学" || q.Get("credit") != "2.5" || q.Get("ascend") != "1" || q.Get("has_review") != "0" || q.Get("order_by") != "rating_count" ||
+				strings.Join(q["target_years"], ",") != "2025,2026" || strings.Join(q["categories"], ",") != "CORE,A&B" || q.Has("B") {
+				t.Fatal(q)
+			}
+			return jsonResp(200, `{"page":1,"page_size":10,"total":12,"items":[{"id":55,"name":"数学","credit":2.5,"language":"中文","categories":["CORE"],"target_years":["2026"],"main_teacher":{"id":23,"name":"某老师"}}]}`), nil
+		case "/api/teacher/":
+			if q.Get("title") != "教授" || q.Get("department") != "数学科学学院" {
+				t.Fatal(q)
+			}
+			return jsonResp(200, `{"page":1,"page_size":10,"total":0,"items":[]}`), nil
+		case "/api/course/":
+			if r.URL.RawQuery != "page=1&page_size=10" {
+				t.Fatal(q)
+			}
+			return jsonResp(200, `{"page":1,"page_size":10,"total":0,"items":[]}`), nil
+		default:
+			t.Fatal(r.URL)
+			return nil, nil
+		}
+	})
+	opts, text, err := c.JCourseFilters(t.Context(), JCourseFiltersQuery{Query: "ｃｏｒｅ"})
+	if err != nil || len(opts.Groups) != 1 || opts.Groups[0].Parameter != "categories" || !strings.Contains(text, "CORE（2）") || strings.Contains(text, "secret-marker") {
+		t.Fatal(opts, text, err)
+	}
+	opts, text, err = c.JCourseFilters(t.Context(), JCourseFiltersQuery{Scope: "teachers", Query: "职称"})
+	if err != nil || len(opts.Groups) != 1 || opts.Groups[0].Options[0].Name != "教授" {
+		t.Fatal(opts, text, err)
+	}
+	q := JCourseCoursesQuery{Query: "数学", Teacher: 23, Department: "数学科学学院", Credit: new(2.5), HasReview: new(false), Language: "中文", Categories: []string{"CORE", "A&B"}, TargetYears: []string{"2025", "2026"}, OrderBy: "rating_count", Ascend: true}
+	result, text, err := c.SearchJCourseCourses(t.Context(), q)
+	if err != nil || len(result.Items) != 1 || result.NextPage == nil || *result.NextPage != 2 || result.Items[0].TeacherID != 23 || !strings.Contains(text, "2.5 学分  中文  CORE  面向年级 2026") {
+		t.Fatal(result, text, err)
+	}
+	if _, _, err := c.SearchJCourseCourses(t.Context(), JCourseCoursesQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.SearchJCourseTeachers(t.Context(), JCourseTeachersQuery{Title: "教授", Department: q.Department}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJCourseBadFilters(t *testing.T) {
+	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/api/course/filter" {
+			t.Fatal(r.URL)
+		}
+		return jsonResp(200, `{"departments":[{"name":"test","count":-1}],"credits":[],"categories":[],"target_years":[],"languages":[],"semesters":[]}`), nil
+	})
+	for _, q := range []JCourseCoursesQuery{{OrderBy: "rating_avg"}, {Credit: new(-1.0)}, {TargetYears: []string{"2026", ""}}, {Categories: []string{" "}}} {
+		if _, _, err := c.SearchJCourseCourses(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatal(q, err)
+		}
+	}
+	if _, _, err := c.JCourseFilters(t.Context(), JCourseFiltersQuery{Scope: "other"}); !core.IsFailureCode(err, core.ErrUsage) {
+		t.Fatal(err)
+	}
+	if _, _, err := c.JCourseFilters(t.Context(), JCourseFiltersQuery{}); !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal(err)
+	}
+}
+
 func TestJCourseHotAndTrend(t *testing.T) {
 	c := jcourseFixture(t, func(r *http.Request) (*http.Response, error) {
 		switch r.URL.RequestURI() {
@@ -43,7 +116,7 @@ func TestJCourseHotAndTrend(t *testing.T) {
 	})
 	list, text, err := c.JCourseHot(t.Context(), JCourseHotQuery{})
 	raw, _ := json.Marshal(list)
-	if err != nil || len(list.Items) != 2 || list.Items[0].ActivityScore != 121 || list.Items[1].Course.Average != nil || !strings.Contains(text, "活跃分 121") || !strings.Contains(text, "评分 3.50 / 5（2 条）") || strings.Contains(text+string(raw), "secret-marker") {
+	if err != nil || len(list.Items) != 2 || list.Items[0].ActivityScore != 121 || list.Items[1].Course.Average != nil || !strings.Contains(text, "活跃分 121") || !strings.Contains(text, "平均星级 3.50 / 5（2 条）  综合分 1.20") || strings.Contains(text+string(raw), "secret-marker") {
 		t.Fatal(list, text, err)
 	}
 	list, text, err = c.JCourseHot(t.Context(), JCourseHotQuery{Period: "month", Limit: new(1)})

@@ -227,13 +227,6 @@ func NewServer(svc *services.Client) *mcp.Server {
 	})
 
 	// JCourse tools
-	type jcourseCoursesIn struct {
-		Query      string `json:"query,omitempty" jsonschema:"关键词"`
-		Department string `json:"department,omitempty" jsonschema:"开课院系"`
-		Teacher    int    `json:"teacher,omitempty" jsonschema:"教师 id（指定时不可同时填 query 或 department）"`
-		Page       int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
-		Limit      int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
-	}
 	type jcourseCourseIn struct {
 		Course int `json:"course" jsonschema:"选课社区的课程 id，来自 search_jcourse_courses，与 Canvas 的编号不同"`
 	}
@@ -244,13 +237,12 @@ func NewServer(svc *services.Client) *mcp.Server {
 		Page     int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
 		Limit    int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
 	}
-	type jcourseTeachersIn struct {
-		Query      string `json:"query,omitempty" jsonschema:"教师姓名关键词"`
-		Department string `json:"department,omitempty" jsonschema:"所属院系"`
-		Page       int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
-		Limit      int    `json:"limit,omitempty" jsonschema:"每页条数，最多 50"`
-	}
-
+	addReadTool(server, "list_jcourse_filters", "选课社区 · 课程与教师筛选项",
+		"查看社区当前的课程类别、面向年级、语言、学分、院系和职称选项及收录数量。查询词在本机筛选。历史开课学期仅供参考。", svc.JCourseFilters)
+	addReadTool(server, "search_jcourse_courses", "选课社区 · 课程搜索",
+		"按名称、代码、主讲教师、院系、语言、学分、类别、年级和有无点评筛选，可按综合分或点评条数排序。条件发送给选课社区。开课安排和余量请核对教务网。", svc.SearchJCourseCourses)
+	addReadTool(server, "search_jcourse_teachers", "选课社区 · 教师搜索",
+		"按姓名、院系和职称查教师。将 id 传给 search_jcourse_courses 的 teacher 参数可查该教师主讲的课程。", svc.SearchJCourseTeachers)
 	addReadTool(server, "list_jcourse_hot_courses", "选课社区 · 热门课程",
 		"按周或月查看社区活跃榜。activityScore 反映点评与投票活动，course.average 和 course.count 是社区评分与评价条数。榜单不表示课程质量、开课状态或选课余量。", svc.JCourseHot)
 	addReadTool(server, "get_jcourse_review_trend", "选课社区 · 分学期评分",
@@ -258,22 +250,6 @@ func NewServer(svc *services.Client) *mcp.Server {
 		func(ctx context.Context, q jcourseCourseIn) (*services.JCourseReviewTrend, string, error) {
 			return svc.JCourseTrend(ctx, q.Course)
 		})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "search_jcourse_courses",
-		Title:       "选课社区 · 课程搜索",
-		Description: "按课程名、代码或开课院系搜索学生社区的课程与评分。也可单独按教师 id 列出该教师的课程。",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in jcourseCoursesIn) (*mcp.CallToolResult, any, error) {
-		data, text, err := svc.SearchJCourseCourses(ctx, services.JCourseCoursesQuery{
-			Query: in.Query, Department: in.Department, Teacher: in.Teacher, Page: in.Page, Limit: in.Limit,
-		})
-		if err != nil {
-			res, _ := errResult(err)
-			return res, nil, nil
-		}
-		return textResult(text), data, nil
-	})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_jcourse_course",
@@ -297,22 +273,6 @@ func NewServer(svc *services.Client) *mcp.Server {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in jcourseReviewsIn) (*mcp.CallToolResult, any, error) {
 		data, text, err := svc.ListJCourseReviews(ctx, services.JCourseReviewsQuery{
 			Course: in.Course, Query: in.Query, Semester: in.Semester, Page: in.Page, Limit: in.Limit,
-		})
-		if err != nil {
-			res, _ := errResult(err)
-			return res, nil, nil
-		}
-		return textResult(text), data, nil
-	})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "search_jcourse_teachers",
-		Title:       "选课社区 · 教师搜索",
-		Description: "按姓名和院系查教师。将结果 id 传给 search_jcourse_courses 的 teacher 参数可查该教师的课程。",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in jcourseTeachersIn) (*mcp.CallToolResult, any, error) {
-		data, text, err := svc.SearchJCourseTeachers(ctx, services.JCourseTeachersQuery{
-			Query: in.Query, Department: in.Department, Page: in.Page, Limit: in.Limit,
 		})
 		if err != nil {
 			res, _ := errResult(err)

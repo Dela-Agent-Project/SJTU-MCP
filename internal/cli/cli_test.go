@@ -23,6 +23,14 @@ func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string
 	return code, out.String(), errBuf.String()
 }
 
+func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	code, out, errOut := runTestCLI(t, svc, "jcourse", "courses", "--query", "abc", "--teacher", "23", "--credit", "2.5", "--categories", "CORE,ELECTIVE", "--years", "2025,2026", "--has-review", "false", "--ascend")
+	if code != 1 || !strings.Contains(out+errOut, "login jcourse") {
+		t.Fatal(code, out, errOut)
+	}
+}
+
 func TestCLISearchHelpVersionConfigAndStatus(t *testing.T) {
 	store := &core.Store{HomeDir: t.TempDir()}
 	svc := services.NewClient(store)
@@ -161,7 +169,13 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"jcourse", "hot", "--limit", "51"},
 		{"jcourse", "trend"},
 		{"jcourse", "trend", "--course", "0"},
-		{"jcourse", "courses", "--query", "abc", "--teacher", "23"},
+		{"jcourse", "courses", "--query", "abc", "--teacher", "0"},
+		{"jcourse", "filters", "--scope", "secret-marker"},
+		{"jcourse", "courses", "--credit", "NaN"},
+		{"jcourse", "courses", "--has-review", "secret-marker"},
+		{"jcourse", "courses", "--categories", "core,,other"},
+		{"jcourse", "courses", "--order-by", "rating_avg"},
+		{"jcourse", "teachers", "--title", "--json"},
 		{"mail", "search", "--limit", "51"},
 		{"mail", "download", "--id", "1-0123456789abcdef", "--part", "../../x"},
 		{"mail", "download", "--id", "1-0123456789abcdef", "--part", "1.2", "--path", "secret-marker"},
