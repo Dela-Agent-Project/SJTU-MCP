@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -290,7 +291,7 @@ test('attachments require listed parts and stay inside downloads with unique nam
   const b = (await run('mail download', { id, part: '2' })).data;
   const c = (await run('mail download', { id, part: '3' })).data;
   assert.notEqual(a.path, b.path);
-  assert.equal(dirname(a.path), join(home, 'downloads'));
+  assert.equal(realpathSync.native(dirname(a.path)), realpathSync.native(join(home, 'downloads')));
   assert.match(a.path, /-测试报告\.pdf$/);
   assert.match(c.path, /-hello\.cmd\.download$/);
   for (const item of [a, b, c]) {
