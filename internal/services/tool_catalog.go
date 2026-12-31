@@ -213,6 +213,7 @@ func PublicServices() []ServiceMeta {
 			Tags:  "巴士站点 · 通勤时刻 · 班车指南",
 			Tools: []ToolMeta{
 				{Name: "list_sjtu_bus_stops", Description: "按方向和站名查闵行校园巴士站点与站序。"},
+				{Name: "get_sjtu_bus_routes", Description: "按闵行校园巴士两站查路线、方向、站数和途经站。"},
 				{Name: "get_sjtu_bus_timetable", Description: "核对执行日期，查看站点计划时刻。"},
 				{Name: "get_sjtu_commute_timetable", Description: "查徐汇与闵行间的通勤表及校方当日参考表。"},
 				{Name: "get_sjtu_shuttle_guide", Description: "查校区班车乘车说明和后勤时刻表原图。"},

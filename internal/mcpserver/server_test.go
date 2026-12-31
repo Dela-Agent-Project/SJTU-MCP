@@ -87,8 +87,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 107 {
-		t.Fatalf("expected 107 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 108 {
+		t.Fatalf("expected 108 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -163,6 +163,7 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_sjtu_curricula", map[string]any{"page": 0}, "参数无效"},
 		{"list_sjtu_minors", map[string]any{"cohort": "all"}, "参数无效"},
 		{"search_sjtu_dining_guide", map[string]any{"campus": "校区"}, "参数无效"},
+		{"get_sjtu_bus_routes", map[string]any{"from": "包图", "to": "包玉刚图书馆"}, "参数无效"},
 		{"compare_sjtu_dining_indices", map[string]any{"ids": []int{200, 200}}, "参数无效"},
 		{"list_sjtu_recent_notices", map[string]any{"days": 0}, "参数无效"},
 		{"list_sjtu_recent_notices", map[string]any{"days": 91}, "参数无效"},

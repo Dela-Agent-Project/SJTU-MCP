@@ -60,8 +60,8 @@ type BusTimetable struct {
 	Items     []BusTime `json:"items"`
 }
 
-// A stop's outer ID identifies a position on one direction of the line.
-// The nested station.id is shared by the two directions and by both terminals.
+// Index is the stop order. Timetables use the outer id for this direction.
+// The nested station.id can differ at the same place or repeat at both ends.
 func (c *Client) BusStops(ctx context.Context, q BusStopsQuery) (*BusStopsResult, string, error) {
 	directions := []string{"顺时针", "逆时针"}
 	if q.Direction != "" {
@@ -122,6 +122,139 @@ func busURL(direction string) string {
 
 func (s BusStop) text() string {
 	return fmt.Sprintf("%s 第 %d 站  %s  [id=%d]", s.Direction, s.Index, s.Name, s.ID)
+}
+
+type BusRouteQuery struct {
+	From string `json:"from" jsonschema:"闵行校内上车站名或唯一片段，例如包玉刚、四餐、菁菁堂。"`
+	To   string `json:"to" jsonschema:"闵行校内下车站名或唯一片段，例如学生服务中心。不含地铁站短驳。"`
+}
+
+type BusRoute struct {
+	Direction string    `json:"direction"`
+	StopCount int       `json:"stopCount"`
+	Stops     []BusStop `json:"stops"`
+}
+
+type BusRoutesResult struct {
+	Items []BusRoute `json:"items"`
+	Note  string     `json:"note"`
+	URL   string     `json:"url"`
+}
+
+// A matching name on both lines is one choice. The two boarding platforms
+// and the terminal all refer to Jingjing Square, but keep their actual ids.
+func busRoutePositions(lines [2][]BusStop, query string, boarding bool) ([2]int, string, error) {
+	positions := [2]int{-1, -1}
+	var name string
+	for i, line := range lines {
+		for j, stop := range line {
+			if boarding && j == len(line)-1 || !boarding && j == 0 {
+				continue
+			}
+			label := NormalizeSearch(stop.Name)
+			if !strings.Contains(label, query) {
+				continue
+			}
+			if j == 0 || j == len(line)-1 {
+				label = "菁菁堂广场"
+			}
+			if positions[i] >= 0 || name != "" && label != name {
+				return positions, "", &core.Failure{Code: core.ErrUsage, Message: "站名匹配到多站。请用 list_sjtu_bus_stops 或 sjtu-mcp bus stops 查看完整站名。"}
+			}
+			positions[i] = j
+			name = label
+		}
+	}
+	if name == "" {
+		return positions, "", &core.Failure{Code: core.ErrNotFound, Message: "未匹配到校内上车站或下车站。地铁站短驳请另查。用 list_sjtu_bus_stops 或 sjtu-mcp bus stops 核对站名。"}
+	}
+	return positions, name, nil
+}
+
+func (c *Client) BusRoutes(ctx context.Context, q BusRouteQuery) (*BusRoutesResult, string, error) {
+	station := func(raw string) string {
+		s, err := ValidateKeyword(raw)
+		if err != nil {
+			return ""
+		}
+		switch s {
+		case "包图":
+			return "包玉刚图书馆"
+		case "四餐":
+			return "第四餐饮大楼"
+		}
+		return NormalizeSearch(s)
+	}
+	from, to := station(q.From), station(q.To)
+	if from == "" || to == "" || from == to {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	all, _, err := c.BusStops(ctx, BusStopsQuery{})
+	if err != nil {
+		return nil, "", err
+	}
+	// Only use the on-campus portion. The extra metro stops and short
+	// shuttles at either end do not imply a through service.
+	var lines [2][]BusStop
+	for i, direction := range []string{"顺时针", "逆时针"} {
+		start, end := -1, -1
+		platform := []string{"菁菁堂广场(顺向)", "菁菁堂广场(逆向)"}[i]
+		for j, s := range all.Items {
+			if s.Direction != direction {
+				continue
+			}
+			switch NormalizeSearch(s.Name) {
+			case platform:
+				if start >= 0 {
+					return nil, "", core.NewFailure(core.ErrResponse)
+				}
+				start = j
+			case "菁菁堂广场(终点站)":
+				if end >= 0 {
+					return nil, "", core.NewFailure(core.ErrResponse)
+				}
+				end = j
+			}
+		}
+		if start < 0 || end <= start+1 {
+			return nil, "", core.NewFailure(core.ErrResponse)
+		}
+		for _, stop := range all.Items[start+1 : end] {
+			if stop.Direction != direction || strings.Contains(stop.Name, "菁菁堂") || strings.Contains(stop.Name, "地铁站") {
+				return nil, "", core.NewFailure(core.ErrResponse)
+			}
+		}
+		lines[i] = all.Items[start : end+1]
+	}
+	a, origin, err := busRoutePositions(lines, from, true)
+	if err != nil {
+		return nil, "", err
+	}
+	b, destination, err := busRoutePositions(lines, to, false)
+	if err != nil {
+		return nil, "", err
+	}
+	if origin == destination {
+		return nil, "", &core.Failure{Code: core.ErrUsage, Message: "上车站和下车站相同。请指定不同的站点。"}
+	}
+	out := &BusRoutesResult{URL: all.URL, Note: "仅按闵行校内站序查同方向区间，按站数从少到多排列。不跨菁菁堂终点，不含地铁站短驳。班次及执行日期请用上车站编号和方向另查，站数不代表用时。"}
+	for i, line := range lines {
+		if a[i] >= 0 && b[i] > a[i] {
+			out.Items = append(out.Items, BusRoute{Direction: line[0].Direction, StopCount: b[i] - a[i], Stops: line[a[i] : b[i]+1]})
+		}
+	}
+	if len(out.Items) == 0 {
+		return nil, "", &core.Failure{Code: core.ErrNotFound, Message: "校内站序中未找到同方向且不跨终点的区间。请核对站点和方向。"}
+	}
+	slices.SortStableFunc(out.Items, func(a, b BusRoute) int { return a.StopCount - b.StopCount })
+	text := FormatRows(out.Items, nil, func(route BusRoute) string {
+		var names []string
+		for _, s := range route.Stops {
+			names = append(names, s.Name)
+		}
+		return fmt.Sprintf("%s  乘坐 %d 站  上车站 id=%d\n%s", route.Direction, route.StopCount, route.Stops[0].ID, strings.Join(names, " → "))
+	})
+	return out, text + "\n" + out.Note + "\n" + out.URL, nil
 }
 
 func (c *Client) BusTimetable(ctx context.Context, q BusTimetableQuery) (*BusTimetable, string, error) {

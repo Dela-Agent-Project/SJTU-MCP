@@ -853,6 +853,8 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp bus  校园交通（无需登录）
   bus stops [--direction 顺时针|逆时针] [--query 站名]
     查闵行校园巴士沿线站点和对应编号，起点与终点可能同名
+  bus route --from 上车站 --to 下车站
+    按校内站序查方向和途经站，可用包图、四餐等简称。不跨菁菁堂终点，不含地铁站短驳
   bus timetable --direction 顺时针|逆时针 --id 编号
     查指定方向和站点的计划时刻。请核对执行日期，非实时到站
   bus commute --from 徐汇|闵行
@@ -1222,6 +1224,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return core.NewFailure(core.ErrUsage)
 		}
 		data, text, err := svc.BusStops(ctx, services.BusStopsQuery{Direction: pf.values["direction"], Query: pf.values["query"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "bus route":
+		pf, err := parseStrictFlags(rest, map[string]bool{"from": true, "to": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.BusRoutes(ctx, services.BusRouteQuery{From: pf.values["from"], To: pf.values["to"]})
 		if err != nil {
 			return err
 		}

@@ -504,6 +504,8 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		"查交大电子地图数据源列出的自习教室和上报人数，buildings 给出筛选前各楼教室数。checkedAt 是查询时间，来源未注明统计时间，不能推断可用空座、开门状态或未来安排。", svc.StudyRooms)
 	addReadTool(server, "list_sjtu_bus_stops", "校园交通 · 巴士站点",
 		"列出闵行校园巴士顺时针和逆时针站序，可按站名筛选。起点和终点可能同名，核对方向、站序和 id 后用 get_sjtu_bus_timetable 查计划时刻。", svc.BusStops)
+	addReadTool(server, "get_sjtu_bus_routes", "校园交通 · 校内两站路线",
+		"按闵行校内巴士站序查从上车站到下车站的方向、站数和途经站，按站数从少到多排列。stopCount 不计上车站，stops 含两端。不跨菁菁堂终点，不含东川路地铁站短驳。用首站 id 和方向另查 get_sjtu_bus_timetable 核对班次与执行日期。", svc.BusRoutes)
 	addReadTool(server, "get_sjtu_bus_timetable", "校园交通 · 巴士时刻",
 		"按方向和站点 id 查计划时刻，非实时到站。逐项核对执行日期，hasToday 为 false 时无法判断今日班次。next 只会列今天尚未经过的计划时刻。", svc.BusTimetable)
 	addReadTool(server, "get_sjtu_commute_timetable", "校园交通 · 两校区通勤时刻",

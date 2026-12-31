@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 107 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
+SJTU-MCP 提供 108 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
 命令行用 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query "Canvas 截止"` 查找工具名。多个词用空格分隔，顺序不限，需同时匹配。
 
@@ -132,7 +132,7 @@ SJTU-MCP 提供 107 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 | **就餐指南** | 查后勤公布的楼层、档口和常规营业时间，保留商家单独标注的时段。假期和当日供应请另行核对 | `search_sjtu_dining_guide` |
 | **后勤通知** | 向后勤中心发送标题关键词，查巴士调整、班车和寒暑假等通知。日期只筛选当页发布日期，执行时间请看原文 | `search_sjtu_logistics_notices` |
 | **体育场馆** | 按项目、校区和馆名查个人或专场活动目录及常规时段。实时余场和临时闭馆请在平台核对 | `list_sjtu_sports_types`、`list_sjtu_sports_venues` |
-| **校园巴士** | 查闵行校园巴士双向站序、分站计划时刻和执行日期 | `list_sjtu_bus_stops`、`get_sjtu_bus_timetable` |
+| **校园巴士** | 查闵行校园巴士双向站序、两站之间的方向和途经站、分站计划时刻和执行日期。校内路线不跨菁菁堂终点，不含地铁站短驳 | `list_sjtu_bus_stops`、`get_sjtu_bus_routes`、`get_sjtu_bus_timetable` |
 | **校区通勤** | 查徐汇与闵行间的常规班车时刻和当天参考表，查各校区乘车要求与时刻表原图 | `get_sjtu_commute_timetable`、`get_sjtu_shuttle_guide` |
 | **校门通行** | 按门名或地址查校门关闭标记、行人与非机动车时段、车辆限制和进出方向 | `list_sjtu_gates` |
 | **校园地图** | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
@@ -180,8 +180,8 @@ SJTU-MCP 提供 107 个 MCP 工具。桌面「校园服务」中按 `/` 聚焦�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.58 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.58 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.59 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.59 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -271,6 +271,7 @@ sjtu-mcp library counts               # 核对馆方统计时间，人数不能�
 sjtu-mcp library databases --query "工学 会议文献"  # 同时满足两个条件
 sjtu-mcp study rooms --building 上院 --query 201  # 楼名精确匹配，不含东上院
 sjtu-mcp bus stops --query 包玉刚       # 先确认方向和站点编号
+sjtu-mcp bus route --from 包图 --to 四餐 # 查校内方向、乘坐站数和上车站编号
 sjtu-mcp bus timetable --direction 顺时针 --id 59  # 核对执行日期，非实时到站
 sjtu-mcp bus commute --from 徐汇      # 徐汇到闵行，按学期、寒暑假、节假日分表
 sjtu-mcp bus guide                    # 徐汇、张江等校区班车指南和时刻表原图
@@ -376,7 +377,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 107 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 108 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

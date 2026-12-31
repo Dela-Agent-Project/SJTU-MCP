@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -70,6 +71,91 @@ func TestBusDirectionsAndExecutionDates(t *testing.T) {
 		table = bad
 		if _, _, err := c.BusTimetable(t.Context(), q); !core.IsFailureCode(err, core.ErrResponse) {
 			t.Fatal(bad, err)
+		}
+	}
+}
+
+func TestBusRoutes(t *testing.T) {
+	stations := func(base int, names ...string) string {
+		var rows []string
+		for i, name := range names {
+			rows = append(rows, fmt.Sprintf(`{"index":%d,"id":%d,"station":{"name":%q}}`, i+1, base+i, name))
+		}
+		return `{"success":true,"data":[` + strings.Join(rows, ",") + `]}`
+	}
+	const metro, terminal = "东川路地铁站停车场", "菁菁堂广场（终点站）"
+	forward := stations(10, metro, "菁菁堂广场（顺向）", "包玉刚图书馆", "环境学院", "第四餐饮大楼", "电信学院", terminal, metro)
+	reverse := stations(20, metro, "菁菁堂广场（逆向）", "电信学院", "第四餐饮大楼", "环境学院", "包玉刚图书馆", terminal, metro)
+	calls := 0
+	c := &Client{HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != "GET" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Fatal(r)
+		}
+		switch r.URL.String() {
+		case busSite + "0/stations":
+			return jsonResp(200, forward), nil
+		case busSite + "1/stations":
+			return jsonResp(200, reverse), nil
+		default:
+			t.Fatal(r.URL)
+			return nil, nil
+		}
+	})}}
+	for _, q := range []BusRouteQuery{{From: "四餐"}, {To: "四餐"}, {From: "包图", To: "包玉刚图书馆"}, {From: "包图", To: "x\ny"}} {
+		if _, _, err := c.BusRoutes(t.Context(), q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal(q, err, calls)
+		}
+	}
+	for _, tc := range []struct {
+		from, to, direction string
+		count, board, ride  int
+	}{
+		{"包图", "四餐", "顺时针", 1, 12, 2},
+		{"第四餐饮", "包玉刚", "逆时针", 1, 23, 2},
+		{"菁菁堂", "电信学院", "逆时针", 2, 21, 1},
+		{"包图", "菁菁堂", "逆时针", 2, 25, 1},
+		{"菁菁堂广场(顺向)", "电信学院", "顺时针", 1, 11, 4},
+		{"电信学院", "菁菁堂广场（终点站）", "顺时针", 2, 15, 1},
+	} {
+		p, text, err := c.BusRoutes(t.Context(), BusRouteQuery{From: tc.from, To: tc.to})
+		if err != nil || len(p.Items) != tc.count || p.Items[0].Direction != tc.direction || p.Items[0].StopCount != tc.ride || p.Items[0].Stops[0].ID != tc.board || !strings.Contains(text, "上车站 id=") || strings.Contains(text, metro) {
+			t.Fatal(tc, p, text, err)
+		}
+		for _, route := range p.Items {
+			if len(route.Stops) != route.StopCount+1 {
+				t.Fatal(route)
+			}
+			for j, s := range route.Stops {
+				if s.Index != route.Stops[0].Index+j || s.Direction != route.Direction || j > 0 && j < route.StopCount && strings.Contains(s.Name, "菁菁堂") {
+					t.Fatal(route)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		from, to string
+		code     core.FailureCode
+	}{
+		{"学院", "包图", core.ErrUsage},
+		{"菁菁堂", "菁菁堂广场（终点站）", core.ErrUsage},
+		{"包图", "图书馆", core.ErrUsage},
+		{metro, "包图", core.ErrNotFound},
+		{"包图", metro, core.ErrNotFound},
+		{terminal, "包图", core.ErrNotFound},
+		{"四餐", "菁菁堂广场(顺向)", core.ErrNotFound},
+	} {
+		if p, _, err := c.BusRoutes(t.Context(), BusRouteQuery{From: tc.from, To: tc.to}); p != nil || !core.IsFailureCode(err, tc.code) {
+			t.Fatal(tc, p, err)
+		}
+	}
+	for _, forward = range []string{
+		stations(10, "包玉刚图书馆", "第四餐饮大楼", terminal),
+		stations(10, "菁菁堂广场（顺向）", metro, terminal),
+		stations(10, "菁菁堂广场（顺向）", "包玉刚图书馆", terminal, terminal),
+	} {
+		if p, _, err := c.BusRoutes(t.Context(), BusRouteQuery{From: "包图", To: "四餐"}); p != nil || !core.IsFailureCode(err, core.ErrResponse) {
+			t.Fatal(p, err)
 		}
 	}
 }

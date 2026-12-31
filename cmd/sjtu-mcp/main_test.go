@@ -169,7 +169,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			if tc.name == "public-only" || tc.name == "selected" {
 				want := 6
 				if tc.name == "public-only" {
-					want = 50
+					want = 51
 				}
 				if len(tools.Tools) != want {
 					t.Fatalf("expected %d selected tools, got %d", want, len(tools.Tools))
@@ -200,8 +200,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
 					}
 				}
-			} else if len(tools.Tools) != 107 {
-				t.Fatalf("expected 107 MCP tools, got %d", len(tools.Tools))
+			} else if len(tools.Tools) != 108 {
+				t.Fatalf("expected 108 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)
