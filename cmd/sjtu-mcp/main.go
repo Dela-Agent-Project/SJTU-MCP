@@ -29,10 +29,23 @@ func main() {
 	args := os.Args[1:]
 
 	// Mode 1: Explicit stdio MCP or no-arg piped invocation (AI Agent clients).
-	if (len(args) == 1 && args[0] == "mcp") || (len(args) == 0 && (isPipe(os.Stdin) || isPipe(os.Stdout))) {
+	if (len(args) > 0 && args[0] == "mcp") || (len(args) == 0 && (isPipe(os.Stdin) || isPipe(os.Stdout))) {
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			_, _ = fmt.Fprintln(os.Stdout, cli.MCPHelp)
+			return
+		}
+		var allowed map[string]bool
+		if len(args) > 1 {
+			var err error
+			allowed, err = cli.MCPToolNames(args[1:])
+			if err != nil {
+				_, _ = fmt.Fprintln(os.Stderr, core.SafeFailure(err).Message, "请用 sjtu-mcp tools 查看可选服务。")
+				os.Exit(1)
+			}
+		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
-		if err := mcpserver.ServeStdio(ctx, svc); err != nil {
+		if err := mcpserver.ServeStdio(ctx, svc, allowed); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, core.SafeFailure(err).Message)
 			os.Exit(1)
 		}

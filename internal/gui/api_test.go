@@ -152,7 +152,7 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	st, ct := mcp.NewInMemoryTransports()
-	server, err := mcpserver.NewServer(api.svc).Connect(ctx, st, nil)
+	server, err := mcpserver.NewServer(api.svc, nil).Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,10 +168,7 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// The public directory has its own tab and no account to connect.
-		if tool.Name != "search_sjtu_services" {
-			registered[tool.Name] = true
-		}
+		registered[tool.Name] = true
 	}
 	meta := api.Meta()
 	for _, service := range meta.PublicServices {
@@ -182,7 +179,7 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 			t.Errorf("public service %s must not require account setup", service.ID)
 		}
 	}
-	for _, service := range slices.Concat(meta.Services, meta.PublicServices) {
+	for _, service := range append(slices.Concat(meta.Services, meta.PublicServices), services.DirectoryService()) {
 		if len(service.Tools) == 0 {
 			t.Errorf("%s has no tools", service.ID)
 		}

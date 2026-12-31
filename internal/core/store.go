@@ -298,6 +298,7 @@ type Store struct {
 
 	localExecutable string
 	InstallWarning  string
+	UpdateBlocked   bool // updating an existing installation did not complete
 }
 
 // DefaultStore returns a Store wired to SJTU_MCP_HOME / ~/.sjtu-mcp and mygo.Secrets.

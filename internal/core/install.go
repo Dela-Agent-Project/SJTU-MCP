@@ -22,7 +22,7 @@ var (
 
 // InstallLocal runs once at GUI/CLI startup. A custom data home stays self-contained.
 func (s *Store) InstallLocal() {
-	s.localExecutable, s.InstallWarning = "", ""
+	s.localExecutable, s.InstallWarning, s.UpdateBlocked = "", "", false
 	err := s.installLocal(currentExecutable(), Version, registerUserPath)
 	switch {
 	case errors.Is(err, errUnmanagedBinary):
@@ -30,7 +30,8 @@ func (s *Store) InstallLocal() {
 	case errors.Is(err, errUserPath):
 		s.InstallWarning = "程序已安装，请手动将程序所在的 bin 目录加入用户 PATH。"
 	case err != nil && s.localExecutable != "":
-		s.InstallWarning = "更新失败，Agent 仍使用已安装的版本。请关闭旧窗口和占用程序的 Agent，再打开新版。"
+		s.UpdateBlocked = true
+		s.InstallWarning = "本机更新未完成。请检查安装目录权限，关闭可能占用旧版程序的客户端，再打开新版。"
 	case err != nil:
 		s.InstallWarning = "本地安装失败，请检查目录权限后重试。接入 Agent 将使用当前程序路径。"
 	case s.HomeDir == "" && os.Getenv("SJTU_MCP_HOME") == "":

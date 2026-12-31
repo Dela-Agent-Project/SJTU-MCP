@@ -12,7 +12,9 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 101 个 MCP 工具。可在桌面「校园服务」中展开查看，也可以运行 `sjtu-mcp tools` 按分类浏览，或用 `sjtu-mcp tools --query 课表` 查找对应的工具名。
+
+**首次接入建议按需启用。** 只查校历、食堂和校园巴士时，用 `sjtu-mcp config --services jwc,dining,bus` 生成配置。要启用全部无需登录的工具，用 `sjtu-mcp config --services public`。[按服务配置 Agent](#按服务配置-agent)
 
 ### 账号服务
 
@@ -24,11 +26,8 @@ SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务�
 | **水源社区** | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **交大邮箱** | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
-查“这周有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
-
-找课程资料可先用 `list_canvas_modules` 和 `list_canvas_module_items` 浏览章节。没有章节的课程可直接查 `list_canvas_files` 或 `list_canvas_pages`。**单独阅读正文可能更新章节进度。** Canvas 可能把该页记为已查看。应先告知用户并取得本次确认，再用页面短名 `slug` 调用 `read_canvas_page` 并传 `confirmView=true`。目录查询不取正文。
-
-查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
+<details>
+<summary>课表、空档与考试</summary>
 
 查“明天上什么课”用 `get_sjtu_timetable` 并传 `date=tomorrow`。遇已收录的校级放假或调课，`adjustment` 会附学校通知，调课日还会单列参考课表。当天原记录保留。按整周查询和导出日历时仍是常规课表。
 
@@ -36,9 +35,12 @@ SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务�
 
 用 `exam_schedule` 查本人的考试安排。需要保存一学期的考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
 
-用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
+</details>
 
-用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
+<details>
+<summary>Canvas 作业、测验和评分</summary>
+
+查“这周有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
 
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
@@ -46,13 +48,33 @@ SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务�
 
 只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
 
-`list_my_jcourse_courses` 每次只查一种个人清单。`enrolled` 是社区里的选课记录，可以按学期筛选，实际选课结果以教务网为准。`followed` 和 `ignored` 分别是你关注和忽略的课程，调用后客户端能看到这些偏好。
+</details>
 
-选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
+<details>
+<summary>Canvas 课件、公告和讨论</summary>
+
+找课程资料可先用 `list_canvas_modules` 和 `list_canvas_module_items` 浏览章节。没有章节的课程可直接查 `list_canvas_files` 或 `list_canvas_pages`。**单独阅读正文可能更新章节进度。** Canvas 可能把该页记为已查看。应先告知用户并取得本次确认，再用页面短名 `slug` 调用 `read_canvas_page` 并传 `confirmView=true`。目录查询不取正文。
+
+查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
+
+用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
+
+用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
+
+</details>
+
+<details>
+<summary>选课社区的搜索、口碑和个人清单</summary>
 
 按年级、授课语言、学分或院系选课时，先用 `list_jcourse_filters` 查可用值，再传给 `search_jcourse_courses`。类别或年级可以多选，同一条件内命中任意一项即可。`search_jcourse_teachers` 支持职称筛选。查询条件会发给选课社区。
 
+选课社区的 `list_jcourse_hot_courses` 查社区活跃榜。比较课程时，可以用 `get_jcourse_review_trend` 查看每学期的星级和点评条数，再用 `list_jcourse_reviews` 查对应学期的原文。未标注学期的点评不计入趋势。
+
 `search_jcourse_reviews` 可以跨课程搜索点评，默认排除当前账号已忽略的课程。只想看本人关注的课程可设 `followedOnly=true`。`get_jcourse_review` 用点评编号读长评。发帖人填写的成绩仅供参考。查询词会发给社区，结果可能包含你的关注偏好。
+
+`list_my_jcourse_courses` 每次只查一种个人清单。`enrolled` 是社区里的选课记录，可以按学期筛选，实际选课结果以教务网为准。`followed` 和 `ignored` 分别是你关注和忽略的课程，调用后客户端能看到这些偏好。
+
+</details>
 
 ### 教学与资讯
 
@@ -149,8 +171,8 @@ SJTU-MCP 提供 101 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.49 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.49 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.50 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.50 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -158,6 +180,23 @@ npx -y sjtu-mcp@1.0.49 mcp            # 供 Agent 启动 MCP 服务
 支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。
 
 「写入配置」默认使用本机安装路径，保留已有的同名配置。手动接入其他客户端时，运行 `sjtu-mcp config` 获取 JSON 配置。
+
+### 按服务配置 Agent
+
+先用 `tools` 确认工具范围，再用相同的 `--services` 生成配置。`config` 只打印内容。把需要的启动参数填入客户端实际使用的配置并重启客户端，才能改变它可以调用的工具。
+
+| 想让客户端使用的服务 | 示例命令 |
+| --- | --- |
+| 全部无需登录的服务，含校园网址 | `sjtu-mcp config --services public` |
+| 日常查课表、教务处通知和 Canvas | `sjtu-mcp config --services teaching,jwc,canvas` |
+| 只查校园生活信息 | `sjtu-mcp config --services dining,bus,logistics,gates,map` |
+| 全部公开服务以及选课社区 | `sjtu-mcp config --services public,jcourse` |
+
+`teaching` 会包含成绩、排名和个人日历导出，`jwc` 则是公开教务信息。选择某个服务会启用其下的所有工具。服务标识用英文逗号分隔，拼错或留空会报错。`tools --query` 只用于查找。
+
+服务范围只对按该参数启动的 MCP 进程生效。原有 `mcp` 启动方式、无参数管道启动和桌面端默认写入的配置仍启用全部服务。同一台电脑上的其他进程和命令行仍可使用本机已登录的账号。
+
+`--services` 从 v1.0.50 开始支持。Windows 若提示旧版仍被占用，请先退出运行它的客户端，再启动新版更新。用 `sjtu-mcp --version` 核对终端使用的版本后重新生成配置。
 
 ---
 
@@ -170,6 +209,10 @@ sjtu-mcp --version                    # 查看版本
 sjtu-mcp gui                          # 显式打开桌面控制台
 sjtu-mcp install                      # 直接打开「接入 Agent」标签页
 sjtu-mcp mcp                          # 显式启动 stdio MCP Server
+sjtu-mcp tools                        # 分类列出服务标识和工具数量
+sjtu-mcp tools --query 课表           # 本机检索工具名和说明，输入 --json 可读结构化结果
+sjtu-mcp tools --services jwc,canvas  # 查看该组合下的完整工具清单
+sjtu-mcp mcp --services public        # 供客户端启动，只提供无需登录的工具
 sjtu-mcp config                       # 打印指向本机安装路径的 MCP JSON 配置
 sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与原生 WebView 状态
 

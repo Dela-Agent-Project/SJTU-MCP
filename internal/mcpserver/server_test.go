@@ -16,7 +16,7 @@ func testClient(t *testing.T, svc *services.Client) *mcp.ClientSession {
 	t.Helper()
 	ctx := t.Context()
 	st, ct := mcp.NewInMemoryTransports()
-	srv := NewServer(svc)
+	srv := NewServer(svc, nil)
 	serverSess, err := srv.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatalf("server connect: %v", err)

@@ -85,6 +85,16 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 	svc := services.NewClient(store)
 
 	badCases := [][]string{
+		{"tools", "--services", ""},
+		{"tools", "--services", "public,"},
+		{"tools", "--services", "public,secret-marker"},
+		{"tools", "--services", "teaching,teaching"},
+		{"tools", "--services", "dining", "--services", "mail"},
+		{"tools", "--local"},
+		{"tools", "--query", " "},
+		{"config", "--services", "secret-marker"},
+		{"config", "--services="},
+		{"config", "--query", "secret-marker"},
 		{"unsupported"},
 		{"software", "list", "--query", "--json"},
 		{"software", "list", "--id", "secret-marker"},
@@ -297,5 +307,66 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &env); err != nil || env.Error.Code != "usage" {
 			t.Fatalf("%v: expected usage error JSON, got %q", args, out)
 		}
+	}
+}
+
+func TestToolCatalogAndSelection(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	svc.Store.UpdateBlocked = true
+	if code, out, _ := runTestCLI(t, svc, "config", "--services", "public", "--json"); code == 0 || strings.Contains(out, "mcpServers") || !strings.Contains(out, "旧版") {
+		t.Fatalf("stale install: %d %s", code, out)
+	}
+	if code, out, _ := runTestCLI(t, svc, "config"); code != 0 || !strings.Contains(out, "mcpServers") {
+		t.Fatalf("unscoped fallback changed: %d %s", code, out)
+	}
+	svc.Store.UpdateBlocked = false
+	code, raw, errText := runTestCLI(t, svc, "tools", "--json")
+	var list struct {
+		Total    int                    `json:"total"`
+		Services []services.ServiceMeta `json:"services"`
+	}
+	if code != 0 || errText != "" || json.Unmarshal([]byte(raw), &list) != nil || len(list.Services) == 0 {
+		t.Fatalf("catalog: %d %s", code, errText)
+	}
+	public, err := MCPToolNames([]string{"--services", "public"})
+	if err != nil || !public["search_sjtu_services"] {
+		t.Fatal(public, err)
+	}
+	plus, err := MCPToolNames([]string{"--services=public, canvas"})
+	if err != nil || !plus["list_canvas_assignment_grades"] || plus["read_sjtu_mail"] {
+		t.Fatal(plus, err)
+	}
+	total := 0
+	seen := map[core.Service]bool{}
+	for _, s := range list.Services {
+		_, login := core.ParseService(string(s.ID))
+		names, err := MCPToolNames([]string{"--services", string(s.ID)})
+		if err != nil || len(names) == 0 || len(names) != len(s.Tools) || s.Group == "" || seen[s.ID] || login != (s.Group == "账号服务") {
+			t.Fatalf("invalid service %s %v", s.ID, err)
+		}
+		seen[s.ID] = true
+		for _, tool := range s.Tools {
+			if !names[tool.Name] || public[tool.Name] == login || plus[tool.Name] != (!login || s.ID == core.ServiceCanvas) {
+				t.Fatalf("unexpected selection %s: %s", s.ID, tool.Name)
+			}
+			total++
+		}
+	}
+	if total != list.Total {
+		t.Fatalf("expected %d tools, found %d", list.Total, total)
+	}
+	if names, err := MCPToolNames(nil); names != nil || err != nil {
+		t.Fatalf("default: %v %v", names, err)
+	}
+	for _, args := range [][]string{{"--services="}, {"--services", " "}, {"--services", "public,,mail"}, {"--services", "public,unknown"}, {"--services", "jwc", "mail"}, {"--services", "jwc", "--services", "mail"}, {"--query", "teaching"}, {"--json"}, {"--services"}} {
+		if names, err := MCPToolNames(args); names != nil || !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%v accepted: %v %v", args, names, err)
+		}
+	}
+	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "jwc,library", "--query", "时间"); code != 0 || !strings.Contains(text, "get_sjtu_class_times") || strings.Contains(text, "get_sjtu_timetable") {
+		t.Fatalf("search: %d %s", code, text)
+	}
+	if code, text, _ := runTestCLI(t, svc, "tools", "--services", "directory", "--query", "ＣＡＮＶＡＳ", "--json"); code != 0 || !strings.Contains(text, `"services":[]`) || !strings.Contains(text, `"total":0`) {
+		t.Fatalf("empty: %d %s", code, text)
 	}
 }

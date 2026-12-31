@@ -45,7 +45,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 
 | 启动方式 | 行为 |
 | --- | --- |
-| `mcp`，或无参数且标准输入或输出接入管道 | 启动 stdio MCP，跳过安装，标准输出只写 JSON-RPC 消息 |
+| `mcp [--services 服务列表]`，或无参数且标准输入或输出接入管道 | 启动 stdio MCP，跳过安装，标准输出只写 JSON-RPC 消息 |
 | 双击、终端无参数启动、`gui` 或 `install` | 打开桌面界面，`install` 直达「接入 Agent」 |
 | 其他子命令 | 在终端执行，完成后退出 |
 
@@ -171,6 +171,12 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **校园网址**。命令行、桌面端与 `search_sjtu_services` 都读取 `internal/services/directory.go`。搜索在本机完成，返回分类、名称和链接。新增校外入口（馆藏检索、传承交大、SJTU Wiki、生存手册）只能按目录中的完整 HTTPS 地址从桌面端打开，不能追加参数或改用同域其他地址。更新下载链接另行检查。这些链接由用户点击后交给默认浏览器处理，后续跳转和站点登录由浏览器管理。
 
 ### 6. Agent 配置
+
+`internal/services/tool_catalog.go` 复用桌面端已有的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
+
+`mcp --services` 在启动时校验服务列表并得到允许的工具名。只有命中的工具才传给[官方 Go SDK 的 AddTool](https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp#AddTool)，其余工具在该进程内既不会出现在列表里，也不能按名字调用。未传范围时保留原行为。该参数不改变钥匙串权限、命令行能力或其他进程。
+
+`TestServiceToolsMatchMCP` 对照完整的 MCP 注册清单检查缺漏和重复，`TestToolCatalogAndSelection` 逐个验证服务选择，`TestBinaryCLIAndStdioMCP` 通过生成的配置启动真实子进程，并直接尝试调用没有启用的账号工具。
 
 桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
 

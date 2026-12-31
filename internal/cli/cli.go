@@ -64,7 +64,8 @@ func HelpText() string {
   sjtu-mcp           直接运行打开桌面引导界面；管道连接时自动提供 stdio MCP 服务
   gui                打开桌面引导界面
   install            打开桌面界面并直达「接入 Agent」页
-  mcp                显式以 stdio 模式启动本地 MCP Server
+  tools              按类别列出服务标识与工具数量，用 --services bus,dining 展开
+  mcp                启动本地 MCP 服务，默认启用全部，可加 --services public
   search [关键词]    本地按分类、站名或用途搜校园网址，留空分组列出全部
   news               查交大新闻、学校通告与后勤通知（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
@@ -95,9 +96,9 @@ func HelpText() string {
   mail               在线查询邮件、阅读和下载附件
   logout [服务]       清除指定服务的本机凭据，省略时退出全部
   doctor             检查本地目录、系统钥匙串和系统 WebView
-  config             输出可直接复制到 Agent 客户端的 MCP JSON 配置
+  config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-服务名   teaching / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / canvas / jcourse / shuiyuan / mail
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
@@ -209,6 +210,120 @@ func writeOut(w io.Writer, asJSON bool, data any, text string) error {
 	return err
 }
 
+const MCPHelp = `sjtu-mcp tools [--services 服务列表] [--query 关键词] [--json]
+  离线查看服务标识。按服务展开工具或按工具名、用途检索。
+sjtu-mcp config [--services 服务列表]
+  打印相应的 MCP 客户端配置，不改动已有配置文件。
+sjtu-mcp mcp [--services 服务列表]
+  省略时启用全部工具。用英文逗号分隔服务标识，例如 jwc,library,bus。
+  public 表示所有无需登录的服务，含校园网址。public,canvas 还会启用 Canvas。
+  选择服务会启用该服务下的全部工具。范围只对按此参数启动的进程生效。`
+
+func selectedServices(pf parsedFlags) ([]services.ServiceMeta, error) {
+	public := append(services.PublicServices(), services.DirectoryService())
+	all := append(public, services.AccountServices()...)
+	raw, provided := pf.values["services"]
+	if !provided {
+		return all, nil
+	}
+	wanted := map[string]bool{}
+	for part := range strings.SplitSeq(raw, ",") {
+		id := strings.TrimSpace(part)
+		if id == "" || wanted[id] {
+			return nil, core.NewFailure(core.ErrUsage)
+		}
+		wanted[id] = true
+	}
+	includePublic := wanted["public"]
+	delete(wanted, "public")
+	var out []services.ServiceMeta
+	for i, svc := range all {
+		id := string(svc.ID)
+		if wanted[id] || includePublic && i < len(public) {
+			out = append(out, svc)
+			delete(wanted, id)
+		}
+	}
+	if len(wanted) > 0 || len(out) == 0 {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	return out, nil
+}
+
+// MCPToolNames uses nil only for the legacy invocation with no options.
+func MCPToolNames(args []string) (map[string]bool, error) {
+	if len(args) == 0 {
+		return nil, nil
+	}
+	pf, err := parseStrictFlags(args, map[string]bool{"services": true}, nil)
+	if err != nil || len(pf.positionals) > 0 || pf.values["services"] == "" {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	selected, err := selectedServices(pf)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for _, svc := range selected {
+		for _, tool := range svc.Tools {
+			names[tool.Name] = true
+		}
+	}
+	return names, nil
+}
+
+func listTools(w io.Writer, pf parsedFlags) error {
+	selected, err := selectedServices(pf)
+	if err != nil {
+		return err
+	}
+	query := ""
+	if raw, ok := pf.values["query"]; ok {
+		s, err := services.ValidateKeyword(raw)
+		if err != nil {
+			return err
+		}
+		query = services.NormalizeSearch(s)
+	}
+	details := pf.values["services"] != "" || query != ""
+	group := ""
+	total := 0
+	var lines []string
+	matches := []services.ServiceMeta{}
+	for _, svc := range selected {
+		if query != "" {
+			label := svc.Group + " " + string(svc.ID) + " " + svc.Name + " "
+			found := []services.ToolMeta{}
+			for _, tool := range svc.Tools {
+				if strings.Contains(services.NormalizeSearch(label+tool.Name+" "+tool.Description), query) {
+					found = append(found, tool)
+				}
+			}
+			if len(found) == 0 {
+				continue
+			}
+			svc.Tools = found
+		}
+		if group != svc.Group {
+			group = svc.Group
+			lines = append(lines, "", "【"+group+"】")
+		}
+		total += len(svc.Tools)
+		lines = append(lines, fmt.Sprintf("%s  %s（%d）", svc.ID, svc.Name, len(svc.Tools)))
+		if details {
+			for _, tool := range svc.Tools {
+				lines = append(lines, "  "+tool.Name+"  "+tool.Description)
+			}
+		}
+		matches = append(matches, svc)
+	}
+	header := fmt.Sprintf("%d 个服务，共 %d 个工具", len(matches), total)
+	if !details {
+		header += "。用 tools --services bus,dining 展开，或用 tools --query 课表 查找。"
+	}
+	return writeOut(w, pf.bools["json"], map[string]any{"services": matches, "total": total}, header+"\n"+strings.Join(lines, "\n"))
+}
+
 // Run executes a non-GUI, non-MCP CLI command and returns an exit code (0 or 1).
 func Run(ctx context.Context, svc *services.Client, args []string, ioCfg *IO) int {
 	streams := ioCfg.defaults()
@@ -265,12 +380,27 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		found := services.SearchDirectory(strings.Join(pf.positionals, " "))
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]any{"services": found}, services.FormatDirectory(found))
-	case "config":
-		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "local": true, "help": true})
+	case "config", "tools":
+		pf, err := parseStrictFlags(args[1:], map[string]bool{"services": true, "query": cmd == "tools"}, map[string]bool{"json": true, "local": cmd == "config", "help": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return 1, core.NewFailure(core.ErrUsage)
 		}
+		if pf.bools["help"] {
+			return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": MCPHelp}, MCPHelp)
+		}
+		if cmd == "tools" {
+			return 0, listTools(streams.Stdout, pf)
+		}
 		spec := svc.Store.ServerCommand()
+		if raw, ok := pf.values["services"]; ok {
+			if _, err := selectedServices(pf); err != nil {
+				return 1, err
+			}
+			if svc.Store.UpdateBlocked {
+				return 1, &core.Failure{Code: core.ErrStorage, Message: "本机更新未完成，暂时无法生成按服务启用的配置。请关闭可能占用旧版程序的客户端，再启动新版重试。"}
+			}
+			spec.Args = append(spec.Args, "--services", raw)
+		}
 		if spec.Command == "" {
 			return 1, core.NewFailure(core.ErrStorage)
 		}

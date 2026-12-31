@@ -8,8 +8,8 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
-func addTeachingTool[In any](server *mcp.Server, name, title, description string, run func(context.Context, In) (map[string]any, error)) {
-	mcp.AddTool(server, &mcp.Tool{
+func addTeachingTool[In any](server *toolSet, name, title, description string, run func(context.Context, In) (map[string]any, error)) {
+	addTool(server, &mcp.Tool{
 		Name:        name,
 		Title:       title,
 		Description: description,
@@ -24,7 +24,7 @@ func addTeachingTool[In any](server *mcp.Server, name, title, description string
 	})
 }
 
-func addTeachingTools(server *mcp.Server, svc *services.Client) {
+func addTeachingTools(server *toolSet, svc *services.Client) {
 	addTeachingTool(server, "exam_schedule", "考试安排",
 		"查询当前或指定学期已公布的考试时间、校区、考场和考核方式。未指定学期时查询当前学期。", svc.ExamSchedule)
 	addTeachingTool(server, "grades", "历史成绩",

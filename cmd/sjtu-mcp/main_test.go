@@ -91,6 +91,17 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	if spec.Command != installed || len(spec.Args) != 1 || spec.Args[0] != "mcp" {
 		t.Fatalf("unexpected local MCP launch config: %+v", spec)
 	}
+	publicConfig, err := runCLI("config", "--services", "public")
+	if err != nil || json.Unmarshal([]byte(publicConfig), &config) != nil {
+		t.Fatalf("public config: %v %s", err, publicConfig)
+	}
+	public := config.Servers["sjtu"]
+	if public.Command != installed || strings.Join(public.Args, " ") != "mcp --services public" {
+		t.Fatalf("bad launch options %+v", public)
+	}
+	if out, err := runCLI("mcp", "--services", "public,secret-marker"); err == nil || !strings.Contains(out, "sjtu-mcp tools") || strings.Contains(out, "secret-marker") {
+		t.Fatalf("invalid selection: %v %q", err, out)
+	}
 	// Simulate cleaning Downloads and opening a fresh terminal elsewhere.
 	if err := os.Remove(bin); err != nil {
 		t.Fatal(err)
@@ -133,6 +144,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	}{
 		{name: "explicit-mcp", args: spec.Args},
 		{name: "no-arg-piped", args: nil},
+		{name: "public-only", args: public.Args},
+		{name: "selected", args: []string{"mcp", "--services=directory,jwc"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -153,7 +166,41 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListTools failed: %v", err)
 			}
-			if len(tools.Tools) != 101 {
+			if tc.name == "public-only" || tc.name == "selected" {
+				want := 5
+				if tc.name == "public-only" {
+					want = 47
+				}
+				if len(tools.Tools) != want {
+					t.Fatalf("expected %d selected tools, got %d", want, len(tools.Tools))
+				}
+				// Keep this expectation independent of the service catalog. Moving
+				// an account tool into a public group must break the test.
+				hidden := strings.Fields(`
+					get_sjtu_timetable list_sjtu_free_periods export_sjtu_timetable_calendar
+					exam_schedule export_sjtu_exam_calendar grades grade_details gpa study_progress
+					training_plan program_plans download_plan course_equivalences offerings syllabi syllabus teaching_progress
+					list_canvas_courses get_canvas_syllabus list_canvas_assignment_groups list_canvas_deadlines
+					export_canvas_deadline_calendar list_canvas_missing_assignments list_canvas_assignments
+					list_canvas_assignment_grades list_canvas_quizzes list_canvas_announcements
+					list_canvas_recent_announcements list_canvas_discussions list_canvas_folders list_canvas_files
+					list_canvas_modules list_canvas_module_items list_canvas_pages read_canvas_page
+					list_my_jcourse_courses list_jcourse_filters search_jcourse_courses get_jcourse_course
+					list_jcourse_hot_courses get_jcourse_review_trend list_jcourse_reviews search_jcourse_reviews
+					get_jcourse_review search_jcourse_teachers list_shuiyuan_categories list_shuiyuan_topics
+					search_shuiyuan_topics read_shuiyuan_topic list_sjtu_mail_folders count_sjtu_mail
+					search_sjtu_mail read_sjtu_mail download_sjtu_mail_attachment
+				`)
+				if tc.name == "selected" {
+					hidden = append(hidden, "list_sjtu_news")
+				}
+				for _, name := range hidden {
+					res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
+					if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
+					}
+				}
+			} else if len(tools.Tools) != 101 {
 				t.Fatalf("expected 101 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
@@ -166,6 +213,13 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			})
 			if err != nil || searchRes.IsError {
 				t.Fatalf("search_sjtu_services failed: err=%v res=%+v", err, searchRes)
+			}
+			if tc.name == "public-only" || tc.name == "selected" {
+				res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_sjtu_class_times", Arguments: map[string]any{}})
+				if err != nil || res.IsError {
+					t.Fatalf("selected class times: %v %+v", err, res)
+				}
+				return
 			}
 
 			ttRes, err := session.CallTool(ctx, &mcp.CallToolParams{
