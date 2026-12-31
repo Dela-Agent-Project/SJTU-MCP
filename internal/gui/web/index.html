@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#FDF7ED" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#171412" media="(prefers-color-scheme: dark)" />
+  <title>SJTU-MCP · 交大校园 MCP</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">S</div>
+        <div class="brand-meta">
+          <div class="brand-title">SJTU-MCP</div>
+          <div class="brand-sub">交大校园 MCP <span id="app-version" class="version-tag"></span></div>
+        </div>
+      </div>
+
+      <nav class="nav" role="tablist" aria-label="功能分区">
+        <button class="nav-item active" type="button" role="tab" data-tab="services" aria-selected="true">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>
+          </span>
+          <span class="nav-label">校园服务</span>
+          <span id="nav-connected-badge" class="nav-badge">0/5</span>
+        </button>
+
+        <button class="nav-item" type="button" role="tab" data-tab="agents" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6.5h12M4 13.5h12M7.5 3.5v6M12.5 10.5v6"/><circle cx="7.5" cy="6.5" r="1.5" fill="currentColor"/><circle cx="12.5" cy="13.5" r="1.5" fill="currentColor"/></svg>
+          </span>
+          <span class="nav-label">接入 AI 助手</span>
+          <span id="nav-agents-badge" class="nav-badge muted"></span>
+        </button>
+
+        <button class="nav-item" type="button" role="tab" data-tab="directory" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2L17 17" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">校园网址</span>
+        </button>
+
+        <button class="nav-item" type="button" role="tab" data-tab="doctor" aria-selected="false">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 10.5h3l2-5 3 9 2-4h3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="nav-label">环境诊断</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="privacy-note">
+          <span class="privacy-dot" aria-hidden="true"></span>
+          <span>凭据加密保存在本机钥匙串，只直连学校接口，不经第三方中转。</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Tab 1: 校园服务 -->
+      <section id="panel-services" class="panel active" role="tabpanel">
+        <header class="panel-header">
+          <div>
+            <h1 class="panel-title">校园服务</h1>
+            <p class="panel-desc">按需连接你要用的交大服务。连接完成后，本机 AI 助手就能通过 MCP 直接读取。</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-refresh-services" class="btn btn-secondary" type="button">刷新状态</button>
+          </div>
+        </header>
+
+        <div id="onboarding-hint" class="callout hidden">
+          <div class="callout-body">
+            <strong>初次使用</strong>：先在下方连接 1 个常用服务（例如教学信息服务网或 Canvas），再切到左侧「接入 AI 助手」写入配置。
+          </div>
+          <button id="btn-go-agents" class="btn btn-ghost btn-sm" type="button">去接入 AI 助手 →</button>
+        </div>
+
+        <div id="services-list" class="service-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Tab 2: 接入 AI 助手 -->
+      <section id="panel-agents" class="panel" role="tabpanel" hidden>
+        <header class="panel-header">
+          <div>
+            <h1 class="panel-title">接入 AI 助手</h1>
+            <p class="panel-desc">自动识别本机已安装的客户端，仅新增或更新 <code>sjtu</code> 条目，不覆盖你原有的其他配置。</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-refresh-agents" class="btn btn-secondary" type="button">重新扫描</button>
+            <button id="btn-select-detected" class="btn btn-secondary" type="button">全选已检测</button>
+            <button id="btn-import-agents" class="btn btn-primary" type="button" disabled>写入所选配置</button>
+          </div>
+        </header>
+
+        <div id="agents-list" class="agent-list"></div>
+
+        <section class="snippet-card">
+          <div class="snippet-head">
+            <div>
+              <h2 class="snippet-title">通用手动配置（JSON）</h2>
+              <p class="snippet-desc">如果你的客户端不在上方列表中，可以把这段配置粘贴进对应的 MCP 配置里。</p>
+            </div>
+            <button id="btn-copy-snippet" class="btn btn-secondary btn-sm" type="button">复制配置</button>
+          </div>
+          <pre id="config-snippet" class="code-block"></pre>
+        </section>
+      </section>
+
+      <!-- Tab 3: 校园网址 -->
+      <section id="panel-directory" class="panel" role="tabpanel" hidden>
+        <header class="panel-header">
+          <div>
+            <h1 class="panel-title">校园网址</h1>
+            <p class="panel-desc">无需登录即可检索交大常用服务入口，点击后在系统默认浏览器中打开。</p>
+          </div>
+        </header>
+
+        <div class="search-bar">
+          <input id="directory-search" class="input" type="search" placeholder="输入关键词筛选，例如：课表、作业、录像、校历、图书馆…" autocomplete="off" />
+          <button id="btn-clear-search" class="btn btn-ghost btn-sm hidden" type="button">清空</button>
+        </div>
+
+        <div id="directory-grid" class="directory-grid"></div>
+      </section>
+
+      <!-- Tab 4: 环境诊断 -->
+      <section id="panel-doctor" class="panel" role="tabpanel" hidden>
+        <header class="panel-header">
+          <div>
+            <h1 class="panel-title">环境诊断</h1>
+            <p class="panel-desc">检查本机存储目录、系统钥匙串与原生 WebView 运行状态。</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-run-doctor" class="btn btn-secondary" type="button">重新检查</button>
+          </div>
+        </header>
+
+        <div id="doctor-checks" class="doctor-list"></div>
+
+        <section class="info-card">
+          <h2 class="snippet-title">运行信息</h2>
+          <dl class="meta-dl">
+            <div class="meta-row">
+              <dt>程序路径</dt>
+              <dd><code id="meta-command"></code></dd>
+            </div>
+            <div class="meta-row">
+              <dt>MCP 启动命令</dt>
+              <dd><code id="meta-mcp-cmd"></code></dd>
+            </div>
+            <div class="meta-row">
+              <dt>本地数据目录</dt>
+              <dd><code id="meta-data-home"></code></dd>
+            </div>
+          </dl>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-title" class="modal-title"></h2>
+          <p id="modal-subtitle" class="modal-subtitle"></p>
+        </div>
+        <button id="btn-modal-close" class="icon-btn" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
