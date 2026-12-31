@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 39 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 42 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -36,10 +36,11 @@ SJTU-MCP 提供 39 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ### 校园生活
 
-无需登录。地图查询会把地点关键词和校区发给交大电子地图，请只填写公开地点名称。
+无需登录。地点和图书馆通告的关键词会分别发给交大电子地图和图书馆，请只填写公开信息。
 
 | 类别 | 能力 | MCP 工具 |
 | --- | --- | --- |
+| **图书馆** | 查常规开放表、考试季与节假日通告、分馆在馆人数和统计时间 | `get_sjtu_library_hours`、`search_sjtu_library_notices`、`get_sjtu_library_counts` |
 | **校园地图** | 搜索五个校区的地点与设施，按编号查地址、常规时段、地图列出的部分餐厅或简介。临时变动请核对通知 | `search_sjtu_places`、`get_sjtu_place` |
 | **校园网址目录** | 本地搜索 11 个常用交大站点入口 | `search_sjtu_services` |
 
@@ -63,8 +64,8 @@ SJTU-MCP 提供 39 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.5 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.5 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.6 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.6 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -99,6 +100,9 @@ sjtu-mcp jwc read --id info/1252/127301  # 读教务处站内文章及附件链�
 sjtu-mcp lectures list --since today   # 当页今天及以后的讲座，省略日期可查往期
 sjtu-mcp map search --query 陈瑞球 --category 教学楼  # 默认闵行，可用 --campus 徐汇 等
 sjtu-mcp map place --id 99            # 选择对应设施的编号查看地址
+sjtu-mcp library hours                # 常规开放表与考试季备注
+sjtu-mcp library notices --query 开放   # 查节假日或临时调整
+sjtu-mcp library counts               # 核对馆方统计时间，人数不能推算空座
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news read --id tg/20261228/228852  # 用列表给出的完整 id 读正文
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
@@ -135,7 +139,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 39 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 42 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

@@ -199,6 +199,17 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "library",
+				Group: "校园生活",
+				Name:  "图书馆",
+				Tags:  "分馆时段 · 临时通知 · 在馆人数",
+				Tools: []ToolMeta{
+					{Name: "get_sjtu_library_hours", Description: "查看常规开放时段和考试季说明。"},
+					{Name: "search_sjtu_library_notices", Description: "按关键词查节假日安排、临时调整与图书馆新闻。"},
+					{Name: "get_sjtu_library_counts", Description: "查看馆方发布的人数快照及统计时间，过期时提示。"},
+				},
+			},
+			{
 				ID:    "map",
 				Group: "校园生活",
 				Name:  "校园地图",

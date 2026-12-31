@@ -57,8 +57,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 39 {
-		t.Fatalf("expected 39 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 42 {
+		t.Fatalf("expected 42 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan"

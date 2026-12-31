@@ -70,6 +70,7 @@ func HelpText() string {
   jwc                查教务处通知、办事指南与校历（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
+  library            查图书馆开放时间、通告和在馆人数（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表，默认本学期
@@ -230,7 +231,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -565,6 +566,15 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "library":
+		return `sjtu-mcp library  图书馆（无需登录）
+  library hours
+    各分馆常规开放时段。考试季、节假日或指定日期以最新通告为准
+  library notices [--query 关键词] [--page 页码]
+    在图书馆新闻通告栏搜索，每篇最多返回前 1000 字
+  library counts
+    在馆人数和馆方统计时间，过期数据只供历史参考
+  --json  输出结构化数据`
 	case "map":
 		return `sjtu-mcp map  交大电子地图（无需登录）
   map search --query 地点 [--campus 校区] [--category 类别] [--page 页码]
@@ -672,6 +682,36 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "library hours", "library counts":
+		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if action == "hours" {
+			data, text, err = svc.LibraryHours(ctx, struct{}{})
+		} else {
+			data, text, err = svc.LibraryCounts(ctx, struct{}{})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "library notices":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.LibraryNotices(ctx, services.LibraryNoticesQuery{Query: pf.values["query"], Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "map search":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "campus": true, "category": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
