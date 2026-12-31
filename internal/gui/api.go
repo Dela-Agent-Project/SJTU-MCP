@@ -181,6 +181,16 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "graduate",
+				Group: "教学与资讯",
+				Name:  "研究生院",
+				Tags:  "选课与考试 · 学位学科 · 国际交流",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_graduate_notices", Description: "从研究生院六个栏目查询站内公告。"},
+					{Name: "read_sjtu_graduate_notice", Description: "查公告正文、原文和附件链接。个人考试另查。"},
+				},
+			},
+			{
 				ID:    "lectures",
 				Group: "教学与资讯",
 				Name:  "学术讲座",

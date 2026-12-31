@@ -15,6 +15,8 @@ export const ICONS = {
     '<svg class="search-ic" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.25" /><path d="m10.25 10.25 3.25 3.25" /></svg>',
   jwc:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M6 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M4 18a2 2 0 0 1 2-2h14M8.5 8h7m-7 4h4"/></svg>',
+  graduate:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M2 9 12 4l10 5-10 5L2 9Zm4 2v5c3 3 9 3 12 0v-5m4-2v7"/><circle cx="22" cy="17" r=".8"/></svg>',
   lectures:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18M5 4v12h14V4M12 16v4m-4 1 4-3 4 3M8 12l3-3 2 2 3-3"/></svg>',
   library:

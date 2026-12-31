@@ -68,6 +68,7 @@ func HelpText() string {
   search [关键词]    搜索校园网址，省略关键词列出全部
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
+  graduate           查研究生院公告与附件（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
@@ -243,7 +244,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it", "guides":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "lectures", "map", "library", "study", "bus", "dining", "gates", "software", "mirrors", "it", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -692,6 +693,13 @@ func serviceHelpText(svcName string) string {
   lectures read --id <列表中的完整编号>
     查看讲座介绍、主办单位和原文链接
   --json  输出结构化数据`
+	case "graduate":
+		return `sjtu-mcp graduate  研究生院（无需登录）
+  graduate list [--category all|training|degree|exchange|career|work] [--query 关键词] [--page 页码]
+    通知公告、培养信息、学位学科、国际交流、学术就业、工作信息。只在当前页筛选站内文章标题
+  graduate read --id <列表中的完整编号>
+    读取公告正文及附件链接。复杂表格和图片需核对原文，个人考试另查
+  --json  输出结构化数据`
 	case "jwc":
 		return `sjtu-mcp jwc  教务处公开信息（无需登录）
   jwc week [--date today|tomorrow|YYYY-MM-DD]
@@ -1055,7 +1063,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "news list", "jwc list":
+	case "news list", "jwc list", "graduate list":
 		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -1066,16 +1074,19 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		var data *services.NewsPage
 		var text string
-		if svcName == "jwc" {
+		switch svcName {
+		case "graduate":
+			data, text, err = svc.GraduateNotices(ctx, services.GraduateQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
+		case "jwc":
 			data, text, err = svc.ListJWCNotices(ctx, services.JWCQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
-		} else {
+		case "news":
 			data, text, err = svc.ListNews(ctx, services.NewsQuery{Category: pf.values["category"], Query: pf.values["query"], Page: page})
 		}
 		if err != nil {
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
-	case "news read", "jwc read", "lectures read":
+	case "news read", "jwc read", "graduate read", "lectures read":
 		pf, err := parseStrictFlags(rest, map[string]bool{"id": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -1083,6 +1094,8 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		var data any
 		var text string
 		switch svcName {
+		case "graduate":
+			data, text, err = svc.ReadGraduateNotice(ctx, services.GraduateReadQuery{ID: pf.values["id"]})
 		case "lectures":
 			data, text, err = svc.ReadLecture(ctx, services.LectureReadQuery{ID: pf.values["id"]})
 		case "jwc":
