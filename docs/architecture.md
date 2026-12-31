@@ -164,6 +164,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **往年课程笔记**。离线目录来自 [AI-SJTU](https://github.com/aisjtu/aisjtu.github.io)、[glimmeringlight](https://github.com/glimmeringlight/sjtu-notes)、[HengtaoWu](https://github.com/HengtaoWu/sjtu-cs-archive)、[UNIkeEN](https://github.com/UNIkeEN/course-notes)、[YanjieZe](https://github.com/YanjieZe/SJTU_Course_Notes)、[Galaxies99](https://github.com/Galaxies99/SJTU-course-notes)、[kxxwz](https://github.com/kxxwz/SJTU-Courses)。只保留学科、课名、来源、核对过的提交和文件或目录路径，不保存笔记正文。更新时用 [Git Trees](https://docs.github.com/en/rest/git/trees#get-a-tree) 对照路径，排除空目录与占位页。学生资料可能过时，请尊重原作者的使用条件。
 - **校园经验目录**。从 [SJTU Wiki 导航](https://sjtu.wiki/navigation)的侧栏和[生存手册公开目录](https://survivesjtu.gitbook.io/survivesjtumanual/llms.txt)提取章节层级。按[手册声明](https://survivesjtu.gitbook.io/survivesjtumanual/xu/sheng-ming)只提供检索和原文入口，不复制正文。忽略标题中明确标注 TODO 的草稿入口，保留其已命名的子章节。某个来源暂不可用时，结果标注缺失来源。
 
+**校园网址**。命令行、桌面端与 `search_sjtu_services` 都读取 `internal/services/directory.go`。搜索在本机完成，返回分类、名称和链接。新增校外入口（馆藏检索、传承交大、SJTU Wiki、生存手册）只能按目录中的完整 HTTPS 地址从桌面端打开，不能追加参数或改用同域其他地址。更新下载链接另行检查。这些链接由用户点击后交给默认浏览器处理，后续跳转和站点登录由浏览器管理。
+
 ### 6. Agent 配置
 
 桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
@@ -187,5 +189,5 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 ## 刻意保持的边界
 
 - **下载范围**。邮件附件和培养方案单文件上限 50 MiB，个人日历导出单文件上限 8 MiB。三者都先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
-- **无远端中转**：所有校园请求均由本机直接发往对应学校站点，不经过第三方服务器。
+- **请求去向**。本机直接向对应的学校站点或社区内容提供方发起请求。SJTU MCP 没有代用户查询校园数据的中转服务器。
 - **实时查询**。不在磁盘缓存课表、成绩或邮件正文。教务工具只返回所需字段。GPA 工具先读取学校的默认统计规则，收到统计成功的确认后再读取个人结果。

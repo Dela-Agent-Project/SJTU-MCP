@@ -668,7 +668,8 @@ func isAllowedExternalURL(rawURL string) (string, bool) {
 			allowed = true
 		}
 	}
-	if !allowed {
+	// External catalogs and student sites only get their exact built-in link.
+	if !allowed && !services.IsDirectoryURL(rawURL) {
 		return "", false
 	}
 	return u.String(), true

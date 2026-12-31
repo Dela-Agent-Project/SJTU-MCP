@@ -69,11 +69,12 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	}
 	var dirPayload struct {
 		Services []struct {
-			Name string `json:"name"`
-			URL  string `json:"url"`
+			Name     string `json:"name"`
+			URL      string `json:"url"`
+			Category string `json:"category"`
 		} `json:"services"`
 	}
-	if err := json.Unmarshal([]byte(searchOut), &dirPayload); err != nil || len(dirPayload.Services) == 0 {
+	if err := json.Unmarshal([]byte(searchOut), &dirPayload); err != nil || len(dirPayload.Services) != 1 || dirPayload.Services[0].Category != "课程与教务" {
 		t.Fatalf("unexpected search JSON: err=%v out=%q", err, searchOut)
 	}
 

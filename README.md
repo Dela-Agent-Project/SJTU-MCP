@@ -123,7 +123,9 @@ SJTU-MCP 提供 99 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ### 校园网址
 
-桌面端的「校园网址」是单独的标签页。用 `search_sjtu_services` 可以在本地搜索 11 个常用交大站点入口。
+桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
+
+可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大仅提供入口。学生社区内容请与学校通知对照。
 
 工具支持查询、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
 
@@ -145,8 +147,8 @@ SJTU-MCP 提供 99 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.46 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.46 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.47 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.47 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -176,6 +178,7 @@ sjtu-mcp logout [服务]                 # 清除单项或全部本机凭据（�
 
 # 日常查询
 sjtu-mcp search 作业                   # 本地搜索校园网址（无需登录）
+sjtu-mcp search 学生社区              # 整类浏览，留空列出全部分类
 sjtu-mcp jwc week                      # 今天是第几周，有没有假期或调课
 sjtu-mcp jwc week --date 2026-09-20    # 第 1 周周日按第 3 周周五课表执行
 sjtu-mcp curriculum list --cohort 2026 --query 计算机  # 公开主修计划，筛选条件发往学校

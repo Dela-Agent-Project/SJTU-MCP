@@ -76,7 +76,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 
 	// 1. search_sjtu_services
 	type searchServicesIn struct {
-		Query string `json:"query,omitempty" jsonschema:"服务名或关键词，例如 Canvas、作业、邮箱。留空列出全部入口。"`
+		Query string `json:"query,omitempty" jsonschema:"分类、站名或用途，如 图书馆 查书、第二课堂、学生社区。空格分词，留空列出全部入口。"`
 	}
 	type searchServicesOut struct {
 		Services []services.DirectoryEntry `json:"services"`
@@ -84,7 +84,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "search_sjtu_services",
 		Title:       "交大校园服务入口查询",
-		Description: "查找上海交通大学校园服务的网址。仅搜索本地目录，无法查询个人课表、作业或成绩。",
+		Description: "在本地按分类、站名或用途查交大网站和学生社区网址。只返回入口与分类，个人课表、作业或成绩请用对应查询工具。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, in searchServicesIn) (*mcp.CallToolResult, searchServicesOut, error) {
 		list := services.SearchDirectory(in.Query)

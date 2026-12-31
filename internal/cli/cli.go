@@ -65,7 +65,7 @@ func HelpText() string {
   gui                打开桌面引导界面
   install            打开桌面界面并直达「接入 Agent」页
   mcp                显式以 stdio 模式启动本地 MCP Server
-  search [关键词]    搜索校园网址，省略关键词列出全部
+  search [关键词]    本地按分类、站名或用途搜校园网址，留空分组列出全部
   news               查交大新闻与学校通告（无需登录）
   jwc                查教务处通知、办事指南与校历（无需登录）
   curriculum         按年级或专业查学校公开培养计划（无需登录）

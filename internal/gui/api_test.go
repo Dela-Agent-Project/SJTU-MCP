@@ -296,8 +296,8 @@ func TestAPICheckUpdate(t *testing.T) {
 func TestAPISearchDirectoryAndDoctor(t *testing.T) {
 	api := newTestAPI(t, nil, "")
 	all := api.SearchDirectory("")
-	if len(all) != 11 {
-		t.Fatalf("expected 11 directory entries, got %d", len(all))
+	if len(all) != 50 {
+		t.Fatalf("expected 50 directory entries, got %d", len(all))
 	}
 	hits := api.SearchDirectory("课表")
 	if len(hits) == 0 || hits[0].URL != "https://i.sjtu.edu.cn/" {
@@ -328,6 +328,9 @@ func TestAPIOpenExternalAllowlist(t *testing.T) {
 		"https://github.com/Dela-Agent-Project/SJTU-MCP",
 		"https://dela.changyo.me",
 	}
+	for _, site := range api.SearchDirectory("") {
+		allowed = append(allowed, site.URL)
+	}
 	for _, u := range allowed {
 		if err := api.OpenExternal(u); err != nil {
 			t.Fatalf("expected %s to be allowed, got %v", u, err)
@@ -344,11 +347,24 @@ func TestAPIOpenExternalAllowlist(t *testing.T) {
 		"https://evil.example.com/",
 		"https://oc.sjtu.edu.cn.evil.com/",
 		"https://user:pass@oc.sjtu.edu.cn/",
+		"https://sjtu.wiki/navigation?next=other",
+		"https://sjtu.wiki/navigation#other",
+		"https://sjtu.wiki:443/navigation",
+		"https://sjtu.wiki.evil.example/navigation",
+		"https://share.dyweb.sjtu.cn/other",
+		"https://survivesjtu.gitbook.io/",
+		"https://86sjt-primo.hosted.exlibrisgroup.com.cn/primo-explore/search?vid=other",
 	}
 	for _, u := range blocked {
 		if err := api.OpenExternal(u); err == nil {
 			t.Fatalf("expected %s to be blocked", u)
 		}
+	}
+	if len(opened) != len(allowed) {
+		t.Fatal("blocked link reached browser")
+	}
+	if _, ok := isAllowedDownloadURL("https://sjtu.wiki/navigation"); ok {
+		t.Fatal("directory site allowed as an update source")
 	}
 }
 
@@ -562,6 +578,44 @@ func runLiveWebViewSmoke() error {
 				})()`)
 				if err != nil || publicOK != true {
 					evalErr = fmt.Errorf("unexpected public service controls: ok=%v, error=%v", publicOK, err)
+					return
+				}
+				_, err = win.Page().Eval(`document.querySelector('#nav button[data-tab="directory"]').click()`)
+				if err != nil {
+					evalErr = err
+					return
+				}
+				for _, step := range []struct{ query, condition string }{
+					{"", `document.querySelectorAll('#directory-list .section-head').length===7 && document.querySelectorAll('#directory-list button').length===50`},
+					{"学生社区 传承", `document.querySelectorAll('#directory-list .section-head').length===1 && document.querySelector('#directory-list .label')?.textContent==='学生社区' && document.querySelectorAll('#directory-list button').length===1 && document.querySelector('#directory-list button')?.dataset.openUrl==='https://share.dyweb.sjtu.cn/'`},
+					{"查书 交大邮箱", `!!document.querySelector('#directory-list .empty-row')`},
+				} {
+					if step.query != "" {
+						_, err = win.Page().Eval(fmt.Sprintf(`(() => {
+							const field=document.querySelector('#directory-search');
+							field.value=%q;
+							field.dispatchEvent(new Event("input"));
+						})()`, step.query))
+						if err != nil {
+							evalErr = err
+							return
+						}
+					}
+					timeout := time.Now().Add(3 * time.Second)
+					for {
+						ok, err := win.Page().Eval(step.condition)
+						if err != nil || time.Now().After(timeout) {
+							evalErr = fmt.Errorf("directory search %q failed: %v", step.query, err)
+							return
+						}
+						if ok == true {
+							break
+						}
+						time.Sleep(40 * time.Millisecond)
+					}
+				}
+				if _, err := win.Page().Eval(`document.querySelector('#btn-clear-search').click();document.querySelector('#nav button[data-tab="services"]').click()`); err != nil {
+					evalErr = err
 					return
 				}
 				if err := checkTitleBar(win, opts); err != nil {
