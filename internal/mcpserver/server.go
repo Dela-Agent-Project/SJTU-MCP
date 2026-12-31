@@ -438,6 +438,8 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	})
 
 	addTeachingTools(server, svc)
+	addReadTool(server, "list_sjtu_recent_notices", "校园资讯 · 近期通知汇总",
+		"合并学校通告、教务处、研究生院与后勤中心的公开站内通知首页。默认查含上海今天的近 7 天，按发布日期排序。关键词仅在本机筛选标题。只覆盖首页，unavailableSources 非空时须说明未查到的来源。请核对原文执行日期，不能由空结果断定没有通知。", svc.ListRecentNotices)
 	addReadTool(server, "list_sjtu_news", "校园资讯 · 新闻与通告",
 		"按栏目分页查看交大综合新闻、要闻、科研发现或学校通告（含放假安排）。关键词只筛选当页标题。无需登录。", svc.ListNews)
 	addReadTool(server, "read_sjtu_news", "校园资讯 · 阅读原文",

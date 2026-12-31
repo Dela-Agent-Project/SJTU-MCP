@@ -930,6 +930,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "news":
 		return `sjtu-mcp news  校园资讯（无需登录）
+  news recent [--days 天数] [--query 关键词]
+    汇总学校、教务处、研究生院和后勤中心通知首页，默认近 7 天，在本机筛选标题。
   news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
     综合新闻（默认）、交大要闻、探索发现或学校通告。关键词仅筛选当前页标题。
   news read --id <列表中的完整编号>
@@ -1334,6 +1336,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		case "events":
 			data, text, err = svc.ListCareerEvents(ctx, services.CareerEventsQuery{Kind: pf.values["kind"], When: pf.values["when"], Query: pf.values["query"], Page: pageNum})
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "news recent":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "days": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		days, err := intFlag(pf.values, "days")
+		if err != nil {
+			return err
+		}
+		q := services.RecentNoticesQuery{Query: pf.values["query"]}
+		if days > 0 {
+			q.Days = &days
+		}
+		data, text, err := svc.ListRecentNotices(ctx, q)
 		if err != nil {
 			return err
 		}

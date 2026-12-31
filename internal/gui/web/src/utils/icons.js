@@ -51,6 +51,8 @@ export const ICONS = {
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 20h20M4 20V8h16v12M8 20v-8h8v8M2 8l10-5 10 5M12 12v8"/></svg>',
   map:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M19 10c0 5.4-7 11-7 11S5 15.4 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+  notices:
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 9a6.5 6.5 0 0 1 13 0c0 5 2 6 2 8h-17c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0"/></svg>',
   news:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="M5 20a2 2 0 0 1-2-2V7h4m-2 13h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Z"/><path d="M10.5 8h7m-7 4h7m-7 4h4"/></svg>',
   teaching:
