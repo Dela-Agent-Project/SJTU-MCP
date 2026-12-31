@@ -221,6 +221,15 @@ func (a *API) Meta() AppMeta {
 				},
 			},
 			{
+				ID:    "career",
+				Group: "就业与实习",
+				Name:  "交大就业网",
+				Tags:  "专场宣讲会 · 空中宣讲会 · 双选会",
+				Tools: []ToolMeta{
+					{Name: "list_sjtu_career_events", Description: "查看宣讲会、双选会的时间、地点与原文，支持按举办日期查宣讲会。"},
+				},
+			},
+			{
 				ID:    "library",
 				Group: "学习空间",
 				Name:  "图书馆",

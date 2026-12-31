@@ -425,6 +425,8 @@ func NewServer(svc *services.Client) *mcp.Server {
 		"从研究生院下载中心查缓考、成绩复查、培养计划、答辩等表格。在本机按栏目和文件名检索。只返回校方文件链接，版本和要求请核对最新通知。", svc.SearchGraduateForms)
 	addReadTool(server, "search_sjtu_templates", "交大模板 · 演示与论文",
 		"找交大通用 PPT、Word、校徽、本科毕业设计材料、研究生学位论文模板和 SJTUG 社区 LaTeX 示例。按类别和标题在本机筛选。只提供链接，版本需核对院系要求。", svc.SearchTemplates)
+	addReadTool(server, "list_sjtu_career_events", "就业网 · 宣讲会与双选会",
+		"查公开的专场宣讲会、空中宣讲会和双选会。默认只查即将举办的专场宣讲会。按日期查宣讲会时请核对取消及结束状态。条件会发往就业网，不报名。", svc.ListCareerEvents)
 	addReadTool(server, "list_sjtu_lectures", "学术讲座 · 查找讲座",
 		"从交大新闻学术网查学术讲座，按开讲日期、主讲人、地点或主题筛选当前页。列表含往期讲座，找今天及以后请用 since=today。注意核对开始时间。", svc.ListLectures)
 	addReadTool(server, "read_sjtu_lecture", "学术讲座 · 讲座详情",

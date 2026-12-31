@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 90 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 91 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 ### 账号服务
 
@@ -68,6 +68,14 @@ SJTU-MCP 提供 90 个 MCP 工具。在「校园服务」中展开任一服务�
 | **交大模板** | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
 | **学术讲座** | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
 | **新闻与通告** | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
+
+### 就业与实习
+
+无需登录即可查交大就业网的公开列表，搜索条件会发往就业网。部分页面需在就业网登录。时间和地点可能调整，参加前请再核对原文。
+
+| 类别 | 能力 | MCP 工具 |
+| --- | --- | --- |
+| **招聘活动** | 默认查即将举办的专场宣讲会。可切换空中宣讲会或双选会，按日期找宣讲会，查往期与取消状态 | `list_sjtu_career_events` |
 
 ### 学习空间
 
@@ -131,8 +139,8 @@ SJTU-MCP 提供 90 个 MCP 工具。在「校园服务」中展开任一服务�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.40 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.40 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.41 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.41 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -174,6 +182,9 @@ sjtu-mcp templates search --category campus --query PPT
 sjtu-mcp templates search --query "毕设 开题"      # 只查链接，版本请核对院系要求
 sjtu-mcp templates search --category graduate --query LaTeX
 sjtu-mcp lectures list --since today   # 当页今天及以后的讲座，省略日期可查往期
+sjtu-mcp career events --when tomorrow # 明天的专场宣讲会，留意取消标记
+sjtu-mcp career events --kind online   # 即将举办的空中宣讲会
+sjtu-mcp career events --kind fair --when all --query 秋季  # 含往期的秋季双选会
 sjtu-mcp map search --query 陈瑞球 --category 教学楼  # 默认闵行，可用 --campus 徐汇 等
 sjtu-mcp map place --id 99            # 选择对应设施的编号查看地址
 sjtu-mcp library hours                # 常规开放表与考试季备注
@@ -276,7 +287,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 90 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 91 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

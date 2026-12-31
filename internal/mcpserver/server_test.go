@@ -68,8 +68,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 90 {
-		t.Fatalf("expected 90 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 91 {
+		t.Fatalf("expected 91 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
@@ -127,6 +127,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"search_sjtu_graduate_forms", map[string]any{"category": "work"}, "参数无效"},
 		{"search_sjtu_templates", map[string]any{"category": "external"}, "参数无效"},
 		{"search_sjtu_templates", map[string]any{"page": 0}, "参数无效"},
+		{"list_sjtu_career_events", map[string]any{"kind": "other"}, "参数无效"},
+		{"list_sjtu_career_events", map[string]any{"page": 0}, "参数无效"},
 		{"grades", map[string]any{}, "login"},
 		{"study_progress", map[string]any{}, "login"},
 		{"download_plan", map[string]any{"cohort": "2024", "programId": "plan"}, "login"},

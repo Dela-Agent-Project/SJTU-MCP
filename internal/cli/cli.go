@@ -71,6 +71,7 @@ func HelpText() string {
   graduate           查研究生院公告、附件与办事表格（无需登录）
   templates          找交大 PPT、Word 和毕业论文模板（无需登录）
   lectures           查学术讲座时间、地点与主讲人（无需登录）
+  career             查就业网宣讲会与双选会（无需登录）
   map                查校园地点、设施与开放时段（无需登录）
   library            查图书馆数据库、开放时间、通告和在馆人数（无需登录）
   study              按教学楼和教室号查自习教室（无需登录）
@@ -250,7 +251,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "templates", "lectures", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
+	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -768,6 +769,12 @@ func serviceHelpText(svcName string) string {
   map place --id 地点编号
     按编号查地址、常规时段或简介。字段因地点而异，临时调整请核对官方通知。
   --json  输出结构化数据`
+	case "career":
+		return `sjtu-mcp career  就业网（无需登录）
+  career events [--kind talk|online|fair] [--when upcoming|all|today|tomorrow|YYYY-MM-DD] [--query 关键词] [--page 页码]
+    默认查即将举办的专场宣讲会。关键词会发往就业网。空中宣讲会用 online，双选会用 fair。
+    双选会只支持 upcoming 或 all。按日期查询宣讲会时包含当天已结束和已取消的场次。
+  --json  输出结构化数据`
 	case "lectures":
 		return `sjtu-mcp lectures  学术讲座（无需登录）
   lectures list [--query 关键词] [--since today|YYYY-MM-DD] [--before YYYY-MM-DD] [--page 页码]
@@ -1158,6 +1165,24 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.GetPlace(ctx, services.PlaceQuery{ID: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "career events":
+		pf, err := parseStrictFlags(rest, map[string]bool{"kind": true, "when": true, "query": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		q := services.CareerEventsQuery{Kind: pf.values["kind"], When: pf.values["when"], Query: pf.values["query"]}
+		if page > 0 {
+			q.Page = &page
+		}
+		data, text, err := svc.ListCareerEvents(ctx, q)
 		if err != nil {
 			return err
 		}
