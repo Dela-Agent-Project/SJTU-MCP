@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -227,13 +228,15 @@ func runLiveWebViewSmoke() error {
 		evalErr       error
 	)
 
+	captureDir := os.Getenv("SJTU_MCP_CAPTURE_DIR")
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:  "SJTU-MCP Smoke",
-			Width:  980,
-			Height: 700,
-			Hidden: true,
-			URL:    "/",
+			Title:           "sjtu-mcp",
+			Width:           820,
+			Height:          620,
+			Hidden:          captureDir == "",
+			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
+			URL:             "/",
 		})
 		win.Page().OnConsoleMessage(func(m mygo.ConsoleMessage) {
 			if m.Level == mygo.ConsoleError {
@@ -249,7 +252,7 @@ func runLiveWebViewSmoke() error {
 				for time.Now().Before(deadline) {
 					val, err := win.Page().Eval(`({
 						version: document.querySelector('#app-version')?.textContent || '',
-						serviceCards: document.querySelectorAll('#services-list .service-card').length,
+						serviceCards: document.querySelectorAll('#services-list .svc-row').length,
 						agentRows: document.querySelectorAll('#agents-list .agent-row').length,
 						snippetHasMcp: (document.querySelector('#config-snippet')?.textContent || '').includes('"mcp"')
 					})`)
@@ -268,9 +271,25 @@ func runLiveWebViewSmoke() error {
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
 					if version != "" && serviceCards == 5 && agentRows >= 12 {
-						return
+						break
 					}
 					time.Sleep(100 * time.Millisecond)
+				}
+				if captureDir != "" {
+					capture := func(name, script string) {
+						if script != "" {
+							_, _ = win.Page().Eval(script)
+							time.Sleep(260 * time.Millisecond)
+						}
+						if png, err := win.CapturePage(); err == nil {
+							_ = os.WriteFile(filepath.Join(captureDir, name), png, 0o600)
+						}
+					}
+					capture("01-services-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('[data-svc-row="canvas"]')?.click();`)
+					capture("02-services-dark.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-svc-row="teaching"]')?.click();`)
+					capture("03-agents-light.png", `document.documentElement.dataset.theme='light'; document.querySelector('#nav button[data-tab="agents"]')?.click();`)
+					capture("04-directory-light.png", `document.querySelector('#nav button[data-tab="directory"]')?.click();`)
+					capture("05-doctor-dark.png", `document.documentElement.dataset.theme='dark'; document.querySelector('#nav button[data-tab="doctor"]')?.click();`)
 				}
 			}()
 		})
@@ -288,7 +307,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if version != "v"+core.Version || serviceCards != 5 || agentRows < 12 || !snippetHasMCP {
+	if version != core.Version || serviceCards != 5 || agentRows < 12 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

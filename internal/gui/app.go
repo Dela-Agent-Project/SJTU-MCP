@@ -12,7 +12,7 @@ import (
 //go:embed all:web
 var webAssets embed.FS
 
-// Run starts the MyGO desktop application with the embedded Dela-inspired web frontend.
+// Run starts the MyGO desktop application with the embedded web frontend.
 func Run(svc *services.Client, initialTab string) error {
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
@@ -23,12 +23,12 @@ func Run(svc *services.Client, initialTab string) error {
 
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
-			Title:           "SJTU-MCP · 交大校园 MCP",
-			Width:           980,
-			Height:          700,
-			MinWidth:        760,
-			MinHeight:       540,
-			BackgroundColor: "light-dark(#FDF7ED, #171412)",
+			Title:           "sjtu-mcp",
+			Width:           820,
+			Height:          620,
+			MinWidth:        620,
+			MinHeight:       460,
+			BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
 			URL:             "/",
 		})
 	})

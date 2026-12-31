@@ -4,18 +4,45 @@
     on: (event, fn) => window.mygo.on(event, fn),
   };
 
+  const ICONS = {
+    teaching:
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="4.2" width="13.6" height="12.6" rx="2.4"/><path d="M6.8 2.6v3M13.2 2.6v3M3.2 8.2h13.6"/><path d="M7 11.8h2M11 11.8h2M7 14.5h2"/></svg>',
+    canvas:
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.2h9.2a1.8 1.8 0 0 1 1.8 1.8v10H6.3a1.8 1.8 0 0 0-1.8 1.8V4.2Z"/><path d="M4.5 14.2a1.8 1.8 0 0 1 1.8-1.8h9.2"/><path d="M8 7.5h4.5"/></svg>',
+    jcourse:
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.2 12 7.4l4.6.6-3.3 3.2.8 4.6L10 13.6l-4.1 2.2.8-4.6L3.4 8l4.6-.6L10 3.2Z"/></svg>',
+    shuiyuan:
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4.5h11a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H8.2L4.5 17v-3H4.5A1.5 1.5 0 0 1 3 12.5V6a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M7 9h6"/></svg>',
+    mail:
+      '<svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="14" height="11" rx="2"/><path d="m4 6 6 4.5L16 6"/></svg>',
+    chev:
+      '<svg class="chev" viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>',
+    chevDown:
+      '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>',
+    eye:
+      '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8s2.5-4 6.5-4 6.5 4 6.5 4-2.5 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.75"/></svg>',
+  };
+
   const state = {
     meta: null,
     activeTab: "services",
     serviceStates: {},
     loadingServices: false,
+    openService: null,
+    openServiceMode: "auto", // "auto" | "connect"
+    serviceMsg: {},
+    shuiyuanAgreed: false,
+    shuiyuanStarted: false,
+    busyService: null,
+
     agents: [],
     selectedAgents: new Set(),
     importOutcomes: {},
+    agentsFoldOpen: false,
+
     directoryItems: [],
     doctorReport: null,
-    modalService: null,
-    busy: false,
+    pillTimer: null,
   };
 
   const $ = (sel) => document.querySelector(sel);
@@ -30,19 +57,26 @@
       .replaceAll("'", "&#39;");
   }
 
-  function toast(message) {
-    const region = $("#toast-region");
-    const el = document.createElement("div");
-    el.className = "toast";
-    el.textContent = message;
-    region.appendChild(el);
-    setTimeout(() => el.remove(), 2600);
+  function errText(err) {
+    if (!err) return "操作失败";
+    return typeof err === "string" ? err : err.message || String(err);
   }
 
-  async function copyText(text, successMsg = "已复制到剪贴板") {
+  function showStatus(msg, tone = "") {
+    const el = $("#status-pill");
+    if (state.pillTimer) clearTimeout(state.pillTimer);
+    el.textContent = msg;
+    el.className = `status-pill ${tone}`.trim();
+    el.hidden = false;
+    state.pillTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2600);
+  }
+
+  async function copyText(text, label = "已复制") {
     try {
       await navigator.clipboard.writeText(text);
-      toast(successMsg);
+      showStatus(label, "ok");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -52,100 +86,269 @@
       ta.select();
       document.execCommand("copy");
       ta.remove();
-      toast(successMsg);
+      showStatus(label, "ok");
     }
   }
 
-  function errorMessage(err) {
-    if (!err) return "操作失败";
-    if (typeof err === "string") return err;
-    return err.message || String(err);
+  /* ---- Theme Toggle ---- */
+  function initTheme() {
+    try {
+      const saved = localStorage.getItem("sjtu-mcp-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.dataset.theme = saved;
+      }
+    } catch {}
   }
 
-  function switchTab(tab) {
+  function toggleTheme() {
+    const root = document.documentElement;
+    const isDark =
+      root.dataset.theme === "dark" ||
+      (!root.dataset.theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = isDark ? "light" : "dark";
+    root.dataset.theme = next;
+    try {
+      localStorage.setItem("sjtu-mcp-theme", next);
+    } catch {}
+  }
+
+  /* ---- Segmented Header Navigation ---- */
+  function positionThumb(still = false) {
+    const nav = $("#nav");
+    const thumb = $("#nav-thumb");
+    const active = nav.querySelector("button.on");
+    if (!active) return;
+    thumb.classList.toggle("still", still);
+    thumb.style.width = `${active.offsetWidth}px`;
+    thumb.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+
+  function switchTab(tab, initial = false) {
     state.activeTab = tab;
-    $$(".nav-item").forEach((btn) => {
-      const active = btn.dataset.tab === tab;
-      btn.classList.toggle("active", active);
-      btn.setAttribute("aria-selected", String(active));
+    $$("#nav button[data-tab]").forEach((btn) => {
+      const on = btn.dataset.tab === tab;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-selected", String(on));
     });
-    $$(".panel").forEach((panel) => {
-      const active = panel.id === `panel-${tab}`;
-      panel.classList.toggle("active", active);
-      panel.hidden = !active;
+    $$("main.view").forEach((view) => {
+      view.hidden = view.id !== `view-${tab}`;
     });
-    if (tab === "agents" && state.agents.length === 0) {
-      void loadAgents();
-    }
-    if (tab === "directory" && state.directoryItems.length === 0) {
-      void loadDirectory($("#directory-search").value);
-    }
-    if (tab === "doctor" && !state.doctorReport) {
-      void loadDoctor();
-    }
+    positionThumb(initial);
+
+    if (tab === "agents" && state.agents.length === 0) void loadAgents();
+    if (tab === "directory" && state.directoryItems.length === 0) void loadDirectory($("#directory-search").value);
+    if (tab === "doctor" && !state.doctorReport) void loadDoctor();
   }
 
-  function statusPillHTML(st) {
+  /* ---- Services View (Magpie Grouped List + Inline Expandable Editor) ---- */
+  function statusIndicatorHTML(st) {
     if (!st || st.state === "checking") {
-      return '<span class="pill pill-checking"><span class="pill-dot"></span>检查中…</span>';
+      return '<span class="ind checking"><span class="dot"></span><span>检查中</span></span>';
     }
     switch (st.state) {
       case "connected":
-        return '<span class="pill pill-ok"><span class="pill-dot"></span>已连接</span>';
+        return '<span class="ind ok"><span class="dot"></span><span>已连接</span></span>';
       case "expired":
-        return '<span class="pill pill-warn"><span class="pill-dot"></span>已过期</span>';
+        return '<span class="ind warn"><span class="dot"></span><span>已过期</span></span>';
       case "unavailable":
-        return '<span class="pill pill-danger"><span class="pill-dot"></span>暂不可用</span>';
+        return '<span class="ind err"><span class="dot"></span><span>暂不可用</span></span>';
       default:
-        return '<span class="pill"><span class="pill-dot"></span>未连接</span>';
+        return '<span class="ind"><span class="dot"></span><span>未连接</span></span>';
     }
+  }
+
+  function renderServiceEditor(svc, st) {
+    const connected = st?.state === "connected";
+    const mode = state.openServiceMode === "connect" ? "connect" : connected ? "manage" : "connect";
+    const msg = state.serviceMsg[svc.id];
+    const msgHTML = msg ? `<div class="ed-msg ${esc(msg.tone || "")}">${esc(msg.text)}</div>` : "";
+    const busy = state.busyService === svc.id;
+
+    if (mode === "manage") {
+      const exRows = (svc.examples || [])
+        .map(
+          (ex, idx) => `
+            <div class="ex-row">
+              <span class="ex-lbl">${esc(ex.label)}</span>
+              <span class="ex-cmd">${esc(ex.command)}</span>
+              <button type="button" class="text-btn quiet" data-copy-ex="${esc(svc.id)}:${idx}">复制</button>
+            </div>
+          `
+        )
+        .join("");
+
+      return `
+        <div class="editor" data-editor="${esc(svc.id)}">
+          <div class="ex-list">${exRows}</div>
+          ${msgHTML}
+          <div class="ed-bar">
+            <button type="button" class="text-btn" data-ed-action="reconnect" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>重新连接</button>
+            <div class="ed-bar-right">
+              ${
+                svc.id === "shuiyuan"
+                  ? `<button type="button" class="text-btn danger" data-ed-action="revoke" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>撤销远端授权</button>`
+                  : ""
+              }
+              <button type="button" class="text-btn danger" data-ed-action="logout" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>断开连接</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (svc.id === "teaching") {
+      return `
+        <div class="editor" data-editor="teaching">
+          <p class="ed-note">将打开独立隔离的学校登录窗口，仅访问 <code>i.sjtu.edu.cn</code> 与 <code>jaccount.sjtu.edu.cn</code>，验证课表权限后自动清空临时窗口数据。</p>
+          ${msgHTML}
+          <div class="ed-bar">
+            ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching">返回</button>' : "<span></span>"}
+            <div class="ed-bar-right">
+              <button type="button" class="pill-btn primary" data-ed-action="login-teaching" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "打开交大登录窗口"}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (svc.id === "canvas" || svc.id === "jcourse") {
+      const isCanvas = svc.id === "canvas";
+      const openURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
+      const linkText = isCanvas ? "打开 Canvas 账号设置 ↗" : "打开选课社区 API Key 页面 ↗";
+      const hint = isCanvas
+        ? "在「已批准的集成」点击「+ 新访问令牌」生成个人令牌，粘贴到下方即可。"
+        : "登录后点击「新建 API Key」，把生成的密钥粘贴到下方即可。";
+
+      return `
+        <form class="editor" data-editor="${esc(svc.id)}" data-token-form="${esc(svc.id)}">
+          <div class="ed-row">
+            <span class="ed-note" style="flex:1">${hint}</span>
+            <button type="button" class="text-btn link" data-open-url="${esc(openURL)}">${linkText}</button>
+          </div>
+          <div class="ed-row">
+            <div class="pass-wrap">
+              <input class="ed-input" id="in-token-${esc(svc.id)}" type="password" placeholder="粘贴访问令牌" autocomplete="off" spellcheck="false" />
+              <button type="button" class="pass-eye" data-toggle-pass="in-token-${esc(svc.id)}" aria-label="显示或隐藏">${ICONS.eye}</button>
+            </div>
+            <button type="submit" class="pill-btn primary" ${busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
+            ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}">取消</button>` : ""}
+          </div>
+          ${msgHTML}
+        </form>
+      `;
+    }
+
+    if (svc.id === "shuiyuan") {
+      return `
+        <form class="editor" data-editor="shuiyuan" data-shuiyuan-form>
+          <div class="ed-row">
+            <label class="ed-check">
+              <input type="checkbox" id="in-sy-tos" ${state.shuiyuanAgreed ? "checked" : ""} />
+              <span>已阅读水源社区服务条款，了解非官方客户端使用限制</span>
+            </label>
+            <button type="button" class="text-btn link" data-open-url="https://shuiyuan.sjtu.edu.cn/tos">查看条款 ↗</button>
+          </div>
+          <div class="ed-row">
+            <button type="button" class="pill-btn" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""}>打开水源授权页 ↗</button>
+            <span class="ed-note">点击「授权」后，复制页面返回的密文粘贴到下方。</span>
+          </div>
+          <textarea class="ed-textarea" id="in-sy-cipher" placeholder="粘贴水源授权页返回的密文" spellcheck="false"></textarea>
+          ${msgHTML}
+          <div class="ed-bar">
+            ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="shuiyuan">取消</button>' : "<span></span>"}
+            <div class="ed-bar-right">
+              <button type="submit" class="pill-btn primary" id="btn-sy-submit" ${!state.shuiyuanAgreed || !state.shuiyuanStarted || busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
+            </div>
+          </div>
+        </form>
+      `;
+    }
+
+    // mail
+    return `
+      <form class="editor" data-editor="mail" data-mail-form>
+        <p class="ed-note">通过 TLS 只读 IMAP（<code>imap.sjtu.edu.cn:993</code>）查询，不改变已读状态。若已启用客户端专用密码，请填写专用密码。</p>
+        <div class="ed-grid">
+          <input class="ed-input" id="in-mail-addr" type="email" placeholder="yourname@sjtu.edu.cn" autocomplete="username" spellcheck="false" />
+          <div class="pass-wrap">
+            <input class="ed-input" id="in-mail-pass" type="password" placeholder="邮箱密码" autocomplete="current-password" />
+            <button type="button" class="pass-eye" data-toggle-pass="in-mail-pass" aria-label="显示或隐藏">${ICONS.eye}</button>
+          </div>
+        </div>
+        ${msgHTML}
+        <div class="ed-bar">
+          ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="mail">取消</button>' : "<span></span>"}
+          <div class="ed-bar-right">
+            <button type="submit" class="pill-btn primary" ${busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
+          </div>
+        </div>
+      </form>
+    `;
   }
 
   function renderServices() {
     if (!state.meta) return;
-    const list = $("#services-list");
     const services = state.meta.services || [];
-    let connectedCount = 0;
+    let connected = 0;
 
-    list.innerHTML = services
+    const html = services
       .map((svc) => {
         const st = state.serviceStates[svc.id] || { state: state.loadingServices ? "checking" : "signed_out" };
-        if (st.state === "connected") connectedCount++;
-        const connected = st.state === "connected";
-        const showDetail = (st.state === "expired" || st.state === "unavailable") && st.message;
-        const connectLabel = connected ? "重新连接" : "连接";
+        const isConn = st.state === "connected";
+        if (isConn) connected++;
+        const isOpen = state.openService === svc.id;
+        const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
+        const subText = showErr ? st.message : svc.tags;
+        const subClass = showErr ? (st.state === "unavailable" ? "sub err" : "sub warn") : "sub";
+        const btnLabel = isConn ? "管理" : "连接";
 
         return `
-          <article class="service-card" data-service="${esc(svc.id)}">
-            <div class="service-main">
-              <div class="service-top">
-                <span class="service-name">${esc(svc.name)}</span>
-                ${statusPillHTML(st)}
-                <span class="service-tags">${esc(svc.tags)}</span>
-              </div>
-              <p class="service-summary">${esc(svc.summary)}</p>
-              ${showDetail ? `<p class="service-note ${st.state === "unavailable" ? "danger" : ""}">${esc(st.message)}</p>` : ""}
+          <div class="row interactive svc-row ${isConn ? "connected" : ""} ${isOpen ? "open" : ""}" data-svc-row="${esc(svc.id)}">
+            <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ""}</span>
+            <div class="who">
+              <div class="name">${esc(svc.name)}</div>
+              <div class="${subClass}">${esc(subText)}</div>
             </div>
-            <div class="service-actions">
-              ${connected ? `<button class="btn btn-ghost btn-sm" type="button" data-action="manage" data-id="${esc(svc.id)}">详情 / 断开</button>` : ""}
-              <button class="btn ${connected ? "btn-secondary" : "btn-primary"}" type="button" data-action="connect" data-id="${esc(svc.id)}">${connectLabel}</button>
-            </div>
-          </article>
+            ${statusIndicatorHTML(st)}
+            <button type="button" class="pill-btn" data-toggle-svc="${esc(svc.id)}" aria-expanded="${isOpen}">
+              <span>${btnLabel}</span>${ICONS.chev}
+            </button>
+          </div>
+          ${isOpen ? renderServiceEditor(svc, st) : ""}
         `;
       })
       .join("");
 
-    $("#nav-connected-badge").textContent = `${connectedCount}/${services.length}`;
-    const showHint = !state.loadingServices && connectedCount === 0;
-    $("#onboarding-hint").classList.toggle("hidden", !showHint);
+    $("#services-list").innerHTML = html;
+    $("#services-summary").textContent = state.loadingServices
+      ? "正在检查连接状态…"
+      : `${services.length} 项校园服务 · 已连接 ${connected}`;
+  }
+
+  function toggleServiceRow(id) {
+    if (state.busyService) return;
+    if (state.openService === id) {
+      state.openService = null;
+      state.openServiceMode = "auto";
+    } else {
+      state.openService = id;
+      state.openServiceMode = "auto";
+    }
+    renderServices();
+    focusOpenEditorInput();
+  }
+
+  function focusOpenEditorInput() {
+    if (!state.openService) return;
+    const editor = $(`.editor[data-editor="${state.openService}"]`);
+    const inp = editor?.querySelector('input:not([type="checkbox"]), textarea');
+    if (inp) setTimeout(() => inp.focus(), 20);
   }
 
   async function refreshServices() {
     if (!state.meta) return;
     state.loadingServices = true;
-    const btn = $("#btn-refresh-services");
-    btn.disabled = true;
-    btn.textContent = "检查中…";
+    $("#btn-refresh").classList.add("spin");
     for (const svc of state.meta.services) {
       state.serviceStates[svc.id] = { id: svc.id, state: "checking", message: "检查中" };
     }
@@ -157,418 +360,17 @@
         state.serviceStates[item.id] = item;
       }
     } catch (err) {
-      toast(errorMessage(err));
+      showStatus(errText(err), "err");
     } finally {
       state.loadingServices = false;
-      btn.disabled = false;
-      btn.textContent = "刷新状态";
+      $("#btn-refresh").classList.remove("spin");
       renderServices();
     }
   }
 
-  /* Modal Helpers */
-  function openModal({ title, subtitle, bodyHTML, footerHTML }) {
-    $("#modal-title").textContent = title;
-    $("#modal-subtitle").textContent = subtitle || "";
-    $("#modal-body").innerHTML = bodyHTML;
-    $("#modal-footer").innerHTML = footerHTML;
-    $("#modal-backdrop").classList.remove("hidden");
-  }
-
-  function closeModal(force = false) {
-    if (state.busy && !force) return;
-    state.modalService = null;
-    $("#modal-backdrop").classList.add("hidden");
-    $("#modal-body").innerHTML = "";
-    $("#modal-footer").innerHTML = "";
-  }
-
-  function setModalStatus(text, tone = "info") {
-    const box = $("#modal-status");
-    if (!box) return;
-    if (!text) {
-      box.classList.add("hidden");
-      box.textContent = "";
-      return;
-    }
-    box.className = `form-status ${tone}`;
-    box.textContent = text;
-  }
-
-  function serviceMetaById(id) {
-    return (state.meta?.services || []).find((s) => s.id === id);
-  }
-
-  function openConnectModal(id) {
-    const svc = serviceMetaById(id);
-    if (!svc) return;
-    state.modalService = id;
-
-    if (id === "teaching") {
-      openModal({
-        title: `连接 ${svc.name}`,
-        subtitle: "使用本机独立 WebView 完成 jAccount 登录，会话加密存于系统钥匙串",
-        bodyHTML: `
-          <div class="step-guide">
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">1</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">打开独立的学校登录窗口</div>
-                <p class="step-desc">程序会弹出临时隔离窗口，只允许访问 <code>i.sjtu.edu.cn</code> 与 <code>jaccount.sjtu.edu.cn</code>，不读取你日常浏览器的 Cookie。</p>
-              </div>
-            </div>
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">2</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">完成 jAccount 认证</div>
-                <p class="step-desc">登录成功跳回教学信息服务网后，窗口会自动验证课表权限、保存会话并立即清空临时窗口数据。</p>
-              </div>
-            </div>
-          </div>
-          <div id="modal-status" class="form-status hidden"></div>
-        `,
-        footerHTML: `
-          <button class="btn btn-secondary" type="button" data-modal-cancel>取消</button>
-          <button id="btn-start-teaching" class="btn btn-primary" type="button">打开交大登录窗口</button>
-        `,
-      });
-      $("#btn-start-teaching").addEventListener("click", async () => {
-        if (state.busy) return;
-        state.busy = true;
-        const btn = $("#btn-start-teaching");
-        btn.disabled = true;
-        btn.textContent = "等待完成登录…";
-        setModalStatus("正在打开交大登录窗口…", "info");
-        try {
-          const res = await api.call("LoginTeaching");
-          state.serviceStates.teaching = res;
-          renderServices();
-          closeModal(true);
-          toast("教学信息服务网已连接");
-        } catch (err) {
-          setModalStatus(errorMessage(err), "error");
-          btn.disabled = false;
-          btn.textContent = "重新打开登录窗口";
-        } finally {
-          state.busy = false;
-        }
-      });
-      return;
-    }
-
-    if (id === "canvas" || id === "jcourse") {
-      const isCanvas = id === "canvas";
-      const targetURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
-      const openBtnText = isCanvas ? "打开 Canvas 账号设置" : "打开选课社区 API Key 页面";
-      const step2Text = isCanvas
-        ? '在「已批准的集成」区域点击 <strong>+ 新访问令牌</strong>，用途填写 <code>sjtu-mcp</code>，生成后复制令牌。'
-        : "登录后点击 <strong>新建 API Key</strong>，复制页面生成的完整密钥。";
-      const labelText = isCanvas ? "Canvas 个人访问令牌" : "选课社区 API Key";
-
-      openModal({
-        title: `连接 ${svc.name}`,
-        subtitle: "先在学校页面生成个人令牌，再粘贴到下方完成校验",
-        bodyHTML: `
-          <form id="token-form" class="step-guide">
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">1</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">前往生成页面</div>
-                <p class="step-desc">点击下方按钮，在默认浏览器中打开个人设置页。</p>
-                <button id="btn-open-token-url" class="btn btn-secondary btn-sm" type="button">${openBtnText} ↗</button>
-              </div>
-            </div>
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">2</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">新建并复制令牌</div>
-                <p class="step-desc">${step2Text}</p>
-              </div>
-            </div>
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">3</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">粘贴并验证</div>
-                <div class="field-group">
-                  <label class="field-label" for="token-input">${labelText}</label>
-                  <div class="password-wrap">
-                    <input id="token-input" class="input" type="password" placeholder="粘贴刚才复制的令牌" autocomplete="off" spellcheck="false" />
-                    <button id="btn-toggle-token" class="btn btn-secondary btn-sm" type="button">显示</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </form>
-          <div id="modal-status" class="form-status hidden"></div>
-        `,
-        footerHTML: `
-          <button class="btn btn-secondary" type="button" data-modal-cancel>取消</button>
-          <button id="btn-submit-token" class="btn btn-primary" type="submit" form="token-form">验证并连接</button>
-        `,
-      });
-
-      $("#btn-open-token-url").addEventListener("click", () => {
-        void api.call("OpenExternal", targetURL).catch((err) => toast(errorMessage(err)));
-      });
-      $("#btn-toggle-token").addEventListener("click", () => {
-        const inp = $("#token-input");
-        const hidden = inp.type === "password";
-        inp.type = hidden ? "text" : "password";
-        $("#btn-toggle-token").textContent = hidden ? "隐藏" : "显示";
-      });
-      $("#token-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (state.busy) return;
-        const token = $("#token-input").value.trim();
-        if (!token) {
-          setModalStatus("请先粘贴访问令牌。", "error");
-          $("#token-input").focus();
-          return;
-        }
-        state.busy = true;
-        const btn = $("#btn-submit-token");
-        btn.disabled = true;
-        btn.textContent = "验证中…";
-        setModalStatus("正在验证令牌并保存…", "info");
-        try {
-          const res = await api.call("LoginToken", id, token);
-          state.serviceStates[id] = res;
-          renderServices();
-          closeModal(true);
-          toast(`${svc.name}已连接`);
-        } catch (err) {
-          setModalStatus(errorMessage(err), "error");
-          btn.disabled = false;
-          btn.textContent = "验证并连接";
-        } finally {
-          state.busy = false;
-        }
-      });
-      setTimeout(() => $("#token-input")?.focus(), 40);
-      return;
-    }
-
-    if (id === "shuiyuan") {
-      openModal({
-        title: `连接 ${svc.name}`,
-        subtitle: "仅申请只读权限；授权密钥通过一次性 RSA 密钥对在本地解密",
-        bodyHTML: `
-          <form id="shuiyuan-form" class="step-guide">
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">1</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">确认社区条款</div>
-                <label class="checkbox-row">
-                  <input id="shuiyuan-tos" type="checkbox" />
-                  <span>我已阅读 <button id="btn-open-tos" class="link-btn" type="button">水源社区服务条款</button>，了解非官方客户端须遵守社区许可要求。</span>
-                </label>
-              </div>
-            </div>
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">2</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">生成一次性授权页</div>
-                <p class="step-desc">点击下方按钮打开浏览器授权页，在水源页面点击「授权」后，复制页面返回的密文。</p>
-                <button id="btn-start-shuiyuan" class="btn btn-secondary btn-sm" type="button" disabled>打开水源社区授权页 ↗</button>
-              </div>
-            </div>
-            <div class="step-item">
-              <div class="step-rail"><span class="step-num">3</span><span class="step-line"></span></div>
-              <div class="step-content">
-                <div class="step-title">粘贴授权密文</div>
-                <textarea id="shuiyuan-cipher" class="textarea" placeholder="把水源页面返回的完整授权密文粘贴到这里" spellcheck="false"></textarea>
-              </div>
-            </div>
-          </form>
-          <div id="modal-status" class="form-status hidden"></div>
-        `,
-        footerHTML: `
-          <button class="btn btn-secondary" type="button" data-modal-cancel>取消</button>
-          <button id="btn-submit-shuiyuan" class="btn btn-primary" type="submit" form="shuiyuan-form" disabled>验证并连接</button>
-        `,
-      });
-
-      let authStarted = false;
-      const syncShuiyuanButtons = () => {
-        const agreed = $("#shuiyuan-tos").checked;
-        $("#btn-start-shuiyuan").disabled = !agreed || state.busy;
-        $("#btn-submit-shuiyuan").disabled = !agreed || !authStarted || state.busy;
-      };
-      $("#shuiyuan-tos").addEventListener("change", syncShuiyuanButtons);
-      $("#btn-open-tos").addEventListener("click", () => {
-        void api.call("OpenExternal", "https://shuiyuan.sjtu.edu.cn/tos").catch((err) => toast(errorMessage(err)));
-      });
-      $("#btn-start-shuiyuan").addEventListener("click", async () => {
-        try {
-          await api.call("StartShuiyuanAuth");
-          authStarted = true;
-          syncShuiyuanButtons();
-          setModalStatus("已在浏览器中打开水源授权页。完成授权后，请复制返回的密文粘贴到第 3 步。", "info");
-          $("#shuiyuan-cipher").focus();
-        } catch (err) {
-          setModalStatus(errorMessage(err), "error");
-        }
-      });
-      $("#shuiyuan-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (state.busy) return;
-        const cipher = $("#shuiyuan-cipher").value.trim();
-        if (!cipher) {
-          setModalStatus("请先粘贴水源授权页返回的密文。", "error");
-          return;
-        }
-        state.busy = true;
-        syncShuiyuanButtons();
-        $("#btn-submit-shuiyuan").textContent = "验证中…";
-        setModalStatus("正在解密并验证只读权限…", "info");
-        try {
-          const res = await api.call("CompleteShuiyuanAuth", cipher);
-          state.serviceStates.shuiyuan = res;
-          renderServices();
-          closeModal(true);
-          toast("水源社区已连接");
-        } catch (err) {
-          setModalStatus(errorMessage(err), "error");
-          $("#btn-submit-shuiyuan").textContent = "验证并连接";
-        } finally {
-          state.busy = false;
-          syncShuiyuanButtons();
-        }
-      });
-      return;
-    }
-
-    if (id === "mail") {
-      openModal({
-        title: `连接 ${svc.name}`,
-        subtitle: "通过加密只读 IMAP 连接 imap.sjtu.edu.cn:993，不改变邮件已读状态",
-        bodyHTML: `
-          <form id="mail-form" class="field-group" style="gap: 14px;">
-            <div class="field-group">
-              <label class="field-label" for="mail-address">交大邮箱地址</label>
-              <input id="mail-address" class="input" type="email" placeholder="yourname@sjtu.edu.cn" autocomplete="username" spellcheck="false" />
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="mail-password">密码（若开启客户端专用密码，请填专用密码）</label>
-              <div class="password-wrap">
-                <input id="mail-password" class="input" type="password" placeholder="输入邮箱密码" autocomplete="current-password" />
-                <button id="btn-toggle-mail-pass" class="btn btn-secondary btn-sm" type="button">显示</button>
-              </div>
-            </div>
-          </form>
-          <div id="modal-status" class="form-status hidden"></div>
-        `,
-        footerHTML: `
-          <button class="btn btn-secondary" type="button" data-modal-cancel>取消</button>
-          <button id="btn-submit-mail" class="btn btn-primary" type="submit" form="mail-form">验证并连接</button>
-        `,
-      });
-
-      $("#btn-toggle-mail-pass").addEventListener("click", () => {
-        const inp = $("#mail-password");
-        const hidden = inp.type === "password";
-        inp.type = hidden ? "text" : "password";
-        $("#btn-toggle-mail-pass").textContent = hidden ? "隐藏" : "显示";
-      });
-      $("#mail-form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (state.busy) return;
-        const addr = $("#mail-address").value.trim();
-        const pass = $("#mail-password").value;
-        if (!addr || !pass) {
-          setModalStatus("请输入完整的 @sjtu.edu.cn 邮箱地址与密码。", "error");
-          return;
-        }
-        state.busy = true;
-        const btn = $("#btn-submit-mail");
-        btn.disabled = true;
-        btn.textContent = "验证中…";
-        setModalStatus("正在通过安全 IMAP 验证邮箱登录…", "info");
-        try {
-          const res = await api.call("LoginMail", addr, pass);
-          state.serviceStates.mail = res;
-          renderServices();
-          closeModal(true);
-          toast("交大邮箱已连接");
-        } catch (err) {
-          setModalStatus(errorMessage(err), "error");
-          btn.disabled = false;
-          btn.textContent = "验证并连接";
-        } finally {
-          state.busy = false;
-        }
-      });
-      setTimeout(() => $("#mail-address")?.focus(), 40);
-    }
-  }
-
-  function openManageModal(id) {
-    const svc = serviceMetaById(id);
-    if (!svc) return;
-    state.modalService = id;
-    const examplesHTML = (svc.examples || [])
-      .map(
-        (ex, idx) => `
-          <div class="example-row">
-            <span class="example-label">${esc(ex.label)}</span>
-            <span class="example-cmd">${esc(ex.command)}</span>
-            <button class="btn btn-secondary btn-sm" type="button" data-copy-ex="${idx}">复制</button>
-          </div>
-        `
-      )
-      .join("");
-
-    openModal({
-      title: svc.name,
-      subtitle: "常用命令行示例与本机凭据管理",
-      bodyHTML: `
-        <div class="field-group">
-          <div class="field-label">命令行快速验证</div>
-          <div class="example-list">${examplesHTML}</div>
-        </div>
-        <div id="modal-status" class="form-status hidden"></div>
-      `,
-      footerHTML: `
-        ${
-          id === "shuiyuan"
-            ? '<button id="btn-revoke-shuiyuan" class="btn btn-danger-ghost" type="button">撤销远端授权并退出</button>'
-            : ""
-        }
-        <button id="btn-disconnect" class="btn btn-danger-ghost" type="button">断开本地连接</button>
-        <button class="btn btn-secondary" type="button" data-modal-cancel>关闭</button>
-      `,
-    });
-
-    $$("[data-copy-ex]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const ex = svc.examples[Number(btn.dataset.copyEx)];
-        if (ex) void copyText(ex.command, `已复制：${ex.label}`);
-      });
-    });
-
-    const handleLogout = async (revoke) => {
-      if (state.busy) return;
-      state.busy = true;
-      setModalStatus(revoke ? "正在撤销水源远端授权并清除本地凭据…" : "正在清除本地凭据…", "info");
-      try {
-        await api.call("Logout", id, revoke);
-        state.serviceStates[id] = { id, state: "signed_out", message: "未连接" };
-        renderServices();
-        closeModal(true);
-        toast(revoke ? "已撤销水源社区远端授权并退出" : `${svc.name}已断开连接`);
-      } catch (err) {
-        setModalStatus(errorMessage(err), "error");
-      } finally {
-        state.busy = false;
-      }
-    };
-
-    $("#btn-disconnect").addEventListener("click", () => void handleLogout(false));
-    $("#btn-revoke-shuiyuan")?.addEventListener("click", () => void handleLogout(true));
-  }
-
-  /* Agents Tab */
+  /* ---- Agents View (Detected first, Undetected folded like Magpie) ---- */
   async function loadAgents() {
+    $("#btn-refresh").classList.add("spin");
     try {
       const list = await api.call("ListAgents");
       state.agents = list || [];
@@ -577,50 +379,69 @@
       }
       renderAgents();
     } catch (err) {
-      toast(errorMessage(err));
+      showStatus(errText(err), "err");
+    } finally {
+      $("#btn-refresh").classList.remove("spin");
     }
   }
 
+  function renderAgentRow(agent) {
+    const checked = state.selectedAgents.has(agent.name);
+    const out = state.importOutcomes[agent.name];
+    let indHTML = agent.detected
+      ? '<span class="ind ok"><span class="dot"></span><span>已检测</span></span>'
+      : '<span class="ind"><span class="dot"></span><span>未检测</span></span>';
+    if (out) {
+      indHTML = `<span class="ind ${out.ok ? "ok" : "warn"}"><span class="dot"></span><span>${esc(out.result)}</span></span>`;
+    }
+    const subHTML = out?.notice
+      ? `<div class="sub warn">${esc(out.notice)}</div>`
+      : `<div class="sub mono" title="${esc(agent.file)}">${esc(agent.file)}</div>`;
+
+    return `
+      <label class="row interactive agent-row">
+        <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} />
+        <div class="who">
+          <div class="name">${esc(agent.name)}</div>
+          ${subHTML}
+        </div>
+        ${indHTML}
+      </label>
+    `;
+  }
+
   function renderAgents() {
-    const container = $("#agents-list");
-    const detectedCount = state.agents.filter((a) => a.detected).length;
-    $("#nav-agents-badge").textContent = detectedCount > 0 ? `${detectedCount}` : "";
-    $("#btn-import-agents").disabled = state.selectedAgents.size === 0;
+    const detected = state.agents.filter((a) => a.detected);
+    const undetected = state.agents.filter((a) => !a.detected);
 
-    container.innerHTML = state.agents
-      .map((agent) => {
-        const checked = state.selectedAgents.has(agent.name);
-        const outcome = state.importOutcomes[agent.name];
-        let badge = agent.detected
-          ? '<span class="pill pill-ok">已检测</span>'
-          : '<span class="pill">未检测到目录</span>';
-        if (outcome) {
-          badge = `<span class="pill ${outcome.ok ? "pill-ok" : "pill-warn"}">${esc(outcome.result)}</span>`;
-        }
-        return `
-          <label class="agent-row">
-            <input type="checkbox" data-agent="${esc(agent.name)}" ${checked ? "checked" : ""} />
-            <div class="agent-info">
-              <div class="agent-head">
-                <span class="agent-name">${esc(agent.name)}</span>
-              </div>
-              <div class="agent-path" title="${esc(agent.file)}">${esc(agent.file)}</div>
-              ${outcome?.notice ? `<div class="agent-notice">${esc(outcome.notice)}</div>` : ""}
-            </div>
-            <div class="agent-status">${badge}</div>
-          </label>
-        `;
-      })
-      .join("");
+    $("#agents-summary").textContent = `已检测到 ${detected.length} 款客户端 · 共支持 ${state.agents.length} 款`;
+    const selCount = state.selectedAgents.size;
+    const importBtn = $("#btn-import-agents");
+    importBtn.disabled = selCount === 0;
+    importBtn.textContent = selCount > 0 ? `写入配置 (${selCount})` : "写入配置";
 
-    container.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-      cb.addEventListener("change", () => {
-        const name = cb.dataset.agent;
-        if (cb.checked) state.selectedAgents.add(name);
-        else state.selectedAgents.delete(name);
-        $("#btn-import-agents").disabled = state.selectedAgents.size === 0;
-      });
-    });
+    let html = "";
+    if (detected.length > 0) {
+      html += detected.map(renderAgentRow).join("");
+    } else if (undetected.length > 0 && !state.agentsFoldOpen) {
+      html += '<div class="empty-row">未在本机检测到常见 AI 客户端目录，可展开下方列表手动勾选或复制 JSON。</div>';
+    }
+
+    if (undetected.length > 0) {
+      html += `
+        <button type="button" class="fold-btn" id="btn-fold-agents" aria-expanded="${state.agentsFoldOpen}">
+          <span>${state.agentsFoldOpen ? "收起未检测到的客户端" : `显示其他 ${undetected.length} 款未检测到的客户端`}</span>
+          ${ICONS.chevDown}
+        </button>
+        <div class="fold-wrap ${state.agentsFoldOpen ? "open" : ""}">
+          <div class="fold-inner">
+            ${undetected.map(renderAgentRow).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    $("#agents-list").innerHTML = html;
   }
 
   async function importSelectedAgents() {
@@ -637,82 +458,69 @@
         if (item.ok) okCount++;
       }
       renderAgents();
-      toast(`已处理 ${outcomes.length} 个客户端（成功 ${okCount} 个）`);
+      showStatus(`已处理 ${outcomes.length} 个客户端（成功 ${okCount} 个）`, okCount === outcomes.length ? "ok" : "");
     } catch (err) {
-      toast(errorMessage(err));
-    } finally {
-      btn.textContent = "写入所选配置";
-      btn.disabled = state.selectedAgents.size === 0;
+      showStatus(errText(err), "err");
+      renderAgents();
     }
   }
 
-  /* Directory Tab */
+  /* ---- Directory View ---- */
   async function loadDirectory(query) {
     try {
       const items = await api.call("SearchDirectory", query || "");
       state.directoryItems = items || [];
       renderDirectory();
     } catch (err) {
-      toast(errorMessage(err));
+      showStatus(errText(err), "err");
     }
   }
 
   function renderDirectory() {
-    const grid = $("#directory-grid");
+    const list = $("#directory-list");
     if (state.directoryItems.length === 0) {
-      grid.innerHTML = '<div class="empty-state">未找到匹配的校园入口，清空关键词可查看全部。</div>';
+      list.innerHTML = '<div class="empty-row">未找到匹配的校园网址</div>';
       return;
     }
-    grid.innerHTML = state.directoryItems
+    list.innerHTML = state.directoryItems
       .map(
         (item) => `
-          <button class="directory-card" type="button" data-url="${esc(item.url)}">
-            <span class="directory-name">
-              <span>${esc(item.name)}</span>
-              <span class="directory-arrow">↗</span>
-            </span>
-            <span class="directory-url">${esc(item.url)}</span>
+          <button type="button" class="row interactive dir-row" data-open-url="${esc(item.url)}">
+            <span class="name">${esc(item.name)}</span>
+            <span class="dir-url">${esc(item.url.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
+            <span class="dir-ext" aria-hidden="true">↗</span>
           </button>
         `
       )
       .join("");
-
-    grid.querySelectorAll(".directory-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        void api.call("OpenExternal", card.dataset.url).catch((err) => toast(errorMessage(err)));
-      });
-    });
   }
 
-  /* Doctor Tab */
+  /* ---- Doctor View ---- */
   async function loadDoctor() {
-    const btn = $("#btn-run-doctor");
-    btn.disabled = true;
-    btn.textContent = "检查中…";
+    $("#btn-refresh").classList.add("spin");
     try {
       state.doctorReport = await api.call("RunDoctor");
       renderDoctor();
     } catch (err) {
-      toast(errorMessage(err));
+      showStatus(errText(err), "err");
     } finally {
-      btn.disabled = false;
-      btn.textContent = "重新检查";
+      $("#btn-refresh").classList.remove("spin");
     }
   }
 
   function renderDoctor() {
-    const list = $("#doctor-checks");
     const checks = state.doctorReport?.checks || [];
-    list.innerHTML = checks
+    $("#doctor-checks").innerHTML = checks
       .map(
         (c) => `
-          <div class="doctor-item">
-            <div>
-              <div class="doctor-label">${esc(c.label)}</div>
-              <div class="doctor-msg">${esc(c.message)}</div>
+          <div class="row">
+            <div class="who">
+              <div class="name">${esc(c.label)}</div>
+              <div class="sub">${esc(c.message)}</div>
             </div>
-            <span class="pill ${c.ok ? "pill-ok" : "pill-danger"}">
-              <span class="pill-dot"></span>${c.ok ? "正常" : "异常"}
+            <span class="ind ${c.ok ? "ok" : "err"}">
+              <span class="dot"></span>
+              <span>${c.ok ? "正常" : "异常"}</span>
             </span>
           </div>
         `
@@ -720,27 +528,260 @@
       .join("");
   }
 
-  /* Event Wiring */
-  function bindStaticEvents() {
-    $$(".nav-item").forEach((btn) => {
+  /* ---- Service Action Handlers ---- */
+  async function runTeachingLogin() {
+    if (state.busyService) return;
+    state.busyService = "teaching";
+    state.serviceMsg.teaching = { tone: "info", text: "正在打开学校独立登录窗口…" };
+    renderServices();
+    try {
+      const res = await api.call("LoginTeaching");
+      state.serviceStates.teaching = res;
+      delete state.serviceMsg.teaching;
+      state.openService = null;
+      state.openServiceMode = "auto";
+      showStatus("教学信息服务网已连接", "ok");
+    } catch (err) {
+      state.serviceMsg.teaching = { tone: "err", text: errText(err) };
+    } finally {
+      state.busyService = null;
+      renderServices();
+    }
+  }
+
+  async function runTokenLogin(id) {
+    if (state.busyService) return;
+    const inp = $(`#in-token-${id}`);
+    const token = inp?.value.trim() || "";
+    if (!token) {
+      state.serviceMsg[id] = { tone: "err", text: "请先粘贴访问令牌" };
+      renderServices();
+      $(`#in-token-${id}`)?.focus();
+      return;
+    }
+    state.busyService = id;
+    state.serviceMsg[id] = { tone: "info", text: "正在在线校验并加密保存…" };
+    renderServices();
+    try {
+      const res = await api.call("LoginToken", id, token);
+      state.serviceStates[id] = res;
+      delete state.serviceMsg[id];
+      state.openService = null;
+      state.openServiceMode = "auto";
+      showStatus(`${id === "canvas" ? "Canvas" : "选课社区"}已连接`, "ok");
+    } catch (err) {
+      state.serviceMsg[id] = { tone: "err", text: errText(err) };
+    } finally {
+      state.busyService = null;
+      renderServices();
+    }
+  }
+
+  async function runShuiyuanStart() {
+    try {
+      await api.call("StartShuiyuanAuth");
+      state.shuiyuanStarted = true;
+      state.serviceMsg.shuiyuan = { tone: "info", text: "已在浏览器打开水源授权页，请复制返回密文粘贴到下方。" };
+      renderServices();
+      $("#in-sy-cipher")?.focus();
+    } catch (err) {
+      state.serviceMsg.shuiyuan = { tone: "err", text: errText(err) };
+      renderServices();
+    }
+  }
+
+  async function runShuiyuanComplete() {
+    if (state.busyService) return;
+    const cipher = $("#in-sy-cipher")?.value.trim() || "";
+    if (!cipher) {
+      state.serviceMsg.shuiyuan = { tone: "err", text: "请先粘贴水源授权密文" };
+      renderServices();
+      $("#in-sy-cipher")?.focus();
+      return;
+    }
+    state.busyService = "shuiyuan";
+    state.serviceMsg.shuiyuan = { tone: "info", text: "正在解密并验证只读权限…" };
+    renderServices();
+    try {
+      const res = await api.call("CompleteShuiyuanAuth", cipher);
+      state.serviceStates.shuiyuan = res;
+      state.shuiyuanStarted = false;
+      delete state.serviceMsg.shuiyuan;
+      state.openService = null;
+      state.openServiceMode = "auto";
+      showStatus("水源社区已连接", "ok");
+    } catch (err) {
+      state.serviceMsg.shuiyuan = { tone: "err", text: errText(err) };
+    } finally {
+      state.busyService = null;
+      renderServices();
+    }
+  }
+
+  async function runMailLogin() {
+    if (state.busyService) return;
+    const addr = $("#in-mail-addr")?.value.trim() || "";
+    const pass = $("#in-mail-pass")?.value || "";
+    if (!addr || !pass) {
+      state.serviceMsg.mail = { tone: "err", text: "请输入完整的 @sjtu.edu.cn 邮箱地址和密码" };
+      renderServices();
+      return;
+    }
+    state.busyService = "mail";
+    state.serviceMsg.mail = { tone: "info", text: "正在通过安全只读 IMAP 验证…" };
+    renderServices();
+    try {
+      const res = await api.call("LoginMail", addr, pass);
+      state.serviceStates.mail = res;
+      delete state.serviceMsg.mail;
+      state.openService = null;
+      state.openServiceMode = "auto";
+      showStatus("交大邮箱已连接", "ok");
+    } catch (err) {
+      state.serviceMsg.mail = { tone: "err", text: errText(err) };
+    } finally {
+      state.busyService = null;
+      renderServices();
+    }
+  }
+
+  async function runLogout(id, revoke) {
+    if (state.busyService) return;
+    state.busyService = id;
+    state.serviceMsg[id] = { tone: "info", text: revoke ? "正在撤销远端授权并清除本地凭据…" : "正在清除本地凭据…" };
+    renderServices();
+    try {
+      await api.call("Logout", id, revoke);
+      state.serviceStates[id] = { id, state: "signed_out", message: "未连接" };
+      delete state.serviceMsg[id];
+      state.openService = null;
+      state.openServiceMode = "auto";
+      showStatus(revoke ? "已撤销水源远端授权并退出" : "已断开本地连接", "ok");
+    } catch (err) {
+      state.serviceMsg[id] = { tone: "err", text: errText(err) };
+    } finally {
+      state.busyService = null;
+      renderServices();
+    }
+  }
+
+  /* ---- Global Event Delegation ---- */
+  function bindEvents() {
+    $$("#nav button[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
+    window.addEventListener("resize", () => positionThumb(true));
 
-    $("#btn-refresh-services").addEventListener("click", () => void refreshServices());
-    $("#btn-go-agents").addEventListener("click", () => switchTab("agents"));
-
-    $("#services-list").addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-action]");
-      if (!btn) return;
-      const { action, id } = btn.dataset;
-      if (action === "connect") openConnectModal(id);
-      else if (action === "manage") openManageModal(id);
+    $("#btn-theme").addEventListener("click", toggleTheme);
+    $("#btn-refresh").addEventListener("click", () => {
+      if (state.activeTab === "services") void refreshServices();
+      else if (state.activeTab === "agents") {
+        state.importOutcomes = {};
+        void loadAgents();
+      } else if (state.activeTab === "directory") {
+        void loadDirectory($("#directory-search").value);
+      } else if (state.activeTab === "doctor") {
+        void loadDoctor();
+      }
     });
 
-    $("#btn-refresh-agents").addEventListener("click", () => {
-      state.importOutcomes = {};
-      void loadAgents();
+    $("#btn-jump-agents").addEventListener("click", () => switchTab("agents"));
+
+    // Services list delegation
+    const svcList = $("#services-list");
+    svcList.addEventListener("click", (e) => {
+      const openUrlBtn = e.target.closest("[data-open-url]");
+      if (openUrlBtn) {
+        void api.call("OpenExternal", openUrlBtn.dataset.openUrl).catch((err) => showStatus(errText(err), "err"));
+        return;
+      }
+
+      const eyeBtn = e.target.closest("[data-toggle-pass]");
+      if (eyeBtn) {
+        const inp = $(`#${eyeBtn.dataset.togglePass}`);
+        if (inp) inp.type = inp.type === "password" ? "text" : "password";
+        return;
+      }
+
+      const copyEx = e.target.closest("[data-copy-ex]");
+      if (copyEx) {
+        const [sid, idx] = copyEx.dataset.copyEx.split(":");
+        const svc = (state.meta?.services || []).find((s) => s.id === sid);
+        const ex = svc?.examples?.[Number(idx)];
+        if (ex) void copyText(ex.command, `已复制：${ex.label}`);
+        return;
+      }
+
+      const syStart = e.target.closest("#btn-sy-start");
+      if (syStart) {
+        void runShuiyuanStart();
+        return;
+      }
+
+      const edBtn = e.target.closest("[data-ed-action]");
+      if (edBtn) {
+        const { edAction, id } = edBtn.dataset;
+        if (edAction === "reconnect") {
+          state.openServiceMode = "connect";
+          delete state.serviceMsg[id];
+          renderServices();
+          focusOpenEditorInput();
+        } else if (edAction === "back-manage") {
+          state.openServiceMode = "auto";
+          delete state.serviceMsg[id];
+          renderServices();
+        } else if (edAction === "login-teaching") {
+          void runTeachingLogin();
+        } else if (edAction === "logout") {
+          void runLogout(id, false);
+        } else if (edAction === "revoke") {
+          void runLogout(id, true);
+        }
+        return;
+      }
+
+      const row = e.target.closest("[data-svc-row]");
+      if (row) {
+        toggleServiceRow(row.dataset.svcRow);
+      }
     });
+
+    svcList.addEventListener("change", (e) => {
+      if (e.target.id === "in-sy-tos") {
+        state.shuiyuanAgreed = e.target.checked;
+        const startBtn = $("#btn-sy-start");
+        const submitBtn = $("#btn-sy-submit");
+        if (startBtn) startBtn.disabled = !state.shuiyuanAgreed || state.busyService === "shuiyuan";
+        if (submitBtn) submitBtn.disabled = !state.shuiyuanAgreed || !state.shuiyuanStarted || state.busyService === "shuiyuan";
+      }
+    });
+
+    svcList.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const form = e.target;
+      if (form.dataset.tokenForm) void runTokenLogin(form.dataset.tokenForm);
+      else if (form.hasAttribute("data-shuiyuan-form")) void runShuiyuanComplete();
+      else if (form.hasAttribute("data-mail-form")) void runMailLogin();
+    });
+
+    // Agents list delegation
+    $("#agents-list").addEventListener("click", (e) => {
+      if (e.target.closest("#btn-fold-agents")) {
+        state.agentsFoldOpen = !state.agentsFoldOpen;
+        renderAgents();
+      }
+    });
+    $("#agents-list").addEventListener("change", (e) => {
+      const cb = e.target.closest('input[type="checkbox"][data-agent]');
+      if (!cb) return;
+      if (cb.checked) state.selectedAgents.add(cb.dataset.agent);
+      else state.selectedAgents.delete(cb.dataset.agent);
+      const n = state.selectedAgents.size;
+      const btn = $("#btn-import-agents");
+      btn.disabled = n === 0;
+      btn.textContent = n > 0 ? `写入配置 (${n})` : "写入配置";
+    });
+
     $("#btn-select-detected").addEventListener("click", () => {
       state.selectedAgents.clear();
       state.agents.filter((a) => a.detected).forEach((a) => state.selectedAgents.add(a.name));
@@ -748,61 +789,78 @@
     });
     $("#btn-import-agents").addEventListener("click", () => void importSelectedAgents());
     $("#btn-copy-snippet").addEventListener("click", () => {
-      if (state.meta?.configSnippet) void copyText(state.meta.configSnippet, "已复制通用 MCP 配置");
+      if (state.meta?.configSnippet) void copyText(state.meta.configSnippet, "已复制 JSON 配置");
     });
 
+    // Directory
     const searchInput = $("#directory-search");
     const clearBtn = $("#btn-clear-search");
     searchInput.addEventListener("input", () => {
-      const q = searchInput.value;
-      clearBtn.classList.toggle("hidden", !q);
-      void loadDirectory(q);
+      clearBtn.hidden = !searchInput.value;
+      void loadDirectory(searchInput.value);
     });
     clearBtn.addEventListener("click", () => {
       searchInput.value = "";
-      clearBtn.classList.add("hidden");
+      clearBtn.hidden = true;
       void loadDirectory("");
       searchInput.focus();
     });
-
-    $("#btn-run-doctor").addEventListener("click", () => void loadDoctor());
-
-    $("#btn-modal-close").addEventListener("click", () => closeModal());
-    $("#modal-backdrop").addEventListener("click", (e) => {
-      if (e.target.id === "modal-backdrop" || e.target.closest("[data-modal-cancel]")) {
-        closeModal();
-      }
+    $("#directory-list").addEventListener("click", (e) => {
+      const row = e.target.closest("[data-open-url]");
+      if (row) void api.call("OpenExternal", row.dataset.openUrl).catch((err) => showStatus(errText(err), "err"));
     });
+
+    // Doctor
+    $("#btn-run-doctor").addEventListener("click", () => void loadDoctor());
+    $("#doctor-meta").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-copy-el]");
+      if (!btn) return;
+      const target = $(`#${btn.dataset.copyEl}`);
+      if (target?.textContent) void copyText(target.textContent, "已复制");
+    });
+
+    // Esc folds open service editor
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("#modal-backdrop").classList.contains("hidden")) {
-        e.preventDefault();
-        closeModal();
+      if (e.key === "Escape" && state.openService && !state.busyService) {
+        state.openService = null;
+        state.openServiceMode = "auto";
+        renderServices();
       }
     });
 
     api.on("sjtu:login-progress", (ev) => {
-      if (state.modalService === "teaching" && ev?.message) {
-        setModalStatus(ev.message, "info");
+      if (ev?.message) {
+        state.serviceMsg.teaching = { tone: "info", text: ev.message };
+        if (state.openService === "teaching") {
+          const box = $('.editor[data-editor="teaching"] .ed-msg');
+          if (box) {
+            box.textContent = ev.message;
+            box.className = "ed-msg info";
+          } else {
+            renderServices();
+          }
+        }
       }
     });
   }
 
   async function init() {
-    bindStaticEvents();
+    initTheme();
+    bindEvents();
     try {
       const meta = await api.call("Meta");
       state.meta = meta;
-      $("#app-version").textContent = `v${meta.version}`;
+      $("#app-version").textContent = meta.version;
       $("#config-snippet").textContent = meta.configSnippet || "";
       $("#meta-command").textContent = meta.command || "";
       $("#meta-mcp-cmd").textContent = `${meta.command || "sjtu-mcp"} ${(meta.args || ["mcp"]).join(" ")}`;
       $("#meta-data-home").textContent = meta.dataHome || "";
 
-      switchTab(meta.initialTab || "services");
+      switchTab(meta.initialTab || "services", true);
       void refreshServices();
       void loadAgents();
     } catch (err) {
-      toast(errorMessage(err));
+      showStatus(errText(err), "err");
     }
   }
 
