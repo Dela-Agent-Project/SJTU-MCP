@@ -10,7 +10,7 @@ if (!theme.test(source) || !source.includes("currentColor")) {
 const wheel = source.replace(/<svg\b/, '<svg width="1024" height="1024"');
 const ink = wheel.replaceAll("currentColor", "#171717");
 const white = wheel.replaceAll("currentColor", "#f4f4f6");
-const title = "<title>sjtu-mcp</title>";
+const title = "<title>SJTU-MCP</title>";
 const tile = `<defs>
     <linearGradient id="graphite" x1="25%" y1="0%" x2="75%" y2="100%">
       <stop stop-color="#60697c"/>

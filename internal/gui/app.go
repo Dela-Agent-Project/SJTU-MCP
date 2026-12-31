@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
@@ -36,7 +37,7 @@ func init() {
 
 func mainWindowOptions() mygo.WindowOptions {
 	return mygo.WindowOptions{
-		Title:           "sjtu-mcp",
+		Title:           core.DisplayName,
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  60, // 48 CSS pixels at the default 125% zoom.
 		Width:           840,

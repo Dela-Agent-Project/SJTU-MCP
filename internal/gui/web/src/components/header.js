@@ -1,5 +1,5 @@
 // The main window's title bar shares one row with navigation and utilities.
-import { $, $$ } from "../utils/dom.js";
+import { $, $$, esc } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 
 const TABS = [
@@ -16,7 +16,7 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
   host.innerHTML = `
     <div class="brand">
       <span class="logo" aria-hidden="true">${ICONS.brand}</span>
-      <span class="brand-name">sjtu-mcp</span>
+      <span class="brand-name">${esc(document.title)}</span>
     </div>
 
     <nav class="seg" id="nav" role="tablist" aria-label="主导航">

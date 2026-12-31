@@ -1,4 +1,4 @@
-name: Release sjtu-mcp
+name: Release SJTU-MCP
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing version tag to publish (for example, v0.100.1)'
+        description: 'Existing version tag to publish (for example, v1.0.0)'
         required: true
         type: string
 
@@ -178,5 +178,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "sjtu-mcp ${TAG}" --generate-notes
+            gh release create "$TAG" dist/* --title "SJTU-MCP ${TAG}" --generate-notes
           fi

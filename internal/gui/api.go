@@ -150,7 +150,7 @@ func (a *API) Meta() AppMeta {
 	}
 	dataHome, _ := a.svc.Store.DataHome()
 	return AppMeta{
-		Name:           core.AppName,
+		Name:           core.DisplayName,
 		Version:        core.Version,
 		OS:             runtime.GOOS,
 		Arch:           runtime.GOARCH,

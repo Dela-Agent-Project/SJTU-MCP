@@ -104,8 +104,7 @@
 }
 
 .seg button.on {
-  color: var(--fg);
-  font-weight: 600;
+  color: var(--accent);
 }
 
 .seg button:focus-visible {

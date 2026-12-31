@@ -1,20 +1,18 @@
 <div align="center">
 
+<img src="internal/gui/icon.png" width="96" height="96" alt="SJTU-MCP" />
+
 # SJTU-MCP
 
-**上海交通大学校园服务本地 MCP Server、桌面控制台与命令行工具（非官方）**
-
-一个程序包含桌面界面、命令行和 MCP Server，无需安装 Node.js。各项校园服务在本机登录一次，多个 Agent 就能共用。
-
-[官网与下载](https://sjtumcp.changyo.me) · [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases)
+**上海交通大学校园服务本地 MCP Server 与命令行工具（非官方）**
 
 </div>
 
 ---
 
-## 能做什么
+## 能力概览
 
-`sjtu-mcp` 提供 31 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
+SJTU-MCP 提供 31 个 MCP 工具。在「校园服务」中展开任一服务，即可查看对应的工具和说明。
 
 | 服务 | 能力概览 | 登录方式 |
 | --- | --- | --- |
@@ -44,12 +42,6 @@
 支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。
 
 「写入配置」默认使用本机安装路径，保留已有的同名配置。手动接入其他客户端时，运行 `sjtu-mcp config` 获取 JSON 配置。
-
-### 试着问 Agent
-
-- “帮我看看明天有哪些课，在哪个教室？”
-- “查一下这学期 Canvas 上还有哪些没交的作业。”
-- “搜一下交大邮箱里最近一周关于期末的未读邮件。”
 
 ---
 

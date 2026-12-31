@@ -109,7 +109,6 @@ function renderGeneralTab(meta) {
   }).join("");
 
   const versionLine = meta ? `版本 ${meta.version} · ${meta.os}/${meta.arch}` : "版本信息加载中…";
-  const modifier = meta?.os === "darwin" ? "⌘" : "Ctrl";
   const updateMsg = state.updateInfo?.message
     ? `<div class="update-hint ${state.updateInfo.available ? "avail" : ""}">${esc(state.updateInfo.message)}</div>`
     : "";
@@ -124,7 +123,6 @@ function renderGeneralTab(meta) {
       <div class="row pref-row">
         <div class="who">
           <div class="name">外观模式</div>
-          <div class="sub">浅色、深色或跟随系统</div>
         </div>
         <div class="choice-seg" role="group" aria-label="外观模式">${themeButtons}</div>
       </div>
@@ -132,7 +130,6 @@ function renderGeneralTab(meta) {
       <div class="row pref-row">
         <div class="who">
           <div class="name">强调色</div>
-          <div class="sub">用于主按钮、链接与焦点状态</div>
         </div>
         <div class="accent-pick" role="group" aria-label="强调色">${accentSwatches}</div>
       </div>
@@ -140,7 +137,6 @@ function renderGeneralTab(meta) {
       <div class="row pref-row">
         <div class="who">
           <div class="name">界面缩放</div>
-          <div class="sub"><kbd>${modifier}</kbd> <kbd>+</kbd> / <kbd>−</kbd> 调整，<kbd>${modifier}</kbd> <kbd>0</kbd> 重置</div>
         </div>
         <div class="choice-seg zoom-pick" role="group" aria-label="界面缩放">${zoomButtons}</div>
       </div>
@@ -150,7 +146,7 @@ function renderGeneralTab(meta) {
     <div class="list">
       <div class="row pref-row">
         <div class="who">
-          <div class="name">sjtu-mcp</div>
+          <div class="name">${esc(meta?.name || document.title)}</div>
           <div class="sub" id="about-version">${esc(versionLine)}</div>
           ${updateMsg}
         </div>
@@ -194,7 +190,7 @@ function renderGeneralTab(meta) {
         </span>
         <div class="who">
           <div class="name">Dela</div>
-          <div class="sub">专为交大在校生打造的开源桌面 Agent · dela.changyo.me</div>
+          <div class="sub">专为交大在校生打造的开源桌面 Agent</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-dela" title="在默认浏览器打开 Dela 官网">
           ${ICONS.globe}<span>访问官网</span>

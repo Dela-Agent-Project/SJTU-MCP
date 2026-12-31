@@ -1,4 +1,4 @@
-name: Check sjtu-mcp
+name: Check SJTU-MCP
 
 on: [push, pull_request]
 

@@ -28,6 +28,7 @@ func errResult(err error) (*mcp.CallToolResult, error) {
 func NewServer(svc *services.Client) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    core.AppName,
+		Title:   core.DisplayName,
 		Version: core.Version,
 	}, nil)
 
@@ -58,7 +59,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_sjtu_timetable",
 		Title:       "交大本科课表",
-		Description: "仅在用户希望查询本人本科课表时调用。向教学信息服务网实时查询，返回课程、教师、时间和地点。可按学期、周次、星期或上海日期筛选。需要先在本机打开 sjtu-mcp 或运行 login。请勿要求用户在对话中提供密码或 Cookie。",
+		Description: "仅在用户希望查询本人本科课表时调用。向教学信息服务网实时查询，返回课程、教师、时间和地点。可按学期、周次、星期或上海日期筛选。需要先在本机打开 SJTU-MCP 或运行 sjtu-mcp login。请勿要求用户在对话中提供密码或 Cookie。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in timetableIn) (*mcp.CallToolResult, *services.Timetable, error) {
 		data, err := svc.FetchTimetable(ctx, services.TimetableQuery{
@@ -372,7 +373,7 @@ func NewServer(svc *services.Client) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "download_sjtu_mail_attachment",
 		Title:       "交大邮箱 · 下载附件",
-		Description: "仅在用户要求下载时，使用搜索结果中的邮件 id、同一 folder 和附件 part。将指定附件保存到本机 sjtu-mcp 的 downloads 目录，不打开文件、不覆盖已有文件。上限 50 MiB。",
+		Description: "仅在用户要求下载时，使用搜索结果中的邮件 id、同一 folder 和附件 part。将指定附件保存到本机 SJTU-MCP 的 downloads 目录，不打开文件、不覆盖已有文件。上限 50 MiB。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in mailDownloadIn) (*mcp.CallToolResult, any, error) {
 		data, text, err := svc.DownloadMailAttachment(ctx, in.ID, in.Folder, in.Part)

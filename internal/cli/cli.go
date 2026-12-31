@@ -59,7 +59,7 @@ func (ioCfg *IO) defaults() IO {
 
 // HelpText returns top-level CLI usage documentation.
 func HelpText() string {
-	return fmt.Sprintf(`sjtu-mcp %s  上海交通大学校园服务 · GUI + CLI + stdio MCP（非官方）
+	return fmt.Sprintf(`%s %s  上海交通大学校园服务 · GUI + CLI + stdio MCP（非官方）
 
   sjtu-mcp           直接运行打开桌面引导界面；管道连接时自动提供 stdio MCP 服务
   gui                打开桌面引导界面
@@ -100,7 +100,7 @@ func HelpText() string {
   -v, --version          查看版本
 
 官网与下载  https://sjtumcp.changyo.me
-请仅在学校官方页面或本机登录提示中输入凭据，勿将密码、密钥或 Cookie 发给助手。`, core.Version)
+请仅在学校官方页面或本机登录提示中输入凭据，勿将密码、密钥或 Cookie 发给助手。`, core.DisplayName, core.Version)
 }
 
 var (

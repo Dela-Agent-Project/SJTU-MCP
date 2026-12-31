@@ -10,10 +10,13 @@ import (
 	"slices"
 )
 
-const AppName = "sjtu-mcp"
+const (
+	AppName     = "sjtu-mcp" // Command and protocol identifier.
+	DisplayName = "SJTU-MCP"
+)
 
 // Version can be overridden at build time with -ldflags.
-var Version = "0.100.0"
+var Version = "1.0.0"
 
 // Service identifies one of the five campus services managed by sjtu-mcp.
 type Service string
@@ -117,9 +120,9 @@ const (
 func baseMessage(code FailureCode) string {
 	switch code {
 	case ErrSignedOut:
-		return "尚未登录。请打开 sjtu-mcp 界面或在终端运行 sjtu-mcp login。"
+		return "尚未登录。请打开 SJTU-MCP 界面或在终端运行 sjtu-mcp login。"
 	case ErrExpired:
-		return "登录已过期，需要重新登录。请打开 sjtu-mcp 界面或运行 sjtu-mcp login。"
+		return "登录已过期，需要重新登录。请打开 SJTU-MCP 界面或运行 sjtu-mcp login。"
 	case ErrChanged:
 		return "登录账号已切换或已退出。本次结果已丢弃，请重新查询。"
 	case ErrNetwork:
@@ -206,7 +209,7 @@ func NewFailure(code FailureCode, service ...Service) *Failure {
 		if code == ErrExpired {
 			stateText = "凭据无效或已过期"
 		}
-		msg = fmt.Sprintf("%s %s。请打开 sjtu-mcp 或运行 sjtu-mcp login %s。", ServiceNames[svc], stateText, svc)
+		msg = fmt.Sprintf("%s %s。请打开 SJTU-MCP 或运行 sjtu-mcp login %s。", ServiceNames[svc], stateText, svc)
 	}
 	return &Failure{Code: code, Message: msg}
 }

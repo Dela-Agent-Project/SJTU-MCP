@@ -66,7 +66,7 @@ func NewShuiyuanAuthorization() (*ShuiyuanChallenge, error) {
 
 	u, _ := url.Parse(shuiyuanOrigin + "/user-api-key/new")
 	q := url.Values{
-		"application_name": {core.AppName},
+		"application_name": {core.DisplayName},
 		"scopes":           {"read"},
 		"padding":          {"oaep"},
 		"client_id":        {clientID},

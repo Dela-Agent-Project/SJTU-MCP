@@ -314,6 +314,11 @@
   font-size: 12px;
 }
 
+.sub-tabs button.on {
+  color: var(--accent);
+  font-weight: 500;
+}
+
 .pref-row {
   min-height: 52px;
 }

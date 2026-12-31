@@ -78,6 +78,9 @@ func newTestAPI(t *testing.T, rt http.RoundTripper, tab string) *API {
 func TestAPIMetaAndMyGoBind(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
 	meta := api.Meta()
+	if meta.Name != "SJTU-MCP" || mainWindowOptions().Title != meta.Name {
+		t.Fatalf("unexpected app name %q or window title %q", meta.Name, mainWindowOptions().Title)
+	}
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
