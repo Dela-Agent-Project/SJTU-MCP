@@ -192,7 +192,7 @@ func PublicServices() []ServiceMeta {
 			Tools: []ToolMeta{
 				{Name: "list_sjtu_canteens", Description: "按校区或名称查食堂目录和餐厅编号。"},
 				{Name: "get_sjtu_dining_index", Description: "查食堂分区的餐次、就餐指数及统计时间，过期时不显示指数。"},
-				{Name: "compare_sjtu_dining_indices", Description: "比较 2 至 4 家食堂的分区就餐指数和统计时间。"},
+				{Name: "compare_sjtu_dining_indices", Description: "比较 2 至 4 家食堂的分区就餐指数和统计时间。至少两家有当前指数时列出指数最低的分区（含并列）。"},
 				{Name: "search_sjtu_dining_guide", Description: "在后勤指南里查各食堂的楼层、档口和常规时段，附指南发布日期。"},
 			},
 		},

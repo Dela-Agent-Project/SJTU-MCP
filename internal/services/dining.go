@@ -108,9 +108,17 @@ type DiningCompareQuery struct {
 	IDs []int `json:"ids" jsonschema:"从 list_sjtu_canteens 选取 2 至 4 个不同的餐厅编号，按输入顺序展示。注意核对校区。"`
 }
 
+type DiningChoice struct {
+	CanteenID int     `json:"canteenId"`
+	Area      string  `json:"area"`
+	Index     float64 `json:"diningIndex"`
+	AsOf      string  `json:"asOf"`
+}
+
 type DiningComparison struct {
 	Items       []*DiningResult `json:"items"`
 	Unavailable []Canteen       `json:"unavailable"`
+	Lowest      []DiningChoice  `json:"lowestIndexAreas,omitempty"`
 	WithIndex   int             `json:"canteensWithIndex"`
 	Note        string          `json:"note"`
 }
@@ -215,8 +223,30 @@ func (c *Client) CompareDiningIndices(ctx context.Context, q DiningCompareQuery)
 	if out.WithIndex < 2 {
 		out.Note += "当前数据不足以比较两家餐厅。"
 	}
+	if out.WithIndex >= 2 {
+		out.Lowest = lowestDiningAreas(out.Items)
+		lines = append(lines, "有数据的分区中，就餐指数最低："+FormatRows(out.Lowest, nil, func(it DiningChoice) string {
+			return fmt.Sprintf("[%d] %s  %.2f  统计于 %s", it.CanteenID, it.Area, it.Index, it.AsOf)
+		}))
+	}
 	out.Note += diningIndexNote
 	return out, out.Note + "\n\n" + strings.Join(lines, "\n\n"), nil
+}
+
+func lowestDiningAreas(items []*DiningResult) []DiningChoice {
+	var best []DiningChoice
+	for _, item := range items {
+		for _, area := range item.Items {
+			if area.Index == nil || len(best) > 0 && *area.Index > best[0].Index {
+				continue
+			}
+			if len(best) > 0 && *area.Index < best[0].Index {
+				best = best[:0]
+			}
+			best = append(best, DiningChoice{CanteenID: item.Canteen.ID, Area: area.Name, Index: *area.Index, AsOf: area.AsOf})
+		}
+	}
+	return best
 }
 
 const diningIndexNote = "餐次来自校方配置。仅显示本时段 10 分钟内的就餐指数，指数不能换算为空座数。"
