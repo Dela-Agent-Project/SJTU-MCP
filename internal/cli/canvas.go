@@ -30,6 +30,8 @@ var canvasCommand = serviceCommand{
     查询课程作业与提交状态
   canvas assignment --course 编号 --assignment 作业编号
     查看可读作业的提交方式、日期、要求、评分标准和说明中的文件编号，不读提交内容
+  canvas feedback --course 编号 --assignment 作业编号
+    查看本人这一份作业的提交状态、已公布评分、附件名和评语
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -78,7 +80,7 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 			return err
 		}
 		return writeOut(out, pf.bools["json"], data, text)
-	case "assignment":
+	case "assignment", "feedback":
 		pf, err := parseQueryFlags(rest, "course", "assignment")
 		if err != nil {
 			return err
@@ -91,7 +93,14 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 		if err != nil {
 			return err
 		}
-		data, text, err := client.GetCanvasAssignmentRequirements(ctx, canvas.CanvasRequirementsQuery{Course: course, Assignment: id})
+		q := canvas.CanvasAssignmentQuery{Course: course, Assignment: id}
+		var data any
+		var text string
+		if action == "feedback" {
+			data, text, err = client.GetCanvasAssignmentFeedback(ctx, q)
+		} else {
+			data, text, err = client.GetCanvasAssignmentRequirements(ctx, q)
+		}
 		if err != nil {
 			return err
 		}

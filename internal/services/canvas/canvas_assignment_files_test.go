@@ -35,7 +35,7 @@ func TestCanvasLinkedFilesStayInCourse(t *testing.T) {
 		}
 		return servicetest.JSON(200, `[{"id":6,"course_id":8,"published":true,"locked_for_user":false,"name":"题目","description":`+string(b)+`}]`), nil
 	})
-	got, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasRequirementsQuery{Course: 8, Assignment: 6})
+	got, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasAssignmentQuery{Course: 8, Assignment: 6})
 	if err != nil || calls != 1 || len(got.LinkedFiles) != 3 || got.MoreLinkedFiles {
 		t.Fatal(got, calls, err)
 	}

@@ -15,7 +15,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
 )
 
-type CanvasRequirementsQuery struct {
+type CanvasAssignmentQuery struct {
 	Course     int `json:"course" jsonschema:"Canvas 课程编号。"`
 	Assignment int `json:"assignment" jsonschema:"同一课程下 list_canvas_assignments 返回的作业 id。"`
 }
@@ -66,7 +66,7 @@ type rawCanvasRequirements struct {
 }
 
 // Use the caller's credential for both the assignment and any subsequent file checks.
-func (c *Client) canvasVisibleAssignment(ctx context.Context, token string, q CanvasRequirementsQuery) (*rawCanvasRequirements, error) {
+func (c *Client) canvasVisibleAssignment(ctx context.Context, token string, q CanvasAssignmentQuery) (*rawCanvasRequirements, error) {
 	// Canvas's single-assignment "show" action records a module read.
 	// Filter the list instead. Never request submissions or follow links.
 	target, _ := url.Parse(fmt.Sprintf("%scourses/%d/assignments", canvasAPI, q.Course))
@@ -94,7 +94,7 @@ func (c *Client) canvasVisibleAssignment(ctx context.Context, token string, q Ca
 	return r, nil
 }
 
-func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRequirementsQuery) (*CanvasRequirements, string, error) {
+func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasAssignmentQuery) (*CanvasRequirements, string, error) {
 	if q.Course <= 0 || q.Assignment <= 0 {
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}

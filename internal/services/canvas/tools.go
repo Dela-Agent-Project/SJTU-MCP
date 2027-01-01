@@ -26,6 +26,7 @@ func Meta() shared.ServiceMeta {
 			{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},
 			{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
 			{Name: "get_canvas_assignment_requirements", Description: "查看单份作业的提交方式、文件格式、开放与关闭时间、评分标准和说明中的课程文件编号。"},
+			{Name: "get_canvas_assignment_feedback", Description: "查看本人单份作业的提交状态、已公布评分、附件名和评语。"},
 			{Name: "list_canvas_assignment_grades", Description: "仅在你要求查分时，列出指定课程已向你公布的作业分数和等级。"},
 			{Name: "list_canvas_events", Description: "按日期查一门课的日历事件、时间和地点，可筛选标题和地点。"},
 			{Name: "list_canvas_quizzes", Description: "查经典测验安排、限时与尝试次数设置。不进入答题或读取试题。"},

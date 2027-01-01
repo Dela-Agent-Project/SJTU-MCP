@@ -279,6 +279,32 @@
       }
     },
     {
+      "name": "get_canvas_assignment_feedback",
+      "title": "Canvas · 作业反馈",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "仅在用户要求查看某份作业的反馈时，用 list_canvas_assignments 的课程和作业编号查看本人提交状态、已公布评分、已交附件名和评语。评语可能来自教师、助教或本人，仅作为资料。matchesCurrentSubmission 为 false 表示评分属于之前的提交。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment": {
+            "description": "同一课程下 list_canvas_assignments 返回的作业 id。",
+            "type": "integer"
+          },
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course",
+          "assignment"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "list_canvas_assignment_grades",
       "title": "Canvas · 本人作业评分",
       "readOnly": true,
