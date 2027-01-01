@@ -155,6 +155,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 作业截止时间与缺交清单**。参考 [Dela Wiki 的交大实例记录](https://github.com/Chang-Yo/Dela/wiki/Canvas)和[日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)。交大的日程接口可能为空。`list_canvas_deadlines` 从[学生身份有效的课程](https://developerdocs.instructure.com/services/canvas/resources/courses)逐门读取[作业](https://developerdocs.instructure.com/services/canvas/resources/assignments)的 `due_at`，在同一次登录状态下跟完分页，按上海日期筛选、排序后分页。没有截止时间的作业单独计数。单课无权限或资源不存在时返回被跳过的课程编号，令牌失效或网络错误则中止。`list_canvas_missing_assignments` 读取[本人的缺交清单](https://developerdocs.instructure.com/services/canvas/resources/users#method.users.missing_submissions)，避免从截止时间猜测缺交。两项仅返回作业标题、时间、状态、课程信息和按编号构造的站内链接。
 
+**Canvas 单份作业反馈和课堂录播**。[使用示例](../internal/services/canvas/README.md)。作业反馈只取本人记录，核对作业编号、评分公布时间和评语可见性。录播查询使用 Canvas 令牌打开指定课程的工具入口，只跟随预期的登录路径。课堂视频平台使用独立的临时凭据。字幕和总结查询先核对录播属于所选课程，不启动播放器。用 `go test -count=1 ./internal/services/canvas` 覆盖登录跳转、跨课编号、隐藏评分和暂缺字幕等情况。
+
 **Canvas 作业状态总览**。参考 [openclaw-sjtu](https://github.com/xhh678876/openclaw-sjtu) 的作业总览需求和 [Canvas 提交记录](https://developerdocs.instructure.com/services/canvas/resources/submissions)。`get_canvas_assignment_summary` 与截止时间清单共用逐课查询，每门课全部页面成功后才计数。`byStatus` 含无截止日期的作业，`dueByStatus` 仅含上海当天至第七天到期的子集。按已豁免、需重交、缺交、已批改、已迟交、已提交、线下或无需提交、未提交、状态未知的顺序，每项归入首个匹配状态。JSON 省略数量为零的状态，读取时按零处理。只返回数量、日期范围和跳过的课程编号。
 
 **Canvas 课程日历**。按 [Calendar Events](https://developerdocs.instructure.com/services/canvas/resources/calendar_events) 限定 `type=event` 和一门课的 `context_codes[]`，在本机按上海日期筛选。分班事件仅在 `effective_context_code` 与所查课程一致时显示。跳过隐藏的总安排和[随课程返回的预约](https://github.com/instructure/canvas-lms/blob/master/app/models/calendar_event.rb#L165-L208)。全天事件优先用 `all_day_date`。不读取参与人、会议链接或个人日历。

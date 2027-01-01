@@ -27,7 +27,7 @@
 | 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
 | **教务系统** `teaching` | 本科生和研究生按各自平台查课表和考试，教师查本人本科授课课表。三种身份均可查空档、导出课表日历。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
-| **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业反馈与评分、录播字幕与总结、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布、同学点评及本人点评与积分 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 按分类或标签查主题、搜索与分页读帖、查本人书签和通知 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
@@ -101,6 +101,17 @@
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
 只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
+
+</details>
+
+<details>
+<summary>Canvas 作业评语与课堂录播</summary>
+
+查「助教给这次作业留了什么评语」时，先用 `list_canvas_assignments` 找到作业，再用 `get_canvas_assignment_feedback` 查本人提交次数、附件名、可见文字评语和已公布给本人的评分。重新提交后，评分可能属于先前的版本。
+
+查「上周哪一节课讲了这个概念」时，先用 `list_canvas_videos` 找到录播，再用 `get_canvas_video_subtitles` 按关键词或时间段查字幕。用 `get_canvas_video_summary` 查平台生成的分段总结和知识点。平台可能暂时没有生成内容。查询不打开播放器，学校仍可能记录登录和访问。
+
+[查看查询示例和返回范围](internal/services/canvas/README.md)
 
 </details>
 
@@ -324,8 +335,8 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.2.2 --version       # 查看指定版本
-npx -y sjtu-mcp@1.2.2 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.3.0 --version       # 查看指定版本
+npx -y sjtu-mcp@1.3.0 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -477,6 +488,10 @@ sjtu-mcp canvas assignments --course 123   # 作业编号、要求摘要和提�
 sjtu-mcp canvas assignment --course 123 --assignment 456 --json  # 查看要求、评分标准和 linkedFiles
 sjtu-mcp canvas download --course 123 --assignment 456 --file 789 --confirm-save  # 确认后保存该作业链接的文件
 sjtu-mcp canvas grades --course 123 --query 期中  # 仅查本人已公布作业评分
+sjtu-mcp canvas feedback --course 123 --assignment 456  # 本人提交和评语
+sjtu-mcp canvas videos --course 123   # 查录播编号
+sjtu-mcp canvas subtitles --course 123 --recording 789 --query 线性变换
+sjtu-mcp canvas video-summary --course 123 --recording 789
 sjtu-mcp canvas summary               # 按状态统计，不列出作业名和分数。可加 --course 123
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
 sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，含已提交项

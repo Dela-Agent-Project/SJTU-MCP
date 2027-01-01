@@ -12,7 +12,7 @@
 sjtu-mcp canvas feedback --course 93095 --assignment 1001
 ```
 
-评语可能来自教师、助教或本人。最多显示 30 个附件名和 50 条文字评语。`matchesCurrentSubmission=false` 表示评分属于之前的提交，缺少分数不代表零分。程序不读取答案、预览或附件内容，不输出附件下载地址。
+评语可能来自教师、助教或本人。最多显示 30 个附件名和 50 条文字评语。`matchesCurrentSubmission=false` 表示评分属于之前的提交，缺少分数不代表零分。Canvas 的响应可能包含答案正文，程序不提取或返回答案，也不下载预览或附件，不输出附件下载地址。
 
 **课堂录播**
 
