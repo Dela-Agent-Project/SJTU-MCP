@@ -26,6 +26,7 @@ jobs:
     name: Build, upload to R2, and publish release
     outputs:
       commit: ${{ steps.checked.outputs.commit }}
+      published: ${{ steps.upload.outputs.published }}
     permissions:
       actions: read
       contents: write
@@ -166,43 +167,15 @@ jobs:
         run: npm install --global wrangler@4.177.0
 
       - name: Publish only the latest stable version to R2
+        id: upload
         if: ${{ !contains(env.TAG, '-') }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '70c8b3c50602125b730046fc0a60b0a6' }}
         run: |
           set -euo pipefail
-          : "${CLOUDFLARE_API_TOKEN:?Missing CLOUDFLARE_API_TOKEN secret}"
-          node scripts/r2-retention.mjs preflight
-          put_r2() {
-            local file="$1"
-            local content_type="$2"
-            local cache_control="$3"
-            local name
-            name="$(basename "$file")"
-            echo "Uploading ${R2_PREFIX}/${name}..."
-            wrangler r2 object put "${R2_BUCKET}/${R2_PREFIX}/${name}" \
-              --file "$file" \
-              --content-type "$content_type" \
-              --cache-control "$cache_control" \
-              --remote
-          }
-
-          for f in dist/*.exe; do
-            put_r2 "$f" "application/octet-stream" "public, max-age=31536000, immutable"
-          done
-          for f in dist/*.tar.gz; do
-            put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
-          done
-          # Make every signed archive available before publishing any pointer.
-          for f in "$RUNNER_TEMP"/updates/*.tar.gz; do
-            put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
-          done
-          for f in "$RUNNER_TEMP"/updates/update-*.json; do
-            put_r2 "$f" "application/json; charset=utf-8" "public, max-age=60"
-          done
-          put_r2 "dist/SHA256SUMS.txt" "text/plain; charset=utf-8" "public, max-age=60"
-          put_r2 "dist/latest.json" "application/json; charset=utf-8" "public, max-age=60"
+          node scripts/r2-upload.mjs
+          echo "published=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
         env:
@@ -280,7 +253,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Allow the previous 60-second manifests to expire
-        run: sleep 75
+        env:
+          PUBLISHED: ${{ needs.release.outputs.published }}
+        run: |
+          remaining=75
+          if [[ "$PUBLISHED" =~ ^[0-9]+$ ]]; then
+            remaining=$((PUBLISHED + 75 - $(date +%s)))
+          fi
+          if (( remaining > 0 )); then sleep "$remaining"; fi
       - name: Verify GitHub archives and prune older R2 packages
         env:
           GH_TOKEN: ${{ github.token }}

@@ -18,7 +18,7 @@ function compare(a, b) {
   return 0;
 }
 
-function packages(tag) {
+export function packages(tag) {
   const files = targets.map(target => {
     const name = `sjtu-mcp-${tag}-${target}`;
     return {
