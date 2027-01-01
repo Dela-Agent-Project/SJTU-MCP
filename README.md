@@ -26,7 +26,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 | 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
-| **教务系统** `teaching` | 本科生和研究生按各自平台查课表、空档和考试。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
+| **教务系统** `teaching` | 本科生和研究生按各自平台查课表和考试，教师查本人本科授课课表。三种身份均可查空档、导出课表日历。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
@@ -40,7 +40,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | --- | --- | --- |
 | 本科生 | `sjtu-mcp login` | 用[教学信息服务网](https://i.sjtu.edu.cn/)的个人课表验证，可使用 17 个工具 |
 | 研究生 | `sjtu-mcp login --role graduate` | 直接用[研究生应用管理平台](https://yjs.sjtu.edu.cn/)的个人课表验证，可查课表、查空档、导出课表和查考试，无需本科课表权限 |
-| 教师 | `sjtu-mcp login --role teacher` | 用教学信息服务网主页验证，可按学校授权使用 8 个通用工具。个人授课课表、监考和班级成绩尚未接入 |
+| 教师 | `sjtu-mcp login --role teacher` | 用教学信息服务网主页验证，可查本人本科授课课表和空档、导出课表日历，另可按学校授权使用 8 个通用工具。暂不支持研究生授课安排、监考和班级成绩 |
 
 教务系统只保留一份登录。新身份通过验证后才会替换原连接，取消或失败时沿用原连接。旧版「学生」或没有身份记录的连接默认按本科生查询。研究生请重新连接一次，此后查课表和考试都可省略 `--graduate`。其他服务的登录独立保留。
 
@@ -49,7 +49,11 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 课表和考试安排属于 `teaching`，查学校校历只需启用 `jwc`。
 
-`get_sjtu_timetable`、`list_sjtu_free_periods`、`export_sjtu_timetable_calendar` 和 `exam_schedule` 默认使用登录时选择的平台。保留本科生连接时，也可传 `graduate=true` 或在命令行加 `--graduate`，仅本次改查研究生平台。查询为空或无权限时不会自动切换平台。公开服务 `graduate` 用于查询研究生院通知和表格。
+`get_sjtu_timetable`、`list_sjtu_free_periods` 和 `export_sjtu_timetable_calendar` 按登录身份查询本人课表。学生查询 `exam_schedule` 时也默认使用登录时选择的平台。保留本科生连接时，可传 `graduate=true` 或在命令行加 `--graduate`，仅本次改查研究生平台。查询为空或无权限时不会自动切换平台。公开服务 `graduate` 用于查询研究生院通知和表格。
+
+**教师查课表**时，直接问“我这周要上哪些课”，或运行 `sjtu-mcp timetable --week current`。工具自动读取[教学信息服务网](https://i.sjtu.edu.cn/)「信息查询 → 个人课表查询」中的本人本科授课安排，无需提供工号。教师身份不支持 `--graduate`。
+
+查某一天、本周或下周的授课安排时，工具用内置校历核对教学周。若无法确认日期，空档查询和日历导出会暂停。此时仍可用 `sjtu-mcp timetable --semester 2026-2027-1` 查看整学期，或加 `--week 2` 查看第 2 周。实践课单列，不参与空档计算和日历导出。
 
 研究生课表按[研究生应用管理平台](https://yjs.sjtu.edu.cn/)的排课周次和首次上课日期计算。日期无法核对时，可用 `sjtu-mcp timetable --graduate --week 2` 查具体教学周，按日期查询和日历导出会暂停。非全日制等特殊安排请核对研究生院和院系通知。
 
@@ -419,12 +423,13 @@ sjtu-mcp guides search --query 保研    # 搜索两份学生社区目录，按�
 sjtu-mcp guides notes --query 高数     # 本地查高等数学笔记，不下载文件
 sjtu-mcp guides notes --category cs --query 数据结构
 sjtu-mcp guides search --source wiki --query "本科生 选课"
-sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
-sjtu-mcp timetable --graduate --week current  # 本周研究生课表
+sjtu-mcp timetable --today            # 按登录身份查今日课表，教师查本人本科授课安排
+sjtu-mcp timetable --week next        # 查看下周课表，也可用 --week 2 指定教学周
+sjtu-mcp timetable --graduate --week current  # 本周研究生课表（仅限学生）
 sjtu-mcp timetable --graduate --free --tomorrow  # 明天研究生课表的空档
 sjtu-mcp timetable --graduate --week all --export-ics  # 将研究生课表明文保存到本机
 sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
-sjtu-mcp timetable --free --tomorrow  # 查看明天本科课表未排课的节次
+sjtu-mcp timetable --free --tomorrow  # 按当前登录身份查看明天未排课的节次
 sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也支持 next 或教学周数
 sjtu-mcp timetable --date 2026-09-20   # 当天原记录和第 3 周周五参考课表分开显示
 sjtu-mcp timetable --semester 2026-2027-1 --week all --export-ics  # 按周次展开常规课表

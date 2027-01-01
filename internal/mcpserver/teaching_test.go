@@ -84,15 +84,12 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	inputs := map[string]map[string]any{
-		"get_sjtu_timetable":             {},
-		"list_sjtu_free_periods":         {"graduate": true},
-		"export_sjtu_timetable_calendar": {"week": "all", "confirmSave": true},
-		"exam_schedule":                  {},
-		"export_sjtu_exam_calendar":      {"confirmSave": true},
-		"grades":                         {},
-		"grade_details":                  {"semester": "2026-2027-1"},
-		"gpa":                            {"startSemester": "2025-2026-1", "endSemester": "2026-2027-1"},
-		"study_progress":                 {},
+		"exam_schedule":             {},
+		"export_sjtu_exam_calendar": {"confirmSave": true},
+		"grades":                    {},
+		"grade_details":             {"semester": "2026-2027-1"},
+		"gpa":                       {"startSemester": "2025-2026-1", "endSemester": "2026-2027-1"},
+		"study_progress":            {},
 	}
 	for name, input := range inputs {
 		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
@@ -104,6 +101,40 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 	graduateRes, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "exam_schedule", Arguments: map[string]any{"graduate": true}})
 	if err != nil || !graduateRes.IsError || !strings.Contains(graduateRes.Content[0].(*mcp.TextContent).Text, "教师") {
 		t.Fatalf("student-only graduate exams: %+v %v", graduateRes, err)
+	}
+	for _, tc := range []struct {
+		name  string
+		input map[string]any
+		want  string
+	}{
+		{"get_sjtu_timetable", map[string]any{"semester": "2026-2027-1"}, `"courseName":"算法"`},
+		{"list_sjtu_free_periods", map[string]any{"date": "2026-09-14"}, `"scheduled":1`},
+		{"export_sjtu_timetable_calendar", map[string]any{"semester": "2026-2027-1", "week": "all", "confirmSave": true}, `"events":2`},
+	} {
+		if !slices.Equal(services.TeachingToolRoles(tc.name), []string{core.RoleStudent, core.RoleGraduate, core.RoleTeacher}) {
+			t.Fatalf("teacher timetable unavailable: %s", tc.name)
+		}
+		tc.input["graduate"] = true
+		params := &mcp.CallToolParams{Name: tc.name, Arguments: tc.input}
+		res, err := client.CallTool(ctx, params)
+		if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "教师") {
+			t.Fatalf("graduate query with teacher role %s: %+v %v", tc.name, res, err)
+		}
+		delete(tc.input, "graduate")
+		mock.steps = []teachingStep{{
+			"POST /kbcx/jskbcx_cxJsKb1.html",
+			map[string]string{"gnmkdm": "N2150", "xnm": "2026", "xqm": "3"},
+			`{"kbList":[{"kcmc":"算法","xqj":"1","jc":"1-2节","zcd":"1-2周","jgh":"hiddenFixture"}]}`,
+		}}
+		res, err = client.CallTool(ctx, params)
+		if err != nil || res.IsError || len(mock.steps) != 0 {
+			t.Fatalf("teacher query %s: %+v %v", tc.name, res, err)
+		}
+		data, err := json.Marshal(res.StructuredContent)
+		body := res.Content[0].(*mcp.TextContent).Text
+		if err != nil || !strings.Contains(string(data), tc.want) || !strings.Contains(body, "教师") || strings.Contains(string(data)+body, "hiddenFixture") {
+			t.Fatalf("teacher result %s: %s %s %v", tc.name, data, body, err)
+		}
 	}
 	mock.steps = []teachingStep{{"POST /kckgl/kcdgwh_cxKcdgwhIndex.html", nil, `{"totalResult":0,"totalPage":0,"items":[]}`}}
 	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "syllabi", Arguments: map[string]any{"course": "CS01"}})

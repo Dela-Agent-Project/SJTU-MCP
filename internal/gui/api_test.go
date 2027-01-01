@@ -807,8 +807,10 @@ func runLiveWebViewSmoke() error {
 					const teacher = document.querySelector('[data-editor="teaching"]');
 					const visible = [...teacher.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
 					const teacherOK = selected('teacher') && !selected('student') &&
-						visible.length === 8 && visible.includes('syllabi') && !visible.includes('grades') &&
-						!visible.includes('get_sjtu_timetable') &&
+						visible.length === 11 && visible.includes('syllabi') && !visible.includes('grades') &&
+						visible.includes('get_sjtu_timetable') && visible.includes('list_sjtu_free_periods') &&
+						visible.includes('export_sjtu_timetable_calendar') && !visible.includes('exam_schedule') &&
+						teacher.querySelector('.ed-note').textContent.includes('本人本科授课课表') &&
 						teacher.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'teacher';
 					role('student').click();
 					const restored = selected('student') &&
@@ -866,6 +868,7 @@ func runLiveWebViewSmoke() error {
 					if (search('教务系统 研究生 考试').join() !== 'exam_schedule' ||
 						!hits.querySelector('dd')?.textContent.includes('本科生、研究生')) return false;
 					if (!search('教学信息服务网 教师 开课').includes('offerings')) return false;
+					if (!search('教师课表').includes('get_sjtu_timetable')) return false;
 					if (!search('Canvas 日历事件').includes('list_canvas_events')) return false;
 					if (!search('巴士 时刻表').includes('get_sjtu_bus_timetable') || !search('校园卡').includes('list_sjtu_it_guides')) return false;
 					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;

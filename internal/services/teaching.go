@@ -88,7 +88,7 @@ func (c *Client) withTeaching(ctx context.Context, query func(teachingSession) (
 }
 
 func studentOnlyError() error {
-	return teachingError(core.ErrDenied, "该查询仅支持学生个人数据。当前以教师身份连接，授课课表和班级成绩请在教学信息服务网查看。")
+	return teachingError(core.ErrDenied, "该查询仅支持学生个人数据。当前以教师身份连接，查询本人授课课表请使用 sjtu-mcp timetable。")
 }
 
 func (c *Client) withStudent(ctx context.Context, query func(teachingSession) (map[string]any, error)) (map[string]any, error) {

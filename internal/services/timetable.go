@@ -46,9 +46,9 @@ func CurrentSemester(t time.Time) string {
 	return fmt.Sprintf("%d-%d-%d", start, start+1, term)
 }
 
-// TimetableQuery defaults to the undergraduate portal, including when a day is empty.
+// The saved teaching role selects the personal timetable. Only students can opt into graduate schedules.
 type TimetableQuery struct {
-	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询。传 true 可指定研究生平台。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询，教师查本人授课安排。学生可传 true 指定研究生平台。"`
 	Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	Week     any    `json:"week,omitempty" jsonschema:"教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"`
 	Weekday  int    `json:"weekday,omitempty" jsonschema:"只看指定星期的课程。1 是周一，7 是周日。"`
@@ -82,7 +82,7 @@ type PracticeCourse struct {
 	Credits    string `json:"credits,omitempty"`
 }
 
-// Keep school-wide directions separate from the student's actual portal rows.
+// Keep school-wide directions separate from the actual portal rows.
 type TimetableAdjustment struct {
 	Note             string          `json:"note"`
 	URL              string          `json:"url"`
@@ -94,6 +94,7 @@ type TimetableAdjustment struct {
 
 // Timetable is the structured output of get_sjtu_timetable.
 type Timetable struct {
+	Teacher     bool                 `json:"teacher,omitempty"`
 	Graduate    bool                 `json:"graduate,omitempty"`
 	Semester    string               `json:"semester"`
 	Date        string               `json:"date,omitempty"`
@@ -234,6 +235,9 @@ type rawTimetableResp struct {
 }
 
 func fetchRawSchedule(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, semester string, week int) (*rawTimetableResp, error) {
+	if jar.Role == core.RoleTeacher {
+		return nil, studentOnlyError()
+	}
 	form, err := semesterForm(semester)
 	if err != nil {
 		return nil, err
@@ -322,8 +326,8 @@ func teachingMonday(days []rawCalendarDay) (time.Time, error) {
 
 // FetchTimetableWithJar queries the selected timetable using an explicit CookieJar.
 func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, q TimetableQuery, now time.Time) (*Timetable, error) {
-	if jar.Role == core.RoleTeacher {
-		return nil, studentOnlyError()
+	if jar.Role == core.RoleTeacher && q.Graduate {
+		return nil, teachingError(core.ErrDenied, "研究生个人课表仅支持学生身份。教师请去掉 graduate 或 --graduate 查询本人授课课表。")
 	}
 	v, err := validateTimetableQuery(q)
 	if err != nil {
@@ -370,11 +374,18 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 
 	week := v.weekNum
 	weekday := v.weekday
-	if jar.Role == core.RoleGraduate || q.Graduate {
-		return graduateTimetable(teachingSession{ctx, httpClient, jar}, Timetable{
-			Graduate: true, Semester: semester, Date: date, Week: week, Weekday: weekday,
+	graduate := jar.Role == core.RoleGraduate || q.Graduate
+	if jar.Role == core.RoleTeacher || graduate {
+		session := teachingSession{ctx, httpClient, jar}
+		tt := Timetable{
+			Teacher: jar.Role == core.RoleTeacher, Graduate: graduate,
+			Semester: semester, Date: date, Week: week, Weekday: weekday,
 			FetchedAt: now.UTC().Format(time.RFC3339), Items: []TimetableItem{}, Practice: []PracticeCourse{},
-		}, anchor)
+		}
+		if tt.Teacher {
+			return teacherTimetable(session, tt, anchor)
+		}
+		return graduateTimetable(session, tt, anchor)
 	}
 	firstWeek := week
 	if anchor != "" {
@@ -563,6 +574,16 @@ func dayLabel(day int) string {
 	return "周" + string(days[day-1])
 }
 
+func (tt *Timetable) title() string {
+	if tt.Teacher {
+		return "教师授课课表"
+	}
+	if tt.Graduate {
+		return "研究生课表"
+	}
+	return "本科课表"
+}
+
 // FormatTimetable formats a Timetable for human reading in CLI and MCP responses.
 func FormatTimetable(data *Timetable) string {
 	var header []string
@@ -580,17 +601,13 @@ func FormatTimetable(data *Timetable) string {
 	if data.Weekday != 0 {
 		header = append(header, dayLabel(data.Weekday))
 	}
-	title := "本科课表"
-	if data.Graduate {
-		title = "研究生课表"
-	}
-	header = append(header, fmt.Sprintf("%s · %d 条", title, len(data.Items)))
+	header = append(header, fmt.Sprintf("%s · %d 条", data.title(), len(data.Items)))
 
 	lines := []string{strings.Join(header, "  ")}
 	if a := data.Adjustment; a != nil {
 		lines = append(lines, "学校通知  "+a.Note, a.URL)
 		if a.ReferenceDate != "" {
-			ref := &Timetable{Graduate: data.Graduate, Semester: data.Semester, Date: a.ReferenceDate, Week: a.ReferenceWeek, Weekday: a.ReferenceWeekday, Items: a.Items}
+			ref := &Timetable{Teacher: data.Teacher, Graduate: data.Graduate, Semester: data.Semester, Date: a.ReferenceDate, Week: a.ReferenceWeek, Weekday: a.ReferenceWeekday, Items: a.Items}
 			lines = append(lines, "调课参考（原课表日期）", FormatTimetable(ref))
 		}
 		lines = append(lines, "当天原记录  "+data.Date)
@@ -617,6 +634,9 @@ func FormatTimetable(data *Timetable) string {
 		}
 		lines = append(lines, "  "+strings.Join(row, "  "))
 		var detail []string
+		if data.Teacher && item.ClassName != "" {
+			detail = append(detail, item.ClassName)
+		}
 		for _, v := range []string{item.Campus, item.Teacher, item.Weeks, item.CourseCode} {
 			if v != "" {
 				detail = append(detail, v)

@@ -71,12 +71,13 @@ func ClassTimes() (ClassTimesResult, string) {
 }
 
 type FreePeriodsQuery struct {
-	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询。传 true 可指定研究生平台。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询，教师查本人授课安排。学生可传 true 指定研究生平台。"`
 	Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow，省略为今天。"`
 	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 }
 
 type FreePeriodsResult struct {
+	Teacher            bool          `json:"teacher,omitempty"`
 	Graduate           bool          `json:"graduate,omitempty"`
 	Date               string        `json:"date"`
 	Semester           string        `json:"semester"`
@@ -99,14 +100,16 @@ func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeri
 		return nil, "", err
 	}
 	out := &FreePeriodsResult{
-		Graduate: tt.Graduate,
-		Date:     tt.Date, Semester: tt.Semester, Week: tt.Week, Weekday: tt.Weekday, Scheduled: len(tt.Items),
+		Teacher: tt.Teacher, Graduate: tt.Graduate,
+		Date: tt.Date, Semester: tt.Semester, Week: tt.Week, Weekday: tt.Weekday, Scheduled: len(tt.Items),
 		Items: []PeriodBlock{}, URL: classTimesURL,
-		Note: "仅列本人本科课表第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。",
+		Note: "仅列本人" + tt.title() + "第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。",
 	}
 	if tt.Graduate {
 		out.URL = "https://www.gs.sjtu.edu.cn/post/detail/Z3MzNjY"
-		out.Note = "仅列本人研究生课表第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。"
+	}
+	if tt.Teacher {
+		out.Note += "不含监考及研究生教学安排。"
 	}
 	var busy [14]bool
 	mark := func(date string, items []TimetableItem) error {
