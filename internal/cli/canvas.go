@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"io"
+	"strconv"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
@@ -11,10 +12,16 @@ import (
 
 var canvasCommand = serviceCommand{
 	name:    "canvas",
-	summary: "查课程、作业、测验安排、章节、公告和文件",
+	summary: "查课程、作业、测验、课件和录播",
 	help: `sjtu-mcp login canvas  连接服务
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
     列出本人可见的 Canvas 课程
+  canvas videos --course 编号 [--date YYYY-MM-DD] [--page 页码] [--limit 条数]
+    列出可访问的课堂录播、教师、教室与录播编号
+  canvas subtitles --course 编号 --recording 录播编号 [--query 关键词] [--start-sec 秒] [--end-sec 秒] [--page 页码] [--limit 条数]
+    分页查看课堂视频平台转写的字幕
+  canvas video-summary --course 编号 --recording 录播编号
+    查看课堂视频平台生成的分段总结与知识点大纲
   canvas syllabus --course 编号
     查看大纲文字，图片和附件请看原页
   canvas groups --course 编号
@@ -184,8 +191,32 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 			return err
 		}
 		return writeOut(out, pf.bools["json"], data, text)
-	case "assignments", "grades", "announcements", "recent", "discussions", "folders", "files", "deadlines", "missing", "modules", "items", "pages", "quizzes", "events":
-		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines" || action == "events"}
+	case "video-summary":
+		pf, err := parseQueryFlags(rest, "course", "recording")
+		if err != nil {
+			return err
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		id, err := parsePosInt(pf.values["recording"])
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetCanvasVideoSummary(ctx, canvas.CanvasVideoQuery{Course: course, Recording: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "videos", "subtitles", "assignments", "grades", "announcements", "recent", "discussions", "folders", "files", "deadlines", "missing", "modules", "items", "pages", "quizzes", "events":
+		values := map[string]bool{"course": action != "recent", "query": action != "videos", "page": true, "limit": true, "days": action == "recent" || action == "deadlines" || action == "events"}
+		if action == "videos" {
+			values["date"] = true
+		}
+		if action == "subtitles" {
+			values["recording"], values["start-sec"], values["end-sec"] = true, true, true
+		}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
 		}
@@ -215,6 +246,23 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 		var data any
 		var text string
 		switch action {
+		case "videos":
+			data, text, err = client.ListCanvasVideos(ctx, canvas.CanvasVideosQuery{Course: course, Date: pf.values["date"], Page: page, Limit: limit})
+		case "subtitles":
+			id, parseErr := parsePosInt(pf.values["recording"])
+			if parseErr != nil {
+				return parseErr
+			}
+			sub := canvas.CanvasVideoSubtitlesQuery{CanvasVideoQuery: canvas.CanvasVideoQuery{Course: course, Recording: id}, Query: q.Query, Page: page, Limit: limit}
+			sub.StartSec, err = canvasSecondFlag(pf, "start-sec")
+			if err != nil {
+				return err
+			}
+			sub.EndSec, err = canvasSecondFlag(pf, "end-sec")
+			if err != nil {
+				return err
+			}
+			data, text, err = client.GetCanvasVideoSubtitles(ctx, sub)
 		case "assignments":
 			data, text, err = client.ListCanvasAssignments(ctx, q)
 		case "grades":
@@ -293,4 +341,17 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 	default:
 		return core.NewFailure(core.ErrUsage)
 	}
+}
+
+// Zero is a valid boundary, distinct from an omitted --end-sec.
+func canvasSecondFlag(pf parsedFlags, key string) (*int, error) {
+	raw, ok := pf.values[key]
+	if !ok {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || !digitsOnly.MatchString(raw) {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	return &n, nil
 }

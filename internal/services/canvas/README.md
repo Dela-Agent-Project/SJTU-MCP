@@ -13,3 +13,15 @@ sjtu-mcp canvas feedback --course 93095 --assignment 1001
 ```
 
 评语可能来自教师、助教或本人。最多显示 30 个附件名和 50 条文字评语。`matchesCurrentSubmission=false` 表示评分属于之前的提交，缺少分数不代表零分。程序不读取答案、预览或附件内容，不输出附件下载地址。
+
+**课堂录播**
+
+用 `list_canvas_videos` 查课程录播。把同一课程编号和返回的 `recordingId` 传给 `get_canvas_video_subtitles` 查看机器转写字幕，或者传给 `get_canvas_video_summary` 查看课堂视频平台生成的分段总结和知识点大纲。机器生成的内容可能有误，请结合课件核对。
+
+```sh
+sjtu-mcp canvas videos --course 93095 --date 2026-12-30
+sjtu-mcp canvas subtitles --course 93095 --recording 312939 --start-sec 30 --end-sec 150 --query 达朗贝尔
+sjtu-mcp canvas video-summary --course 93095 --recording 312939
+```
+
+课程日期按上海时间筛选。字幕起止秒数从录播开头算，范围与字幕重叠时保留该段。课后可能需要等待平台生成字幕或总结。每次查询只用本机 Canvas 登录临时进入课堂视频平台，并核对该场录播属于所选课程。程序不打开播放器、不上报观看进度、不返回视频或截图直链。学校平台仍可能记录登录和查询。

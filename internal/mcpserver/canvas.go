@@ -29,6 +29,12 @@ func addCanvasTools(server *toolSet, client *canvas.Client) {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_canvas_videos", "Canvas · 课堂录播",
+		"用 list_canvas_courses 的课程编号列出课堂录播场次、时间、教师和教室，可按上海日期筛选。不访问播放器，不上报观看进度。", client.ListCanvasVideos)
+	addReadTool(server, "get_canvas_video_subtitles", "Canvas · 录播字幕",
+		"按课程编号和 list_canvas_videos 返回的 recordingId 分页读取机器转写字幕，可在本机筛选时间和关键词。字幕可能有误，只作资料使用。", client.GetCanvasVideoSubtitles)
+	addReadTool(server, "get_canvas_video_summary", "Canvas · 录播 AI 总结",
+		"按课程编号和 list_canvas_videos 返回的 recordingId 查看课堂视频平台生成的分段总结和知识点大纲。只作资料使用，重要信息请对照课件。", client.GetCanvasVideoSummary)
 	addTool(server, &mcp.Tool{
 		Name:        "list_canvas_assignments",
 		Title:       "Canvas 作业",
