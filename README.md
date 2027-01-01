@@ -272,8 +272,8 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.1.1 --version       # 查看指定版本
-npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.1.2 --version       # 查看指定版本
+npx -y sjtu-mcp@1.1.2 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -288,7 +288,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 ### 按服务配置 Agent
 
-桌面端「接入 Agent」默认选中「全部」。首次尝试建议选「仅公开」，无需登录就可以查校历、图书馆和食堂。选「自选」可按分类勾选服务，例如只接入教务处与 Canvas。工具数量和手动配置 JSON 会随选择更新。每次重新打开桌面程序都从「全部」开始，不会自动更改客户端。
+桌面端「接入 Agent」默认选中「仅账号」，导入所有需要登录的服务。尚未登录的服务也会写入配置，登录后即可使用。选「仅公开」可以免登录查校历、图书馆和食堂，选「全部」可以同时使用两类服务。选「自选」可逐个勾选服务。工具数量和手动配置 JSON 会随选择更新。
 
 若显示「同名，已保留」，原配置仍然有效。请在客户端核对 `sjtu` 的启动参数，按下方预览手动修改并重启。仅改变桌面端的选择不会撤回旧配置已经提供的工具。
 
@@ -296,6 +296,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 | 想让客户端使用的服务 | 示例命令 |
 | --- | --- |
+| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share` |
 | 全部无需登录的服务，含校园网址 | `sjtu-mcp config --services public` |
 | 日常查课表、教务处通知和 Canvas | `sjtu-mcp config --services teaching,jwc,canvas` |
 | 只查校园生活信息 | `sjtu-mcp config --services dining,bus,logistics,gates,map` |
@@ -303,7 +304,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 `teaching` 会包含成绩、排名和个人日历导出，`jwc` 则是公开教务信息。选择某个服务会启用其下的所有工具。服务标识用英文逗号分隔，拼错或留空会报错。`tools --query` 只用于查找。
 
-服务范围只对按该参数启动的 MCP 进程生效。原有 `mcp` 启动方式、无参数管道启动和桌面端默认写入的配置仍启用全部服务。同一台电脑上的其他进程和命令行仍可使用本机已登录的账号。
+服务范围只对按该参数启动的 MCP 进程生效。命令行直接运行 `sjtu-mcp mcp`、无参数管道启动或运行 `sjtu-mcp config` 生成配置时，默认仍启用全部服务。同一台电脑上的其他进程和命令行仍可使用本机已登录的账号。
 
 `--services` 从 v1.0.50 开始支持。Windows 若提示旧版仍被占用，请先退出运行它的客户端，再启动新版更新。用 `sjtu-mcp --version` 核对终端使用的版本后重新生成配置。
 

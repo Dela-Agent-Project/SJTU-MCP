@@ -49,6 +49,7 @@ export function mountAgents() {
         </div>
         <div class="choice-seg" role="group" aria-label="选择工具范围">
           <button type="button" data-scope="all">全部</button>
+          <button type="button" data-scope="accounts">仅账号</button>
           <button type="button" data-scope="public">仅公开</button>
           <button type="button" data-scope="custom" aria-controls="scope-options">自选</button>
         </div>
@@ -160,8 +161,13 @@ function updateScope() {
   const publicServices = [...meta.publicServices, meta.directoryService];
   const all = [...publicServices, ...meta.services];
   const checked = new Set($$("#scope-options input:checked").map((input) => input.value));
-  const selected = mode === "all" ? all : mode === "public" ? publicServices : all.filter((s) => checked.has(s.id));
-  const scope = mode === "custom" ? selected.map((s) => s.id).join(",") : mode;
+  const selected = {
+    all,
+    accounts: meta.services,
+    public: publicServices,
+    custom: all.filter((s) => checked.has(s.id)),
+  }[mode];
+  const scope = mode === "all" || mode === "public" ? mode : selected.map((s) => s.id).join(",");
   const tools = selected.reduce((n, svc) => n + svc.tools.length, 0);
   const hasAccounts = meta.services.some((s) => selected.includes(s));
   $("#scope-count").textContent = `· ${selected.length} 个服务，${tools} 个工具`;

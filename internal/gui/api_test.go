@@ -159,7 +159,7 @@ func TestInstalledAgentCommand(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -593,6 +593,14 @@ func runLiveWebViewSmoke() error {
 					const args = () => JSON.parse(snippet.textContent).mcpServers.sjtu.args.join(' ');
 					const copy = document.querySelector('#btn-copy-snippet');
 					const write = document.querySelector('#btn-import-agents');
+					const accounts = [...document.querySelectorAll('#scope-options .scope-group')]
+						.find(group => group.querySelector('legend').textContent === '账号服务');
+					const ids = [...accounts.querySelectorAll('input')].map(input => input.value).join(',');
+					const onlyAccounts = () => args() === 'mcp --services ' + ids && snippet.dataset.scope === ids &&
+						document.querySelector('#agent-scope button.on[aria-pressed="true"]')?.dataset.scope === 'accounts' &&
+						document.querySelector('#scope-options').hidden && !copy.disabled;
+					if (!onlyAccounts() || !document.querySelector('#scope-note').textContent.includes('账号')) return false;
+					select('all');
 					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
 					const trae = ['Trae CN', 'Trae'].map(name => document.querySelector('input[data-agent="' + name + '"]'));
 					const warning = document.querySelector('#trae-scope-note');
@@ -635,7 +643,9 @@ func runLiveWebViewSmoke() error {
 					select('public');
 					if (args() !== 'mcp --services public' || !document.querySelector('#scope-options').hidden) return false;
 					select('all');
-					return args() === 'mcp' && snippet.dataset.scope === 'all';
+					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
+					select('accounts');
+					return onlyAccounts();
 				})()`)
 				if err != nil || scopeOK != true {
 					evalErr = fmt.Errorf("unexpected Agent tool selection: ok=%v error=%v", scopeOK, err)
