@@ -190,7 +190,11 @@ function updateScope() {
   const tools = selected.reduce((n, svc) => n + svc.tools.length, 0);
   const hasAccounts = meta.services.some((s) => selected.includes(s));
   $("#scope-count").textContent = `· ${selected.length} 个服务，${tools} 个工具`;
-  let note = hasAccounts ? "含所选已登录账号数据。" : "仅含无需登录的公开工具。";
+  const actions = [];
+  if (selected.some((s) => s.id === "share")) actions.push("花积分兑换资料");
+  if (selected.some((s) => s.id === "wj")) actions.push("发布问卷");
+  let note = hasAccounts ? "可使用所选账号权限。" : "仅含公开工具。";
+  if (actions.length) note = "可用账号直接" + actions.join("、") + "。";
   let snippet = meta.configSnippet;
   if (!scope) {
     snippet = "";
@@ -204,7 +208,7 @@ function updateScope() {
     snippet = JSON.stringify(config, null, 2);
   }
   $("#scope-note").textContent = snippet
-    ? note + "写入后重启客户端生效。"
+    ? note + "重启客户端生效。"
     : note;
   // Some Trae versions share a 40-tool limit across all MCP servers.
   $("#trae-scope-note").textContent = tools > 40

@@ -682,7 +682,15 @@ func runLiveWebViewSmoke() error {
 					const onlyAccounts = () => args() === 'mcp --services ' + ids && snippet.dataset.scope === ids &&
 						document.querySelector('#agent-scope button.on[aria-pressed="true"]')?.dataset.scope === 'accounts' &&
 						document.querySelector('#scope-options').hidden && !copy.disabled;
-					if (!onlyAccounts() || !document.querySelector('#scope-note').textContent.includes('账号')) return false;
+					const scopeNote = () => document.querySelector('#scope-note').textContent;
+					if (!onlyAccounts() || !['账号','花积分','发布问卷'].every(text => scopeNote().includes(text))) return false;
+					const toggle = document.querySelector('#btn-toggle-snippet');
+					const expanded = () => document.querySelector('#code-snippet-wrap').classList.contains('open');
+					if (expanded() || toggle.getAttribute('aria-expanded') !== 'false') return false;
+					toggle.click();
+					if (!expanded() || toggle.getAttribute('aria-expanded') !== 'true') return false;
+					toggle.click();
+					if (expanded() || !onlyAccounts()) return false;
 					select('all');
 					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
 					const trae = ['Trae CN', 'Trae'].map(name => document.querySelector('input[data-agent="' + name + '"]'));
@@ -698,6 +706,7 @@ func runLiveWebViewSmoke() error {
 					}
 					trae[0].click();
 					select('public');
+					if (scopeNote().includes('发布问卷') || scopeNote().includes('花积分')) return false;
 					if (args() !== 'mcp --services public' || snippet.dataset.scope !== 'public' || copy.disabled) return false;
 					// Both copy paths are stubbed. Never touch the user's clipboard.
 					const n = document.querySelectorAll('textarea').length;
@@ -775,6 +784,11 @@ func runLiveWebViewSmoke() error {
 					const editor = document.querySelector('[data-editor="' + id + '"]');
 					const button = editor.querySelector('[data-ed-action="login-jaccount"]');
 					const token = editor.querySelector('input[type="password"]');
+					const tools = editor.querySelector('.tool-list').closest('details');
+					if (!tools || tools.open) return false;
+					tools.querySelector('summary').click();
+					if (!tools.open || !tools.querySelector('[data-copy-tool]')) return false;
+					if (id === 'wj' && !editor.querySelector('.ed-callout.warn')?.textContent.includes('发布问卷')) return false;
 					const ok = ['canvas','jcourse'].includes(id)
 						? !!token && !button
 						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token &&
@@ -982,6 +996,8 @@ func runLiveWebViewSmoke() error {
 					capture("02-settings-dark-crimson.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-set-tab="general"]')?.click(); document.querySelector('#view-settings').scrollTop = 0; setTimeout(() => document.querySelector('[data-pref-accent="crimson"]')?.click(), 40);`)
 					capture("02b-settings-dark-ack.png", `document.querySelector('#view-settings').scrollTop = 9999;`)
 					capture("03-settings-diagnostics.png", `document.documentElement.dataset.theme='light'; document.querySelector('#view-settings').scrollTop = 0; document.querySelector('[data-pref-accent="graphite"]')?.click(); document.querySelector('[data-set-tab="diagnostics"]')?.click();`)
+					capture("05-directory.png", `document.querySelector('#nav button[data-tab="directory"]')?.click();`)
+					capture("06-agents.png", `document.querySelector('#nav button[data-tab="agents"]')?.click();`)
 					capture("04-services-blue.png", `document.querySelector('#nav button[data-tab="services"]')?.click(); setTimeout(() => document.querySelector('[data-svc-row="canvas"]')?.click(), 60);`)
 				}
 			}()

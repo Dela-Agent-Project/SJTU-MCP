@@ -264,10 +264,8 @@ function renderToolSearch() {
     : '<div class="list empty-row">未找到工具，试试“课表”或“图书馆”</div>';
 }
 
-function renderTools(svc, searchHeading) {
-  return `
-    <div class="tool-panel">
-      <div class="tool-list-head">${esc(searchHeading || "包含的 MCP 工具 · 点击名称复制")}</div>
+function renderTools(svc, searchHeading, folded = false) {
+  const list = `
       <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
         ${svc.tools
           .map(
@@ -277,9 +275,17 @@ function renderTools(svc, searchHeading) {
         `
           )
           .join("")}
-      </dl>
-    </div>
-  `;
+      </dl>`;
+  if (folded) {
+    return `<details class="ed-details">
+      <summary>${ICONS.chev}<span>查看 ${svc.tools.length} 个工具 · 点击名称复制</span></summary>
+      ${list}
+    </details>`;
+  }
+  return `<div class="tool-panel">
+    <div class="tool-list-head">${esc(searchHeading || "包含的 MCP 工具 · 点击名称复制")}</div>
+    ${list}
+  </div>`;
 }
 
 function renderEditor(svc, st, isPublic, role) {
@@ -293,7 +299,8 @@ function renderEditor(svc, st, isPublic, role) {
     ? `<div class="ed-msg ${esc(msg.tone || "")}">${msg.tone === "err" ? ICONS.alert : ""}<span>${esc(msg.text)}</span></div>`
     : "";
   const busy = state.busyService === svc.id;
-  const tools = renderTools(svc);
+  const tools = renderTools(svc, "", mode === "connect");
+  const isWarn = svc.id === "share" || svc.id === "wj";
   const drafts = state.serviceDrafts;
 
   if (mode === "manage") {
@@ -315,6 +322,7 @@ function renderEditor(svc, st, isPublic, role) {
 
     return `
       <div class="editor" data-editor="${esc(svc.id)}">
+        ${isWarn ? `<div class="ed-callout warn">${ICONS.alert}<div class="ed-callout-body">AI 助手可查询${jAccountAccess[svc.id]}。</div></div>` : ""}
         ${tools}
         ${msgHTML}
         <div class="ed-bar">
@@ -330,7 +338,6 @@ function renderEditor(svc, st, isPublic, role) {
   if (Object.hasOwn(jAccountAccess, svc.id)) {
     const instructions = svc.id === "share" ? "在传承交大页面点击「使用 jAccount 登录」。" : "在独立窗口完成 jAccount 登录。";
     const access = role ? jAccountAccess.teaching[role] : jAccountAccess[svc.id];
-    const isWarn = svc.id === "share";
     const rolePicker = role ? `
       <div class="teaching-role">
         <span class="field-label">登录身份</span>
