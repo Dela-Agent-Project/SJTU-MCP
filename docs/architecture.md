@@ -53,7 +53,9 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 
 Windows 版保留控制台程序的启动方式，让终端能等待命令执行结束并读取退出状态。Windows 11 24H2 和 Windows Server 2025 起，内嵌的 [控制台分配策略](https://learn.microsoft.com/windows/console/console-allocation-policy) 会阻止双击程序时自动创建终端。更早的系统会忽略这项设置，桌面入口会立即释放只属于自己的控制台，启动时可能短暂闪现。已有终端、命令行和 MCP 管道不受影响。
 
-首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`。Windows 追加用户 PATH，macOS 和 Linux 更新当前 Shell 的启动文件。指定 `SJTU_MCP_HOME` 时只安装到其 `bin/` 子目录，跳过 PATH 设置。
+Windows 正式版用 MyGo 原生安装向导安装到当前用户选择的文件夹，默认位置是 `%LOCALAPPDATA%\Programs\SJTU-MCP`。MyGo 在系统卸载记录中保存 `InstallLocation`。单文件版和 npm 启动时读取同一位置，先使用单文件或 npm 时，向导也会沿用默认目录。安装时写入程序摘要，向导、桌面端、命令行和 Agent 共用一个程序路径。卸载只清理已知的程序文件、快捷方式和程序添加的 PATH 项，保留用户另放的文件和 `~/.sjtu-mcp/` 下的个人数据。
+
+macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`，更新当前 Shell 的启动文件。所有平台指定 `SJTU_MCP_HOME` 时都只安装到其 `bin/` 子目录，跳过 PATH 设置。
 
 同一时间只有一个进程能更新本地副本。更新前核对版本和 SHA-256 摘要，保留较新版本和用户修改过的文件。旧版被占用时沿用已验证的安装路径。首次安装失败或发现其他同名文件时，程序会提示并临时使用当前可执行文件。
 
@@ -206,13 +208,13 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - Windows 还会设置 `SJTU_MCP_LIVE_WEBVIEW=1`，在常规测试之后用真实窗口验证页面加载、导航和缩放。
 - 三个平台均用 Node.js 24 运行 `node scripts/test-updates.mjs`。它在临时目录和本机回环地址上测试真实签名升级、拒绝异常包、保留新版与 Agent 路径。Windows 还会用隐藏窗口验证后台自动安装和偏好设置。测试使用一次性密钥。
 
-推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程用同一批程序生成五份手动下载包、校验值、官网 `latest.json` 和五份独立的 MyGo 更新包。预发布版跳过 R2。正式版上传前检查官网与五份更新清单，拒绝回退到旧版本。先上传全部安装包，再发布 `update-<系统>-<架构>.json` 和 `latest.json`，清单缓存 60 秒。
+推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程用同一批程序生成六份手动下载包（Windows 安装向导、Windows 单文件及四个 macOS / Linux 压缩包）、校验值、官网 `latest.json` 和五份独立的 MyGo 更新包。预发布版跳过 R2。正式版上传前检查官网与五份更新清单，拒绝回退到旧版本。先上传全部安装包，再发布 `update-<系统>-<架构>.json` 和 `latest.json`，清单缓存 60 秒。
 
-R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 17 个文件。历史安装包从 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载。GitHub 和 npm 发布成功后再等 75 秒，[清理脚本](../scripts/r2-retention.mjs) 核对线上版本、各平台文件和 GitHub 归档。旧安装包的 SHA-256 必须与 GitHub 一致。旧 MyGo 更新包由对应安装包生成，清理前也要确认该平台的安装包已归档。脚本只按完整文件名删除更早的正式版，保留其他文件，并重新列出对象核对结果。
+R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 18 个文件。历史安装包从 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载。GitHub 和 npm 发布成功后再等 75 秒，[清理脚本](../scripts/r2-retention.mjs) 核对线上版本、各平台文件和 GitHub 归档。旧安装包的 SHA-256 必须与 GitHub 一致。旧 MyGo 更新包由对应安装包生成，清理前也要确认该平台的安装包已归档。脚本只按完整文件名删除更早的正式版，保留其他文件，并重新列出对象核对结果。
 
 若清理失败，可在 GitHub Actions 重试失败的任务。发布和清理共用同一并发组。排查时，`node --test scripts/r2-retention.test.mjs` 在本地模拟正常发布、回退、归档不符和删除失败，不访问真实存储桶。
 
-[scripts/mygo-updates.mjs](../scripts/mygo-updates.mjs) 复用 MyGo 的 `mygo_updates` 编译参数和签名格式，以兼容单文件命令、npm 和已有下载地址。升级 MyGo 时，需用上述测试一起核对编译参数和签名格式。公钥固定在 `scripts/mygo-update.pub`，GitHub Actions 只在签名步骤读取 `MYGO_UPDATER_PRIVATE_KEY`。发布时核对密钥是否配对，缺失或不匹配就中止。**请单独备份私钥，禁止提交。** 已安装的程序只接受原密钥签名的包。丢失原密钥时用户需要手动安装带新公钥的版本。
+[scripts/mygo-updates.mjs](../scripts/mygo-updates.mjs) 在 Windows 目标上调用项目锁定版本的 `mygo build`，安装包、单文件、npm 和自动更新共用同一个可执行文件。其他平台沿用 `mygo_updates` 编译参数。检查工作流在 Linux 上构建测试安装包，再到独立的 Windows 环境中验证安装、重复安装和卸载。升级 MyGo 时，需用上述测试一起核对编译参数和签名格式。公钥固定在 `mygo.json` 的 `updates.publicKey`，GitHub Actions 只在签名步骤读取 `MYGO_UPDATER_PRIVATE_KEY`。发布时核对密钥是否配对，缺失或不匹配就中止。**请单独备份私钥，禁止提交。** 已安装的程序只接受原密钥签名的包。丢失原密钥时用户需要手动安装带新公钥的版本。
 
 `scripts/pack-npm.mjs` 将同一批 Go 程序装进 `sjtu-mcp` 包，`scripts/sjtu-mcp.cjs` 按本机平台启动程序并转发参数和输入输出。发布前先在独立目录安装并核对版本。GitHub Release 完成后，独立任务通过 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/) 上传验证过的包。正式版使用 `latest`，预发布版使用 `next`。重试时若同一版本已存在，必须与待发布包的校验值一致。
 

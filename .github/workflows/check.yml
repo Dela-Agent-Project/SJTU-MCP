@@ -44,6 +44,8 @@ jobs:
           go mod tidy -diff
           go mod verify
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          mygo=$(go list -m -f '{{.Version}}' github.com/egoist/mygo)
+          go run "github.com/egoist/mygo/cmd/mygo@$mygo" i18n check -generated
           node --check scripts/pack-npm.mjs
           node --check scripts/sjtu-mcp.cjs
           node --check scripts/mygo-updates.mjs
@@ -59,3 +61,35 @@ jobs:
         run: go test -count=1 -vet=all ./...
       - name: Exercise signed MyGo installation and rejection with a disposable key
         run: node scripts/test-updates.mjs
+      - name: Build the Windows installer with the release toolchain
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis
+          node --input-type=module <<'NODE'
+          import { buildWindows } from './scripts/mygo-updates.mjs';
+          buildWindows('1.2.3', process.env.RUNNER_TEMP + '/setup-check');
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: test-windows-installer
+          path: ${{ runner.temp }}/setup-check/windows-amd64/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  installer:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-windows-installer
+          path: ${{ runner.temp }}/setup-check
+      - name: Install, reinstall, reuse the CLI and uninstall on a clean Windows machine
+        shell: pwsh
+        run: ./scripts/test-windows-installer.ps1

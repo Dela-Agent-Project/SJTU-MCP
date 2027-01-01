@@ -1,0 +1,19 @@
+{
+  "name": "sjtu-mcp",
+  "slug": "sjtu-mcp",
+  "identifier": "me.changyo.sjtumcp",
+  "main": "./cmd/sjtu-mcp",
+  "publisher": "Dela Agent Project",
+  "icon": "internal/gui/icon.png",
+  "i18n": { "source": "zh-Hans" },
+  "windows": {
+    "displayName": "SJTU-MCP",
+    "installDirName": "SJTU-MCP",
+    "installerInclude": "scripts/windows-installer.nsh"
+  },
+  "updates": {
+    "url": "https://sjtumcp.changyo.me/download/sjtumcp",
+    "publicKey": "1jp8sk7mpjROYjgC+ZogPrbUj/BtnJGpyS94oI4O/J0=",
+    "deltas": 0
+  }
+}

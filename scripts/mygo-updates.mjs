@@ -1,5 +1,5 @@
-// Keep the standalone executables used by the website, npm and stdio. Use
-// MyGo's release flags and signed archive format for the installed GUI.
+// Use the native MyGo installer on Windows. All channels use its exact
+// executable. Signing stays separate so the compiler never sees the secret.
 // See github.com/egoist/mygo v1.0.0-beta.19, cmd/mygo/updates.go and
 // internal/update/update.go. The latter is not an importable Go package.
 import { execFileSync } from "node:child_process";
@@ -8,7 +8,8 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const app = "me.changyo.sjtumcp";
+const config = JSON.parse(readFileSync(new URL("../mygo.json", import.meta.url), "utf8"));
+const app = config.identifier;
 export const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
 const digest = (bytes) => createHash("sha256").update(bytes).digest();
 const executable = (target) => target.startsWith("windows-") ? "sjtu-mcp.exe" : "sjtu-mcp";
@@ -29,6 +30,18 @@ export function buildArgs(version, target, base, publicKey) {
     }).map(([k, v]) => `-X github.com/egoist/mygo.${k}=${v}`),
   ];
   return ["-trimpath", "-tags=mygo_updates", `-ldflags=${ldflags.join(" ")}`];
+}
+
+export function buildWindows(version, workspace) {
+  const mygo = execFileSync("go", ["list", "-m", "-f", "{{.Version}}", "github.com/egoist/mygo"], { encoding: "utf8" }).trim();
+  // Keep the console subsystem for terminal exit codes and stdio. Our
+  // existing manifest suppresses the extra console on desktop launches.
+  const env = { ...process.env, CGO_ENABLED: "0", MYGO_LDFLAGS:
+    `-H=windows -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}` };
+  delete env.MYGO_UPDATER_PRIVATE_KEY;
+  execFileSync("go", ["run", `github.com/egoist/mygo/cmd/mygo@${mygo}`, "build",
+    "-platform", "windows/amd64", "-version", version, "-o", resolve(workspace)], { env, stdio: "inherit" });
+  return join(workspace, "windows-amd64", `sjtu-mcp-setup-${version}-amd64.exe`);
 }
 
 export function updateKey(text, publicKey) {
@@ -90,8 +103,8 @@ if (import.meta.main) {
   const version = process.env.VERSION;
   const base = `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
   if (!["build", "sign"].includes(step) || !workspace || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ||
-      base !== "https://sjtumcp.changyo.me/download/sjtumcp") throw new Error("Invalid release settings");
-  const publicKey = readFileSync("scripts/mygo-update.pub", "utf8").trim();
+      base !== config.updates.url) throw new Error("Invalid release settings");
+  const publicKey = config.updates.publicKey;
   const key = step === "sign" ? updateKey(process.env.MYGO_UPDATER_PRIVATE_KEY, publicKey) : null;
   delete process.env.MYGO_UPDATER_PRIVATE_KEY;
   const updates = join(workspace, "updates");
@@ -105,12 +118,17 @@ if (import.meta.main) {
       packUpdate(binary, updates, version, target, base, key);
       continue;
     }
-    mkdirSync(stage);
-    execFileSync("go", ["build", ...buildArgs(version, target, base, publicKey), "-o", binary, "./cmd/sjtu-mcp"], {
-      env: { ...process.env, GOOS, GOARCH, CGO_ENABLED: "0" }, stdio: "inherit",
-    });
     const asset = resolve("dist", `sjtu-mcp-v${version}-${target}`);
-    if (GOOS === "windows") copyFileSync(binary, asset + ".exe");
-    else execFileSync("tar", ["-czf", asset + ".tar.gz", "-C", stage, name]);
+    if (GOOS === "windows") {
+      const setup = buildWindows(version, workspace);
+      copyFileSync(setup, asset + "-setup.exe");
+      copyFileSync(binary, asset + ".exe");
+    } else {
+      mkdirSync(stage);
+      execFileSync("go", ["build", ...buildArgs(version, target, base, publicKey), "-o", binary, "./cmd/sjtu-mcp"], {
+        env: { ...process.env, GOOS, GOARCH, CGO_ENABLED: "0" }, stdio: "inherit",
+      });
+      execFileSync("tar", ["-czf", asset + ".tar.gz", "-C", stage, name]);
+    }
   }
 }

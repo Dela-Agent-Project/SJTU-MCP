@@ -13,6 +13,8 @@ const base = "https://sjtumcp.changyo.me/" + prefix;
 const url = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${env.R2_BUCKET}/objects`;
 const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
 const old = "sjtu-mcp-v1.0.9-windows-amd64.exe";
+const oldSetup = "sjtu-mcp-v1.0.9-windows-amd64-setup.exe";
+const setup = "sjtu-mcp-v1.0.10-windows-amd64-setup.exe";
 const previousPayload = "sjtu-mcp-v1.0.9-windows-amd64.update.tar.gz";
 
 function fixture() {
@@ -21,7 +23,7 @@ function fixture() {
   const sha256 = createHash("sha256").update("test").digest("hex");
   const asset = name => ({ name, state: "uploaded", size: 4, digest: "sha256:" + sha256 });
   const releases = {
-    "v1.0.9": { tag_name: "v1.0.9", assets: [asset(old)] },
+    "v1.0.9": { tag_name: "v1.0.9", assets: [asset(old), asset(oldSetup)] },
     [env.TAG]: { tag_name: env.TAG, assets: [] },
   };
   for (const target of targets) {
@@ -33,7 +35,9 @@ function fixture() {
     files.set(file, "test").set(update, "test");
     files.set(`update-${target}.json`, { version: latest.version, url: base + update, size: 4, signature2: "signed" });
   }
-  files.set(old, "test").set(previousPayload, "test");
+  latest.assets["windows-amd64-setup"] = { file: setup, url: base + setup, sha256, size: 4 };
+  releases[env.TAG].assets.push(asset(setup));
+  files.set(setup, "test").set(old, "test").set(previousPayload, "test").set(oldSetup, "test");
   const deleted = [];
   const fetch = async (raw, options) => {
     if (raw.startsWith(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}/releases/tags/`)) {
@@ -79,12 +83,12 @@ test("only exact older packages are deleted, including across pages and retries"
   const { fetch, files, deleted } = fixture();
   const keep = ["sjtu-mcp-v1.0.11-windows-amd64.exe", "other.exe", old + ".bak", "other/" + old, "sjtu-mcp-v1.0.0-user.exe"];
   for (const key of keep) files.set(key, "extra");
-  const expected = [prefix + old, prefix + previousPayload];
+  const expected = [prefix + old, prefix + previousPayload, prefix + oldSetup];
   assert.deepEqual(await retention("preview", env, fetch), expected);
   assert.deepEqual(deleted, []);
   await retention("prune", env, fetch);
   assert.deepEqual(deleted, expected);
-  assert.equal(files.size, 17 + keep.length);
+  assert.equal(files.size, 18 + keep.length);
   assert.deepEqual(await retention("prune", env, fetch), []);
 });
 
@@ -96,6 +100,9 @@ test("invalid live pointers, missing files or an archive mismatch prevent every 
     f => { f.releases[env.TAG].draft = true; },
     f => { f.releases["v1.0.9"].assets = []; },
     f => { f.files.set(old, "fake"); },
+    f => { f.files.set(oldSetup, "fake"); },
+    f => { f.files.delete(setup); },
+    f => { f.latest.assets["windows-amd64-setup"].url = base + old; },
   ]) {
     const f = fixture();
     corrupt(f);
@@ -122,7 +129,7 @@ test("an HTTP 200 with partial deletion, or keys still present after deletion, f
   for (const success of [false, true]) {
     const f = fixture();
     const request = (raw, options) => options.method === "DELETE"
-      ? Response.json({ success, result: success ? [{}, {}] : null })
+      ? Response.json({ success, result: success ? JSON.parse(options.body).map(key => ({ key })) : null })
       : f.fetch(raw, options);
     await assert.rejects(retention("prune", env, request), /Incomplete R2 deletion|R2 cleanup did not finish/);
   }

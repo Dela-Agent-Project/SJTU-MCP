@@ -29,7 +29,7 @@ func (s *Store) InstallLocal() {
 	case errors.Is(err, errUnmanagedBinary):
 		s.InstallWarning = "安装目录中有其他同名文件，已保留。接入 Agent 将使用当前程序路径。"
 	case errors.Is(err, errUserPath):
-		s.InstallWarning = "程序已安装，请手动将程序所在的 bin 目录加入用户 PATH。"
+		s.InstallWarning = "程序已安装，请手动将程序所在的目录加入用户 PATH。"
 	case err != nil && s.localExecutable != "":
 		s.UpdateBlocked = true
 		s.InstallWarning = "本机更新未完成。请检查安装目录权限，关闭可能占用旧版程序的客户端，再打开新版。"
@@ -48,6 +48,13 @@ func (s *Store) installLocal(source, version string, register func(string) error
 		return err
 	}
 	bin := filepath.Join(home, "bin")
+	isolated := s.HomeDir != "" || os.Getenv("SJTU_MCP_HOME") != ""
+	if !isolated && runtime.GOOS == "windows" && !mygo.IsDev() && mygo.App.IsPackaged() {
+		bin, err = windowsProgramDir()
+		if err != nil {
+			return err
+		}
+	}
 	for _, dir := range []string{home, bin} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
@@ -71,7 +78,7 @@ func (s *Store) installLocal(source, version string, register func(string) error
 			return err
 		}
 		s.localExecutable = target
-		if s.HomeDir != "" || os.Getenv("SJTU_MCP_HOME") != "" {
+		if isolated {
 			return nil
 		}
 		if err := register(bin); err != nil {

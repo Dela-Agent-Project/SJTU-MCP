@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/cli"
@@ -12,6 +13,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/gui"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/mcpserver"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	_ "github.com/Dela-Agent-Project/sjtu-mcp/locales"
 )
 
 func isPipe(f *os.File) bool {
@@ -24,6 +26,13 @@ func isPipe(f *os.File) bool {
 }
 
 func main() {
+	if runtime.GOOS == "windows" && len(os.Args) == 2 &&
+		(os.Args[1] == "--mygo-install" || os.Args[1] == "--mygo-uninstall") {
+		if err := core.ConfigureWindowsInstall(os.Args[1] == "--mygo-uninstall"); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	store := core.DefaultStore()
 	svc := services.NewClient(store)
 	args := os.Args[1:]

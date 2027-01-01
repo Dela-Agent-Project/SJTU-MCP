@@ -16,14 +16,14 @@ import (
 //go:embed all:web
 var webAssets embed.FS
 
-// Keep the Windows icon and launch policy in this package so main.go alone also links them.
+// MyGo detects existing Windows resources in the main package.
 //
 //go:generate node generate-icons.mjs
 //go:generate -command render npx --yes --package=@resvg/resvg-js-cli@2.6.2-beta.1 resvg-js --no-system-font
 //go:generate render wheel-ink.svg wheel-ink.png
 //go:generate render wheel-white.svg wheel-white.png
 //go:generate render icon.svg icon.png
-//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64 --out icon
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64 --out ../../cmd/sjtu-mcp/icon
 //go:embed icon.png
 var appIcon []byte
 
@@ -43,8 +43,8 @@ func mainWindowOptions() mygo.WindowOptions {
 		Title:           core.DisplayName,
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  60, // 48 CSS pixels at the default 125% zoom.
-		Width:           840,
-		Height:          640,
+		Width:           1500,
+		Height:          1000,
 		MinWidth:        640,
 		MinHeight:       480,
 		Page:            mygo.PageOptions{ZoomFactor: defaultZoom},

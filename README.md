@@ -218,15 +218,17 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 首次使用可参考[官网图文教程](https://sjtumcp.changyo.me/guide/)。
 
-1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 直接打开 `.exe`，macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
+1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 推荐双击 `-setup.exe`，选择安装目录，点击「安装」，完成后可选启动程序和创建桌面快捷方式。macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
 2. 在「校园服务」中展开需要的服务，按提示登录。
 3. 在「接入 Agent」中选择工具范围，勾选客户端，点击「写入配置」，重启客户端。WorkBuddy 还需要在 MCP 设置中手动启用 `sjtu`。
 
-首次启动会自动安装到 `~/.sjtu-mcp/bin/`，并将该目录加入用户 PATH。**重开终端后，可在任意目录运行 `sjtu-mcp --version` 验证安装。** 关闭桌面窗口后，命令行和 Agent 仍可使用。
+Windows 安装向导仅为当前用户安装，默认目录是 `%LOCALAPPDATA%\Programs\SJTU-MCP`。可从开始菜单打开程序，或在「设置 → 应用 → 已安装的应用」中卸载。卸载会保留账号和数据。Windows 单文件版与 `npx` 首次运行桌面端或命令行时会准备同一份程序，安装向导会沿用该目录。三种方式任选一种即可。
+
+macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目录会加入用户 PATH。**重开终端后，可在任意目录运行 `sjtu-mcp --version` 验证安装。** 关闭桌面窗口后，命令行和 Agent 仍可使用。
 
 ### 自动更新
 
-**从 v1.0.60 或更早版本升级，需要先手动打开一次 v1.0.61 或更高版本。** 也可以运行 `npx -y sjtu-mcp@latest gui`。已通过本机安装路径接入的 Agent 沿用原配置。
+自动更新从 v1.0.61 开始提供。Windows 安装向导从 v1.0.62 开始提供。安装路径改变后，请在「接入 Agent」中重新写入配置。
 
 之后，每次启动桌面端时，程序默认在后台检查正式版。发现新版后，MyGo 会下载更新包，验证签名，再更新本机安装的副本。Windows 和 Linux 下次启动使用新版，macOS 退出时完成安装。可在「设置 → 通用 → 关于与更新」点「立即重启」，也可以关掉「启动时自动更新」，改用「检查更新」和「安装新版」。
 
@@ -238,8 +240,8 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.61 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.61 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.0.62 --version      # 查看指定版本
+npx -y sjtu-mcp@1.0.62 mcp            # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -457,4 +459,6 @@ go run ./cmd/sjtu-mcp doctor          # 直接运行 CLI 子命令
 
 图标以 [web/favicon.svg](internal/gui/web/favicon.svg) 为源文件。修改后运行 `go generate ./internal/gui`（需要 Node.js 和 `npx`），可生成带底桌面图标 `icon`、透明底深色轮子 `wheel-ink`、透明底白色轮子 `wheel-white` 的 SVG 和 PNG。
 
-Windows 的 `icon_windows_amd64.syso` 同时包含图标和 [启动清单](internal/gui/app.manifest)。只修改清单时，运行 `go generate -run go-winres ./internal/gui` 并提交更新后的资源文件。日常编译直接使用仓库中的资源。
+Windows 的 `cmd/sjtu-mcp/icon_windows_amd64.syso` 同时包含图标和 [启动清单](internal/gui/app.manifest)。只修改清单时，运行 `go generate -run go-winres ./internal/gui` 并提交更新后的资源文件。日常编译直接使用仓库中的资源。
+
+Windows 安装包由 [MyGo](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/distribution.md#the-installer) 和 NSIS 生成。配置见 [mygo.json](mygo.json)，安装及卸载步骤见 [windows-installer.nsh](scripts/windows-installer.nsh)。

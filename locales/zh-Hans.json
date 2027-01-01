@@ -1,0 +1,5 @@
+{
+  "mygo.desktopShortcut": "创建桌面快捷方式",
+  "mygo.installerAppRunning": "{app} 正在运行。继续将关闭程序和正在使用它的 Agent 连接。是否继续？",
+  "mygo.installerAppStillRunning": "无法关闭 {app}。请退出程序及正在使用它的客户端后重试。"
+}

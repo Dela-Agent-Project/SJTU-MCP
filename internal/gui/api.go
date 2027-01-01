@@ -478,6 +478,9 @@ func (a *API) checkDownload(ctx context.Context) UpdateInfo {
 	if semver.Compare("v"+latest, "v"+strings.TrimPrefix(core.Version, "v")) > 0 {
 		dlURL := WebsiteURL
 		platformKey := runtime.GOOS + "-" + runtime.GOARCH
+		if _, ok := manifest.Assets[platformKey+"-setup"]; runtime.GOOS == "windows" && ok {
+			platformKey += "-setup"
+		}
 		if asset, ok := manifest.Assets[platformKey]; ok {
 			if safe, ok := isAllowedDownloadURL(asset.URL); ok {
 				dlURL = safe

@@ -11,6 +11,10 @@ import (
 	"strings"
 )
 
+func windowsProgramDir() (string, error) { return "", os.ErrInvalid }
+
+func ConfigureWindowsInstall(remove bool) error { return os.ErrInvalid }
+
 // Keep the snippet literal: no username or directory from the environment is
 // interpolated into shell code. Login and interactive shells may source both files.
 const shellPath = `# sjtu-mcp

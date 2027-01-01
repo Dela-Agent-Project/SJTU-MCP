@@ -81,7 +81,12 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Cross-compile release binaries with MyGo updates
+      - name: Install the NSIS compiler for MyGo's Windows installer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis
+
+      - name: Cross-compile release binaries and the native MyGo installer
         run: node scripts/mygo-updates.mjs build "$RUNNER_TEMP"
 
       - name: Sign the five MyGo archives
@@ -95,6 +100,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
           import { join } from 'node:path';
+          import { targets } from './scripts/mygo-updates.mjs';
 
           const tag = process.env.TAG;
           const version = process.env.VERSION;
@@ -117,7 +123,10 @@ jobs:
             };
           }
 
-          if (Object.keys(assets).length !== 5) throw new Error('Expected five release targets');
+          const expected = [...targets, 'windows-amd64-setup'];
+          if (Object.keys(assets).length !== expected.length || expected.some(key => !assets[key])) {
+            throw new Error('Expected all five binaries and the Windows installer');
+          }
           const manifest = {
             version,
             tag,

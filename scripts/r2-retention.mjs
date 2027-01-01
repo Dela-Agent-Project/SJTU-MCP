@@ -19,7 +19,7 @@ function compare(a, b) {
 }
 
 function packages(tag) {
-  return targets.map(target => {
+  const files = targets.map(target => {
     const name = `sjtu-mcp-${tag}-${target}`;
     return {
       target,
@@ -27,6 +27,10 @@ function packages(tag) {
       update: name + ".update.tar.gz",
     };
   });
+  // Setup is a separate download. Both Windows entry points use the same
+  // updater feed and the same executable.
+  files.push({ target: "windows-amd64-setup", installer: `sjtu-mcp-${tag}-windows-amd64-setup.exe` });
+  return files;
 }
 
 export async function retention(mode, env, request = fetch) {
@@ -102,13 +106,18 @@ export async function retention(mode, env, request = fetch) {
 
   const keep = ["SHA256SUMS.txt", "latest.json"];
   for (const [i, { target, installer, update }] of packages(tag).entries()) {
-    keep.push(installer, update, `update-${target}.json`);
+    keep.push(installer);
     const asset = latest.assets[target];
     const gh = await githubAsset(tag, installer);
     if (asset.file !== installer || asset.url !== base + installer || asset.size !== gh.size ||
-        gh.digest !== "sha256:" + asset.sha256 || files.get(installer)?.size !== gh.size ||
-        feeds[i].url !== base + update || !feeds[i].signature2 || !feeds[i].size ||
-        files.get(update)?.size !== feeds[i].size) throw new Error(`Incomplete live release: ${target}`);
+        gh.digest !== "sha256:" + asset.sha256 || files.get(installer)?.size !== gh.size) {
+      throw new Error(`Incomplete live release: ${target}`);
+    }
+    if (update) {
+      keep.push(update, `update-${target}.json`);
+      if (feeds[i].url !== base + update || !feeds[i].signature2 || !feeds[i].size ||
+          files.get(update)?.size !== feeds[i].size) throw new Error(`Incomplete update: ${target}`);
+    }
   }
   if (keep.some(name => !files.get(name)?.size)) throw new Error("Missing current release file");
 

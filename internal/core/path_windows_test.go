@@ -40,6 +40,26 @@ func TestLockedWindowsUpgradeUsesVerifiedPath(t *testing.T) {
 	}
 }
 
+func TestRemoveWindowsPath(t *testing.T) {
+	const bin = `D:\交大 工具\SJTU-MCP`
+	const before = `%USERPROFILE%\dev;"D:\Apps;trials";;C:\Go\bin`
+	for _, tc := range []struct{ raw, want string }{
+		{bin, ""},
+		{bin + ";" + before, before},
+		{before + ";" + bin, before},
+		{before + ";" + bin + ";Z:", before + ";Z:"},
+		{bin + ";" + bin, bin},
+		{bin + "-other", bin + "-other"},
+		{`"` + bin + `"`, `"` + bin + `"`},
+		{`"C:\Tools;` + bin + `";D:\bin`, `"C:\Tools;` + bin + `";D:\bin`},
+		{before, before},
+	} {
+		if got := removeWindowsPath(tc.raw, bin); got != tc.want {
+			t.Errorf("remove from %q: %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestAppendWindowsPath(t *testing.T) {
 	t.Setenv("USERPROFILE", `C:\Users\Test User`)
 	const bin = `C:\Users\Test User\.sjtu-mcp\bin`

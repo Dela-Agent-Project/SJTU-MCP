@@ -81,6 +81,9 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.Name != "SJTU-MCP" || mainWindowOptions().Title != meta.Name {
 		t.Fatalf("unexpected app name %q or window title %q", meta.Name, mainWindowOptions().Title)
 	}
+	if opts := mainWindowOptions(); opts.Width != 1500 || opts.Height != 1000 {
+		t.Fatalf("unexpected initial window size %v x %v", opts.Width, opts.Height)
+	}
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
@@ -282,6 +285,21 @@ func TestAPICheckUpdate(t *testing.T) {
 		}
 		if upd.DownloadURL != "https://sjtumcp.changyo.me/download/sjtumcp/sjtu-mcp-v9.0.0.exe" {
 			t.Fatalf("unexpected download url: %q", upd.DownloadURL)
+		}
+	})
+
+	t.Run("manual download prefers setup on Windows only", func(t *testing.T) {
+		const base = "https://sjtumcp.changyo.me/download/sjtumcp/"
+		body := `{"version":"9.0.0","assets":{"` + platformKey + `":{"url":"` + base + `sjtu-mcp.exe"},"windows-amd64-setup":{"url":"` + base + `sjtu-mcp-setup.exe"}}}`
+		api := newTestAPI(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+		}), "")
+		want := base + "sjtu-mcp.exe"
+		if platformKey == "windows-amd64" {
+			want = base + "sjtu-mcp-setup.exe"
+		}
+		if got := api.CheckUpdate(context.Background()).DownloadURL; got != want {
+			t.Fatalf("download = %q, want %q", got, want)
 		}
 	})
 
