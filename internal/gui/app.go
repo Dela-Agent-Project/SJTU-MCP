@@ -39,14 +39,35 @@ func init() {
 }
 
 func mainWindowOptions() mygo.WindowOptions {
+	var work mygo.Rectangle
+	if runtime.GOOS == "windows" {
+		// MyGo centers the window in the primary work area, already in the
+		// same logical pixels as WindowOptions and excluding the taskbar.
+		work = mygo.Screen.PrimaryDisplay().WorkArea
+	}
+	return mainWindowOptionsFor(work)
+}
+
+func mainWindowOptionsFor(work mygo.Rectangle) mygo.WindowOptions {
+	// Leave room to grab the resize edges when shrinking an oversized window.
+	fit := func(preferred, minimum, available int) (int, int) {
+		if available <= 0 || preferred <= available {
+			return preferred, minimum
+		}
+		const margin = 16
+		minimum = min(minimum, available)
+		return max(minimum, available-2*margin), minimum
+	}
+	width, minWidth := fit(1500, 640, work.Width)
+	height, minHeight := fit(1000, 480, work.Height)
 	return mygo.WindowOptions{
 		Title:           core.DisplayName,
 		TitleBarStyle:   mygo.TitleBarHidden,
 		TitleBarHeight:  60, // 48 CSS pixels at the default 125% zoom.
-		Width:           1500,
-		Height:          1000,
-		MinWidth:        640,
-		MinHeight:       480,
+		Width:           width,
+		Height:          height,
+		MinWidth:        minWidth,
+		MinHeight:       minHeight,
 		Page:            mygo.PageOptions{ZoomFactor: defaultZoom},
 		BackgroundColor: "light-dark(#f4f4f6, #1a1a1e)",
 		URL:             "/",
