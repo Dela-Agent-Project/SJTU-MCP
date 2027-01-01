@@ -10,6 +10,8 @@ import (
 
 func TestCanvasLinkedFilesStayInCourse(t *testing.T) {
 	const description = `<a href="/courses/8/files/15/download?verifier=secret-marker"><b>题目.pdf</b></a>
+    <div style="color:red; DISPLAY: none !important;"><a href="/courses/8/files/16">旧标题</a></div>
+    <a style="visibility: hidden" href="/courses/8/files/26">旧文件</a>
     <a href="https://oc.sjtu.edu.cn/courses/8/files/15">重复</a>
     <a href="https://oc.sjtu.edu.cn/courses/8/files/16/preview">/a?x=secret-marker</a>
     <a href="https://oc.sjtu.edu.cn/courses/8/files/17"><img src="secret-marker"></a>
@@ -36,7 +38,7 @@ func TestCanvasLinkedFilesStayInCourse(t *testing.T) {
 		t.Fatal(got, calls, err)
 	}
 	files := got.LinkedFiles
-	if files[0].ID != 15 || files[0].Label != "题目.pdf" || files[1].ID != 16 || files[2].ID != 17 || files[2].Label != "" {
+	if files[0].ID != 15 || files[0].Label != "题目.pdf" || files[1].ID != 16 || files[1].Label == "旧标题" || files[2].ID != 17 || files[2].Label != "" {
 		t.Fatal(files)
 	}
 	raw, _ := json.Marshal(got)

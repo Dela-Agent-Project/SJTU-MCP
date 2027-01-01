@@ -16,6 +16,7 @@ type CanvasAssignmentFile struct {
 }
 
 var canvasAssignmentPath = regexp.MustCompile(`^/courses/([1-9][0-9]*)/files/([1-9][0-9]*)(?:/download|/preview)?$`)
+var canvasHiddenStyle = regexp.MustCompile(`(?i)(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\s*(?:!\s*important\s*)?(?:;|$)`)
 
 // Only keep visible, same-course file references. Never fetch an embedded URL
 // or expose href, data-api-endpoint, verifier or the storage URL to the client.
@@ -58,7 +59,7 @@ func canvasAssignmentFiles(raw string, course int) ([]CanvasAssignmentFile, bool
 
 func hiddenCanvasLink(n *html.Node) bool {
 	for ; n != nil; n = n.Parent {
-		if hasAttr(n, "hidden") {
+		if hasAttr(n, "hidden") || canvasHiddenStyle.MatchString(attr(n, "style")) {
 			return true
 		}
 		switch n.Data {

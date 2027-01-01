@@ -350,7 +350,7 @@ func AccountServices() []ServiceMeta {
 				{Name: "list_canvas_discussions", Description: "列出主题、回复数与本人未读状态。不读取回复内容。"},
 				{Name: "list_canvas_folders", Description: "查看课程文件夹路径、父目录编号、直接子目录和文件计数。"},
 				{Name: "list_canvas_files", Description: "按名称或所在文件夹查课件，获取对应的 Canvas 页面链接。"},
-				{Name: "download_canvas_file", Description: "确认后保存指定课程的一份课件到本机，访问可能计入章节进度。"},
+				{Name: "download_canvas_file", Description: "确认后保存一份课程课件或作业附件到本机，访问可能计入章节进度。"},
 				{Name: "list_canvas_modules", Description: "按教师编排查看章节顺序和本人学习状态。"},
 				{Name: "list_canvas_module_items", Description: "按章节查文件、作业、讨论和页面。"},
 				{Name: "list_canvas_pages", Description: "按标题查课程页面目录和页面短名。"},

@@ -27,6 +27,7 @@ type CanvasRequirements struct {
 	UnlockAt          string                 `json:"unlockAt,omitempty"`
 	DueAt             string                 `json:"dueAt,omitempty"`
 	LockAt            string                 `json:"lockAt,omitempty"`
+	Locked            bool                   `json:"locked,omitempty"`
 	SubmissionMethods []string               `json:"submissionMethods"`
 	AllowedExtensions []string               `json:"allowedExtensions,omitempty"`
 	AllowedAttempts   *int                   `json:"allowedAttempts,omitempty"`
@@ -40,49 +41,66 @@ type CanvasRequirements struct {
 
 var canvasFileSuffix = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$`)
 
+type rawCanvasRequirements struct {
+	CourseID  int    `json:"course_id"`
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Published *bool  `json:"published"`
+	Locked    *bool  `json:"locked_for_user"`
+	LockInfo  struct {
+		CanView       bool      `json:"can_view"`
+		ContextModule *struct{} `json:"context_module"`
+	} `json:"lock_info"`
+	Description string     `json:"description"`
+	Unlock      *time.Time `json:"unlock_at"`
+	Due         *time.Time `json:"due_at"`
+	Lock        *time.Time `json:"lock_at"`
+	Types       []string   `json:"submission_types"`
+	Extensions  []string   `json:"allowed_extensions"`
+	Attempts    *int       `json:"allowed_attempts"`
+	Rubric      []struct {
+		Title  string `json:"description"`
+		Detail string `json:"long_description"`
+	} `json:"rubric"`
+}
+
+// Use the caller's credential for both the assignment and any subsequent file checks.
+func (c *Client) canvasVisibleAssignment(ctx context.Context, token string, q CanvasRequirementsQuery) (*rawCanvasRequirements, error) {
+	// Canvas's single-assignment "show" action records a module read.
+	// Filter the list instead. Never request submissions or follow links.
+	target, _ := url.Parse(fmt.Sprintf("%scourses/%d/assignments", canvasAPI, q.Course))
+	target.RawQuery = url.Values{"assignment_ids[]": {strconv.Itoa(q.Assignment)}, "override_assignment_dates": {"true"}}.Encode()
+	body, link, err := c.canvasGet(ctx, token, target)
+	if err != nil {
+		return nil, err
+	}
+	var rows []rawCanvasRequirements
+	if json.Unmarshal(body, &rows) != nil || rows == nil || len(rows) > 1 || nextLinkPattern.MatchString(link) {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	if len(rows) == 0 {
+		return nil, core.NewFailure(core.ErrNotFound)
+	}
+	r := &rows[0]
+	if r.ID != q.Assignment || r.CourseID != q.Course || r.Published == nil || r.Locked == nil || CleanField(r.Name) == "" {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	// Canvas AbstractAssignment#include_description? allows a closed assignment
+	// to remain readable when can_view is explicit and no module lock applies.
+	if !*r.Published || (*r.Locked && (!r.LockInfo.CanView || r.LockInfo.ContextModule != nil)) {
+		return nil, core.NewFailure(core.ErrDenied)
+	}
+	return r, nil
+}
+
 func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRequirementsQuery) (*CanvasRequirements, string, error) {
 	if q.Course <= 0 || q.Assignment <= 0 {
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
 	out, err := core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (*CanvasRequirements, error) {
-		// Canvas's single-assignment "show" action records a module read.
-		// Filter the list instead. Never request submissions or follow links.
-		target, _ := url.Parse(fmt.Sprintf("%scourses/%d/assignments", canvasAPI, q.Course))
-		target.RawQuery = url.Values{"assignment_ids[]": {strconv.Itoa(q.Assignment)}, "override_assignment_dates": {"true"}}.Encode()
-		body, link, err := c.canvasGet(ctx, token, target)
+		r, err := c.canvasVisibleAssignment(ctx, token, q)
 		if err != nil {
 			return nil, err
-		}
-		var rows []struct {
-			CourseID    int        `json:"course_id"`
-			ID          int        `json:"id"`
-			Name        string     `json:"name"`
-			Published   *bool      `json:"published"`
-			Locked      *bool      `json:"locked_for_user"`
-			Description string     `json:"description"`
-			Unlock      *time.Time `json:"unlock_at"`
-			Due         *time.Time `json:"due_at"`
-			Lock        *time.Time `json:"lock_at"`
-			Types       []string   `json:"submission_types"`
-			Extensions  []string   `json:"allowed_extensions"`
-			Attempts    *int       `json:"allowed_attempts"`
-			Rubric      []struct {
-				Title  string `json:"description"`
-				Detail string `json:"long_description"`
-			} `json:"rubric"`
-		}
-		if json.Unmarshal(body, &rows) != nil || rows == nil || len(rows) > 1 || nextLinkPattern.MatchString(link) {
-			return nil, core.NewFailure(core.ErrResponse)
-		}
-		if len(rows) == 0 {
-			return nil, core.NewFailure(core.ErrNotFound)
-		}
-		r := rows[0]
-		if r.ID != q.Assignment || r.CourseID != q.Course || r.Published == nil || r.Locked == nil || CleanField(r.Name) == "" {
-			return nil, core.NewFailure(core.ErrResponse)
-		}
-		if !*r.Published || *r.Locked {
-			return nil, core.NewFailure(core.ErrDenied)
 		}
 		if r.Attempts != nil && (*r.Attempts == 0 || *r.Attempts < -1) {
 			return nil, core.NewFailure(core.ErrResponse)
@@ -90,6 +108,7 @@ func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRe
 		it := &CanvasRequirements{
 			CourseID: q.Course, ID: q.Assignment, Name: canvasContentText(CleanField(r.Name)),
 			Description: canvasPlainText(r.Description, 12000),
+			Locked:      *r.Locked,
 			UnlockAt:    canvasLocalTime(r.Unlock), DueAt: canvasLocalTime(r.Due), LockAt: canvasLocalTime(r.Lock),
 			SubmissionMethods: []string{},
 			Criteria:          []string{}, CriteriaTotal: len(r.Rubric),
@@ -150,6 +169,9 @@ func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRe
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s（上海时间）\n", out.Name)
+	if out.Locked {
+		fmt.Fprintln(&text, "作业已锁定，仍可查看说明。")
+	}
 	if out.UnlockAt != "" {
 		fmt.Fprintln(&text, "开放", LocalTime(out.UnlockAt))
 	}
@@ -181,7 +203,7 @@ func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRe
 		fmt.Fprintln(&text, out.Description)
 	}
 	if len(out.LinkedFiles) > 0 {
-		fmt.Fprintln(&text, "说明中链接的本课程文件（链接文字仅供参考，保存前请用 list_canvas_files 核对编号、文件名与权限）")
+		fmt.Fprintf(&text, "说明中链接的本课程文件（链接文字仅供参考，下载时请同时传入作业编号 %d）\n", out.ID)
 		for _, file := range out.LinkedFiles {
 			fmt.Fprintf(&text, "· #%d %s\n", file.ID, file.Label)
 		}

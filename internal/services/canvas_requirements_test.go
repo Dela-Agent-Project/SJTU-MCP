@@ -47,6 +47,31 @@ func TestCanvasAssignmentRequirements(t *testing.T) {
 	}
 }
 
+func TestCanvasClosedAssignmentVisibility(t *testing.T) {
+	const record = `[{"course_id":8,"id":6,"name":"作业","published":true,"locked_for_user":true,
+		"lock_info":{"can_view":true,"lock_at":"2026-11-15T15:59:59Z"},
+		"description":"<a href='/courses/8/files/43?wrap=1'>题目.pdf</a>"}]`
+	body := record
+	c := canvasFixture(t, func(*http.Request) (*http.Response, error) {
+		return jsonResp(200, body), nil
+	})
+	q := CanvasRequirementsQuery{Course: 8, Assignment: 6}
+	got, text, err := c.GetCanvasAssignmentRequirements(t.Context(), q)
+	if err != nil || !got.Locked || len(got.LinkedFiles) != 1 || got.LinkedFiles[0].ID != 43 || !strings.Contains(text, "作业已锁定") || strings.Contains(text, "list_canvas_files") {
+		t.Fatal(got, text, err)
+	}
+	for _, body = range []string{
+		strings.Replace(record, `"can_view":true`, `"can_view":false`, 1),
+		strings.Replace(record, `"can_view":true,`, "", 1),
+		strings.Replace(record, `"can_view":true`, `"can_view":true,"context_module":{"id":7}`, 1),
+		strings.Replace(record, `"published":true`, `"published":false`, 1),
+	} {
+		if out, text, err := c.GetCanvasAssignmentRequirements(t.Context(), q); out != nil || text != "" || !core.IsFailureCode(err, core.ErrDenied) {
+			t.Fatal(out, text, err)
+		}
+	}
+}
+
 func TestCanvasAssignmentScopeAndLimits(t *testing.T) {
 	const meta = `"course_id":8,"id":6,"published":true,"locked_for_user":false,"name":"作业"`
 	const one = `[{` + meta + `}]`
