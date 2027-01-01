@@ -31,7 +31,7 @@
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布、同学点评及本人点评与积分 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 按分类或标签查主题、搜索与分页读帖、查本人书签和通知 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
-| **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
+| **传承交大** `share` | 搜索课程、查看往年资料和评价、查本人积分与记录、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大问卷** `wj` | 本地预览、创建草稿、发布本人问卷，查询回收数和选项统计 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
@@ -183,6 +183,8 @@
 <summary>传承交大的往年资料</summary>
 
 在桌面端「传承交大」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login share`。在[传承交大](https://share.dyweb.sjtu.cn/)页面选择「使用 jAccount 登录」，按提示完成认证。验证通过后窗口自动关闭，运行 `sjtu-mcp share courses --query 高等数学` 可以搜索课程。
+
+用 `get_sjtu_share_points` 查本人积分余额。用 `list_sjtu_share_my_records` 查已兑换资料、上传资料或积分流水。资料记录固定每页 6 条，只有积分流水支持按类型筛选和调整每页条数。查询不会兑换或下载资料。
 
 用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。
 
@@ -513,6 +515,10 @@ sjtu-mcp shuiyuan notifications --unread
 sjtu-mcp activity types
 sjtu-mcp activity list --type 1 --available
 sjtu-mcp activity detail --id 123
+sjtu-mcp share points
+sjtu-mcp share mine --kind purchases
+sjtu-mcp share mine --kind uploads --page 2
+sjtu-mcp share mine --kind point_logs --type materials --limit 5
 sjtu-mcp share courses --query 高等数学
 sjtu-mcp share materials --course 123 --query 试卷
 sjtu-mcp share feedback --id 资料编号                     # 查看赞踩和主评论

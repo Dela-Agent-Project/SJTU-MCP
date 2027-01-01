@@ -73,6 +73,10 @@ func TestShareWithoutClientPrompts(t *testing.T) {
 
 func TestShareToolErrors(t *testing.T) {
 	checkToolErrors(t, []toolErrorCase{
+		{"get_sjtu_share_points", map[string]any{}, "login share"},
+		{"list_sjtu_share_my_records", map[string]any{"kind": "point_logs", "pointType": "transfer"}, "login share"},
+		{"list_sjtu_share_my_records", map[string]any{"kind": "uploads", "limit": 6}, "参数无效"},
+		{"list_sjtu_share_my_records", map[string]any{"kind": "purchases", "page": 0}, "参数无效"},
 		{"search_sjtu_share_courses", map[string]any{"query": "高等数学"}, "login share"},
 		{"list_sjtu_share_materials", map[string]any{"course": 101}, "login share"},
 		{"list_sjtu_share_materials", map[string]any{"course": 1, "class": 2, "unarchived": true}, "参数无效"},
