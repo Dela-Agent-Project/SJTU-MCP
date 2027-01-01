@@ -979,6 +979,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "news":
 		return `sjtu-mcp news  校园资讯（无需登录）
+  news info --section overview|contacts
+    查看学校简介或信息公开网列出的校区联系方式
   news recent [--days 天数] [--query 关键词]
     汇总学校、教务处、研究生院和后勤中心通知首页，默认近 7 天，在本机筛选标题。
   news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
@@ -1030,6 +1032,8 @@ func serviceHelpText(svcName string) string {
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
   canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
     查章节内的文件、作业、讨论、页面和已知的完成状态
+  canvas events --course 编号 [--start 日期] [--days 天数] [--query 关键词] [--page 页码] [--limit 条数]
+    按上海日期查课程日历事件，默认从今天起 7 天，不含作业
   canvas pages --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     按标题查课程页面及其短名 slug
   canvas page --course 编号 --slug 页面短名 --confirm-view
@@ -1528,6 +1532,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "news info":
+		pf, err := parseStrictFlags(rest, map[string]bool{"section": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.UniversityInfo(ctx, services.UniversityQuery{Section: pf.values["section"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "news recent":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "days": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
@@ -1803,15 +1817,15 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas grades", "canvas announcements", "canvas recent", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
-		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines"}
+	case "canvas assignments", "canvas grades", "canvas announcements", "canvas recent", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes", "canvas events":
+		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines" || action == "events"}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
 		}
 		if action == "items" {
 			values["module"] = true
 		}
-		if action == "deadlines" {
+		if action == "deadlines" || action == "events" {
 			values["start"] = true
 		}
 		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "unread": action == "discussions", "submittable": action == "missing", "export-ics": action == "deadlines"})
@@ -1866,6 +1880,12 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			} else {
 				data, text, err = svc.ListCanvasFolders(ctx, filter)
 			}
+		case "events":
+			days, e := intFlag(pf.values, "days")
+			if e != nil {
+				return e
+			}
+			data, text, err = svc.ListCanvasEvents(ctx, services.CanvasEventsQuery{CanvasCourseQuery: services.CanvasCourseQuery(q), Start: pf.values["start"], Days: days})
 		case "quizzes":
 			data, text, err = svc.ListCanvasQuizzes(ctx, services.CanvasCourseQuery(q))
 		case "modules":

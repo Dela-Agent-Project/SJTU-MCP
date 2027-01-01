@@ -87,8 +87,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 115 {
-		t.Fatalf("expected 115 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 117 {
+		t.Fatalf("expected 117 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		purchase := tool.Name == "purchase_sjtu_share_material"
@@ -195,6 +195,7 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"purchase_sjtu_share_material", map[string]any{"id": 1, "expectedPoints": -1}, "参数无效"},
 		{"download_sjtu_share_material", map[string]any{"id": 1}, "login share"},
 		{"download_sjtu_share_material", map[string]any{"id": 0}, "参数无效"},
+		{"list_canvas_events", map[string]any{"course": 8}, "login canvas"},
 		{"list_canvas_courses", map[string]any{}, "login canvas"},
 		{"get_canvas_syllabus", map[string]any{"course": 8}, "login canvas"},
 		{"list_canvas_assignment_groups", map[string]any{"course": 8}, "login canvas"},
