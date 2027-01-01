@@ -91,7 +91,7 @@ func HelpText() string {
   timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
-  share              查询传承交大资料，分别确认单份资料的兑换和下载
+  share              查询传承交大资料、赞踩和评论，兑换或下载单份资料
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -821,11 +821,13 @@ func serviceHelpText(svcName string) string {
   share courses --query 课名或课号
     关键词会发往传承交大。课程编号与其他站点不同。
   share materials --course 课程编号 [--query 关键词] [--class 班级编号 | --unarchived] [--page 页码]
-    查看资料编号、标价和本人兑换状态。
-  share purchase --id 资料编号 --points 清单标价
-    在交互式终端核对后兑换一份资料，积分通常不可退。免费也须指定 --points 0。
-  share download --id 资料编号
-    确认保存位置后下载已拥有的资料，不会自动兑换或扣分。
+    查看资料编号、标价、赞踩、评论数和本人兑换状态。
+  share feedback --id 资料编号 [--comment-id 主评论编号] [--page 页码]
+    查看资料赞踩和评论，传入主评论编号可查看该条下的回复。
+  share purchase --id 资料编号 [--points 清单标价]
+    直接兑换一份资料并扣除积分，通常不可退。可用 --points 指定接受的标价。
+  share download --id 资料编号 [--output 本机目录或文件路径]
+    直接下载已拥有的资料。默认保存在 SJTU-MCP 下载目录，不会自动兑换或扣分。
   --json  输出结构化数据`
 	case "activity":
 		return `sjtu-mcp login activity  在独立窗口使用 jAccount 登录第二课堂
@@ -1139,9 +1141,11 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
-	case "share purchase", "share download":
-		purchase := action == "purchase"
-		pf, err := parseStrictFlags(rest, map[string]bool{"id": true, "points": purchase}, map[string]bool{"json": true})
+	case "share feedback", "share purchase", "share download":
+		pf, err := parseStrictFlags(rest, map[string]bool{
+			"id": true, "comment-id": action == "feedback", "page": action == "feedback",
+			"points": action == "purchase", "output": action == "download",
+		}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) != 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1149,29 +1153,33 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		confirm := func(message string) error {
-			if !streams.IsTTY() {
-				return &core.Failure{Code: core.ErrTerminal, Message: "请在本机交互式终端确认本次操作。"}
-			}
-			if _, err := fmt.Fprint(streams.Stderr, message, "\n输入 YES 确认，其他输入取消。 "); err != nil {
-				return core.NewFailure(core.ErrInterrupted)
-			}
-			answer, err := bufio.NewReader(io.LimitReader(streams.Stdin, 32)).ReadString('\n')
-			if err != nil || strings.TrimSpace(answer) != "YES" {
-				return &core.Failure{Code: core.ErrCancelled, Message: "已取消本次操作，未兑换、未下载。"}
-			}
-			return nil
-		}
 		var data any
 		var text string
-		if purchase {
-			points, parseErr := strconv.Atoi(pf.values["points"])
-			if parseErr != nil || !digitsOnly.MatchString(pf.values["points"]) {
-				return core.NewFailure(core.ErrUsage)
+		switch action {
+		case "feedback":
+			q := services.ShareFeedbackQuery{ID: id}
+			for key, dest := range map[string]**int{"comment-id": &q.CommentID, "page": &q.Page} {
+				if v, ok := pf.values[key]; ok {
+					value, err := parsePosInt(v)
+					if err != nil {
+						return err
+					}
+					*dest = &value
+				}
 			}
-			data, text, err = svc.PurchaseShareMaterial(ctx, services.SharePurchaseQuery{ID: id, ExpectedPoints: &points}, confirm)
-		} else {
-			data, text, err = svc.DownloadShareMaterial(ctx, services.ShareDownloadQuery{ID: id}, confirm)
+			data, text, err = svc.GetShareMaterialFeedback(ctx, q)
+		case "purchase":
+			q := services.SharePurchaseQuery{ID: id}
+			if v, ok := pf.values["points"]; ok {
+				points, parseErr := strconv.Atoi(v)
+				if parseErr != nil || !digitsOnly.MatchString(v) {
+					return core.NewFailure(core.ErrUsage)
+				}
+				q.ExpectedPoints = &points
+			}
+			data, text, err = svc.PurchaseShareMaterial(ctx, q)
+		case "download":
+			data, text, err = svc.DownloadShareMaterial(ctx, services.ShareDownloadQuery{ID: id, Output: pf.values["output"]})
 		}
 		if err != nil {
 			return err

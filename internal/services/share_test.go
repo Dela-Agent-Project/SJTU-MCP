@@ -37,7 +37,7 @@ func TestShareCourseAndMaterials(t *testing.T) {
 			if r.URL.RawQuery != "course_id=55" {
 				t.Fatal(r.URL)
 			}
-			return jsonResp(200, `{"code":200,"success":true,"data":{"classes":[{"id":77,"teacher":{"name":"王老师","email":"secret-marker"},"materials":[`+strings.Join(records, ",")+`]}],"unarchived":[{"id":1,"name":"讲义"},{"id":21,"name":"期末试卷","points":2,"has_purchased":true,"file_name":"secret-marker","path":"secret-marker","description":"secret-marker"}]}}`), nil
+			return jsonResp(200, `{"code":200,"success":true,"data":{"classes":[{"id":77,"teacher":{"name":"王老师","email":"secret-marker"},"materials":[`+strings.Join(records, ",")+`]}],"unarchived":[{"id":1,"name":"讲义"},{"id":21,"name":"期末试卷","points":2,"like_count":4,"hate_count":0,"comment_count":3,"has_purchased":true,"file_name":"private/secret-marker.PDF","path":"secret-marker","description":"secret-marker"}]}}`), nil
 		}
 		t.Fatal("unexpected route", r.URL.Path)
 		return nil, nil
@@ -59,6 +59,10 @@ func TestShareCourseAndMaterials(t *testing.T) {
 	last, lastText, err := c.ListShareMaterials(ctx, ShareMaterialsQuery{Course: 55, Page: new(2)})
 	if err != nil || len(last.Items) != 1 || last.Items[0].ID != 21 || last.Items[0].URL != ShareOrigin+"/course/55/material/21" || last.NextPage != nil || !strings.Contains(lastText, "已兑换") {
 		t.Fatal(last, lastText, err)
+	}
+	row := last.Items[0]
+	if row.Extension != ".pdf" || row.LikeCount == nil || *row.LikeCount != 4 || row.DislikeCount == nil || *row.DislikeCount != 0 || row.CommentCount == nil || *row.CommentCount != 3 || !strings.Contains(lastText, "点赞 4 · 点踩 0 · 评论 3") {
+		t.Fatal("missing feedback in material list", row, lastText)
 	}
 	raw, _ := json.Marshal([]any{courses, first, last})
 	for _, secret := range []string{"secret-marker", "1234567", "share-token"} {
@@ -165,6 +169,90 @@ func TestShareRejectsInvalidData(t *testing.T) {
 	}
 }
 
+func TestShareMaterialFeedback(t *testing.T) {
+	ctx := t.Context()
+	c := NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()})
+	if err := c.Store.SaveToken(ctx, core.ServiceShare, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	detail := `{"id":7,"name":"期末卷","like_count":0,"hate_count":3,"comment_count":14,"has_purchased":false,"path":"secret-marker"}`
+	comments := `{"count":11,"records":[
+		{"id":12,"material_id":7,"content":"第一行\n第二行","like_count":4,"hate_count":1,"created_at":"2026-12-01","user_id":1234567,"author_nickname":"secret-marker"},
+		{"id":13,"material_id":7,"is_deleted":true,"content":"secret-marker","reply_count":3,"replies":[{"content":"secret-marker"}]},
+		{"id":14,"material_id":7,"is_collapsed":true,"content":"secret-marker"}]}`
+	replies := `{"count":3,"records":[{"id":15,"material_id":7,"root_id":13,"parent_id":13,"content":"有答案","reply_to_user_nickname":"secret-marker"}]}`
+	calls := 0
+	c.HTTP = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != "GET" || r.URL.Host != "api-v2.share.dyweb.sjtu.cn" || r.Header.Get("Auth") != "fixture" {
+			t.Fatal("unexpected feedback request")
+		}
+		var value string
+		switch r.URL.RequestURI() {
+		case "/api/v1/material/get/7":
+			value = detail
+		case "/api/v1/material/get/7/comments?page=1&page_size=10&sort=old":
+			value = comments
+		case "/api/v1/material/get/7/comments?page=2&page_size=10&sort=old":
+			value = `{"count":11,"records":[{"id":21,"material_id":7,"content":"第十一条"}]}`
+		case "/api/v1/material/get/7/comments/13/replies?page=1&page_size=10&sort=old":
+			value = replies
+		default:
+			t.Fatal("unexpected route", r.URL.RequestURI())
+		}
+		return jsonResp(200, `{"code":200,"success":true,"data":`+value+`}`), nil
+	})}
+	for _, q := range []ShareFeedbackQuery{{}, {ID: 7, CommentID: new(0)}, {ID: 7, Page: new(0)}, {ID: 7, Page: new(10001)}} {
+		if _, _, err := c.GetShareMaterialFeedback(ctx, q); !core.IsFailureCode(err, core.ErrUsage) || calls != 0 {
+			t.Fatal("invalid feedback query", q, err)
+		}
+	}
+	q := ShareFeedbackQuery{ID: 7}
+	got, text, err := c.GetShareMaterialFeedback(ctx, q)
+	if err != nil || got.LikeCount != 0 || got.DislikeCount != 3 || got.CommentCount != 14 || got.Total != 11 ||
+		got.NextPage == nil || *got.NextPage != 2 || len(got.Items) != 3 || calls != 2 {
+		t.Fatal("material totals and thread pagination", got, text, err)
+	}
+	if got.Items[0].Content != "第一行\n第二行" || got.Items[0].LikeCount != 4 || got.Items[0].DislikeCount != 1 ||
+		!got.Items[1].Deleted || got.Items[1].ReplyCount != 3 || !got.Items[2].Collapsed || !strings.Contains(text, "点赞 0 · 点踩 3") {
+		t.Fatal("comment text and counts", got, text)
+	}
+	last, _, err := c.GetShareMaterialFeedback(ctx, ShareFeedbackQuery{ID: 7, Page: new(2)})
+	if err != nil || last.NextPage != nil || len(last.Items) != 1 || last.Items[0].ID != 21 {
+		t.Fatal(last, err)
+	}
+	thread := ShareFeedbackQuery{ID: 7, CommentID: new(13)}
+	sub, subText, err := c.GetShareMaterialFeedback(ctx, thread)
+	if err != nil || sub.Total != 3 || sub.CommentCount != 14 || len(sub.Items) != 1 ||
+		sub.Items[0].ParentID == nil || *sub.Items[0].ParentID != 13 || !strings.Contains(subText, "有答案") {
+		t.Fatal(sub, subText, err)
+	}
+	raw, _ := json.Marshal([]any{got, sub})
+	if strings.Contains(string(raw)+text+subText, "secret-marker") || strings.Contains(string(raw), "1234567") {
+		t.Fatal("returned hidden comment, author, preview or file details")
+	}
+	replies = `{"count":1,"records":[{"id":15,"material_id":7,"root_id":21,"content":"wrong thread"}]}`
+	if v, s, err := c.GetShareMaterialFeedback(ctx, thread); v != nil || s != "" || !core.IsFailureCode(err, core.ErrResponse) {
+		t.Fatal("wrong thread", err)
+	}
+	for _, comments = range []string{`{}`, `{"count":1,"records":[{"id":15,"material_id":8}]}`} {
+		if v, s, err := c.GetShareMaterialFeedback(ctx, q); v != nil || s != "" || !core.IsFailureCode(err, core.ErrResponse) {
+			t.Fatal("invalid feedback", err)
+		}
+	}
+	detail = `{"id":7,"name":"空白","like_count":0,"hate_count":0,"comment_count":0}`
+	comments = `{"count":0,"records":[]}`
+	empty, _, err := c.GetShareMaterialFeedback(ctx, q)
+	if err != nil || empty.Total != 0 || empty.Items == nil || len(empty.Items) != 0 || empty.NextPage != nil {
+		t.Fatal(empty, err)
+	}
+	detail = `{"id":7,"name":"已屏蔽","blocked":1}`
+	before := calls
+	if _, _, err := c.GetShareMaterialFeedback(ctx, q); !core.IsFailureCode(err, core.ErrDenied) || calls != before+1 {
+		t.Fatal("looked up restricted comments", err)
+	}
+}
+
 func TestSharePurchaseTransport(t *testing.T) {
 	base := &http.Transport{TLSClientConfig: &tls.Config{NextProtos: []string{"h2", "http/1.1"}}}
 	one := sharePurchaseTransport(base).(*http.Transport)
@@ -219,65 +307,40 @@ func TestSharePurchaseAndDownload(t *testing.T) {
 	})}
 	purchase := SharePurchaseQuery{ID: 7, ExpectedPoints: new(1)}
 	download := ShareDownloadQuery{ID: 7}
-	deny := func(string) error { return core.NewFailure(core.ErrCancelled) }
-	accept := func(message string) error {
-		if !strings.Contains(message, "期末试卷") || !strings.Contains(message, "downloads") || strings.Contains(message, "secret-marker") {
-			t.Fatalf("invalid prompt: %q", message)
-		}
-		return nil
-	}
-	if _, _, err := c.DownloadShareMaterial(ctx, download, accept); !core.IsFailureCode(err, core.ErrDenied) || purchases != 0 || downloadLinks != 0 {
+	if _, _, err := c.DownloadShareMaterial(ctx, download); !core.IsFailureCode(err, core.ErrDenied) || purchases != 0 || downloadLinks != 0 {
 		t.Fatal("unowned item reached purchase or download", err)
 	}
-	if _, _, err := c.PurchaseShareMaterial(ctx, purchase, deny); !core.IsFailureCode(err, core.ErrCancelled) || purchases != 0 {
-		t.Fatal(err)
-	}
-	if _, _, err := c.PurchaseShareMaterial(ctx, purchase, func(string) error { points++; return nil }); !core.IsFailureCode(err, core.ErrChanged) || purchases != 0 {
-		t.Fatal("price changed while waiting for confirmation", err)
-	}
-	if _, _, err := c.PurchaseShareMaterial(ctx, purchase, accept); !core.IsFailureCode(err, core.ErrChanged) || purchases != 0 {
+	points = 2
+	if _, _, err := c.PurchaseShareMaterial(ctx, purchase); !core.IsFailureCode(err, core.ErrChanged) || purchases != 0 {
 		t.Fatal("wrong expected price", err)
 	}
 	points = 1
-	if _, _, err := c.PurchaseShareMaterial(ctx, purchase, func(string) error {
-		return c.Store.SaveToken(ctx, core.ServiceShare, "fixture")
-	}); !core.IsFailureCode(err, core.ErrChanged) || purchases != 0 {
-		t.Fatal("login changed", err)
-	}
 	failPurchase = true
-	if _, _, err := c.PurchaseShareMaterial(ctx, purchase, accept); err == nil || !strings.Contains(err.Error(), "可能已扣分") || strings.Contains(err.Error(), "secret-marker") || purchases != 1 {
+	if _, _, err := c.PurchaseShareMaterial(ctx, purchase); err == nil || !strings.Contains(err.Error(), "可能已扣分") || strings.Contains(err.Error(), "secret-marker") || purchases != 1 {
 		t.Fatal("ambiguous outcome must not replay", err)
 	}
 	failPurchase = false
-	bought, _, err := c.PurchaseShareMaterial(ctx, purchase, func(msg string) error {
-		if !strings.Contains(msg, "1 积分") {
-			t.Fatal(msg)
-		}
-		return accept(msg)
-	})
+	bought, _, err := c.PurchaseShareMaterial(ctx, SharePurchaseQuery{ID: 7})
 	if err != nil || bought.AlreadyOwned || bought.Points != 1 || purchases != 2 || downloadLinks != 0 {
 		t.Fatal(bought, err)
 	}
-	again, _, err := c.PurchaseShareMaterial(ctx, purchase, deny)
+	again, _, err := c.PurchaseShareMaterial(ctx, purchase)
 	if err != nil || !again.AlreadyOwned || purchases != 2 {
 		t.Fatal(again, err)
 	}
-	if _, _, err := c.DownloadShareMaterial(ctx, download, deny); !core.IsFailureCode(err, core.ErrCancelled) || downloadLinks != 0 {
-		t.Fatal(err)
-	}
 	link = "https://s3.jcloud.sjtu.edu.cn.example.org/file?secret-marker"
-	if _, _, err := c.DownloadShareMaterial(ctx, download, accept); err == nil || transfers != 0 || strings.Contains(err.Error(), "secret-marker") {
+	if _, _, err := c.DownloadShareMaterial(ctx, download); err == nil || transfers != 0 || strings.Contains(err.Error(), "secret-marker") {
 		t.Fatal("foreign URL accepted", err)
 	}
 	link = storageURL
 	content = strings.Repeat("!", len(pdfSample))
-	if _, _, err := c.DownloadShareMaterial(ctx, download, accept); err == nil {
+	if _, _, err := c.DownloadShareMaterial(ctx, download); err == nil || strings.Contains(err.Error(), "secret-marker") {
 		t.Fatal("mislabeled data accepted")
 	}
 	content = pdfSample
-	var prompt string
-	saved, text, err := c.DownloadShareMaterial(ctx, download, func(msg string) error { prompt = msg; return accept(msg) })
-	if err != nil || !strings.Contains(prompt, saved.Path) || strings.Contains(text, "secret-marker") || purchases != 2 {
+	saved, text, err := c.DownloadShareMaterial(ctx, download)
+	if err != nil || !strings.Contains(text, saved.Path) || strings.Contains(text, "secret-marker") || purchases != 2 ||
+		filepath.Base(filepath.Dir(saved.Path)) != "downloads" {
 		t.Fatal(saved, err)
 	}
 	data, err := os.ReadFile(saved.Path)
@@ -286,5 +349,33 @@ func TestSharePurchaseAndDownload(t *testing.T) {
 	}
 	if files, err := os.ReadDir(filepath.Dir(saved.Path)); err != nil || len(files) != 1 {
 		t.Fatal("unexpected files after download", err)
+	}
+
+	dir := t.TempDir()
+	download.Output = filepath.Join(dir, "Review material", "期末卷.PDF")
+	saved, text, err = c.DownloadShareMaterial(ctx, download)
+	if err != nil || saved.Path != download.Output || !strings.Contains(text, download.Output) {
+		t.Fatal("explicit destination", saved, text, err)
+	}
+	if err := os.WriteFile(saved.Path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := downloadLinks
+	if _, _, err := c.DownloadShareMaterial(ctx, download); !core.IsFailureCode(err, core.ErrDownload) || downloadLinks != before {
+		t.Fatal("existing target should not be replaced", err)
+	}
+	if got, err := os.ReadFile(saved.Path); err != nil || string(got) != "keep" {
+		t.Fatal("existing file changed", err)
+	}
+	download.Output = filepath.Join(dir, "wrong.exe")
+	if _, _, err := c.DownloadShareMaterial(ctx, download); !core.IsFailureCode(err, core.ErrUsage) || downloadLinks != before {
+		t.Fatal("wrong output extension", err)
+	}
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	download.Output = "~/期末复习.2027/"
+	saved, _, err = c.DownloadShareMaterial(ctx, download)
+	if err != nil || filepath.Dir(saved.Path) != filepath.Join(dir, "期末复习.2027") || filepath.Ext(saved.Path) != ".pdf" || purchases != 2 {
+		t.Fatal("explicit directory", saved, err)
 	}
 }

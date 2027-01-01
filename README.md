@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 117 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -31,7 +31,7 @@ SJTU-MCP 提供 117 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
-| **传承交大** `share` | 搜索课程、查看往年资料和标价、用积分兑换单份资料、下载已拥有的资料 | 在独立窗口登录 jAccount |
+| **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 **教师登录**。在「校园服务 → 教学信息服务网 → 连接」选择「教师」，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。教师通过教务主页验证登录，可尝试使用 8 个通用教务工具，具体查询权限由学校决定。教师个人授课课表、监考和班级成绩尚未接入。命令行可用 `sjtu-mcp login --role teacher`，再用 `sjtu-mcp status teaching` 核对身份。
@@ -144,9 +144,11 @@ SJTU-MCP 提供 117 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。
 
-选中一份资料后，用 `purchase_sjtu_share_material` 传入资料编号 `id` 和标价 `expectedPoints`。确认时会显示名称、积分和后续下载目录。积分通常无法退回。已拥有的资料可直接用 `download_sjtu_share_material` 传入 `id`，核对完整保存路径后下载。即使清单缺少“已兑换”标记，下载工具也会核对资料详情。下载不会自动兑换。
+清单同时显示点赞数、点踩数和评论数。用 `get_sjtu_share_material_feedback` 传入资料编号 `id`，可在兑换前看评价和评论。传入主评论编号 `commentId` 可以读回复。两种列表各自按时间从早到晚分页，每页 10 条。资料的 `commentCount` 包含回复，`total` 表示本次查询共有多少条主评论或回复。评论正文由同学撰写，请自行核对内容。
 
-这两个工具分别通过客户端弹出确认表单。只连接可信的客户端，因为客户端可以代答。客户端不支持确认表单时，可在交互式终端运行下方的命令。
+**兑换会直接扣积分。** `purchase_sjtu_share_material` 只需传入资料编号 `id`，默认按当前标价兑换。传入可选的 `expectedPoints` 可以限定接受的标价。工具说明要求 AI 助手先告知名称和标价并征得同意，服务端无法核实对话中的授权。积分通常无法退回，请只接入可信的客户端。
+
+下载已拥有的资料时，将 `id` 传给 `download_sjtu_share_material`，可用 `output` 指定本机目录或带原扩展名的文件路径。工具会创建缺少的目录并返回实际保存路径。即使清单缺少“已兑换”标记，下载工具也会核对资料详情。下载不会自动兑换。兑换和下载都无需客户端支持弹窗。
 
 </details>
 
@@ -461,8 +463,10 @@ sjtu-mcp activity list --type 1 --available
 sjtu-mcp activity detail --id 123
 sjtu-mcp share courses --query 高等数学
 sjtu-mcp share materials --course 123 --query 试卷
-sjtu-mcp share purchase --id 资料编号 --points 清单标价   # 确认后可能扣分
-sjtu-mcp share download --id 资料编号                    # 下载已拥有的资料
+sjtu-mcp share feedback --id 资料编号                     # 查看赞踩和主评论
+sjtu-mcp share feedback --id 资料编号 --comment-id 主评论编号 --page 1
+sjtu-mcp share purchase --id 资料编号                     # 直接按标价兑换，可用 --points 限定标价
+sjtu-mcp share download --id 资料编号 --output "~/Downloads/期末复习/"
 sjtu-mcp mail count --unread --flagged  # 只返回同时未读和星标的邮件数量
 sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
@@ -478,7 +482,7 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
-- **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。文件明文放在 `~/.sjtu-mcp/downloads/`，程序不会自动打开或解压。请核对上传来源和使用权限。
+- **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。客户端可指定本机保存路径，默认目录为 `~/.sjtu-mcp/downloads/`。文件明文保存，不覆盖同名文件，也不会自动打开或解压。请核对上传来源和使用权限。
 - **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -498,7 +502,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 117 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 118 个 stdio 工具
 ├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

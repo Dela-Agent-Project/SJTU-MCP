@@ -9,7 +9,7 @@ import { setRefreshing } from "../components/header.js";
 const jAccountAccess = {
   teaching: "本人的本科或研究生课表、成绩和排名",
   activity: "活动安排和本人的报名状态",
-  share: "课程资料清单和本人的兑换状态，也能发起积分兑换和下载。请只接入可信客户端，逐次核对积分与保存位置",
+  share: "课程资料、赞踩、评论和本人的兑换状态，也能直接花积分兑换资料并下载到指定位置。请只接入可信客户端",
 };
 
 const tokenEditors = {

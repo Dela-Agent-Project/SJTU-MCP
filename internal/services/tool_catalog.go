@@ -417,12 +417,13 @@ func AccountServices() []ServiceMeta {
 		},
 		{
 			ID: core.ServiceShare, Group: "账号服务", Name: core.ServiceNames[core.ServiceShare],
-			Tags: "课程 · 往年资料 · 积分兑换 · 下载", Summary: "查询资料、标价和本人兑换状态，分别确认单份资料的兑换和下载。",
+			Tags: "课程 · 往年资料 · 赞踩与评论 · 积分兑换 · 下载", Summary: "查资料、标价和评价，按用户要求兑换资料或下载到指定位置。",
 			Tools: []ToolMeta{
 				{Name: "search_sjtu_share_courses", Description: "按实际课名或课号检索课程，最多 50 项。"},
-				{Name: "list_sjtu_share_materials", Description: "在本机按教师、资料名、类型和班级筛选；可只看未归档。"},
-				{Name: "purchase_sjtu_share_material", Description: "核对资料和标价后单独确认兑换，可能扣除积分。"},
-				{Name: "download_sjtu_share_material", Description: "确认保存位置后下载一份已拥有的资料，不会自动兑换。"},
+				{Name: "list_sjtu_share_materials", Description: "按教师、资料名、类型和班级筛选，查看标价、赞踩和评论数。"},
+				{Name: "get_sjtu_share_material_feedback", Description: "查看单份资料的点赞数、点踩数、评论正文和回复，无需兑换。"},
+				{Name: "purchase_sjtu_share_material", Description: "按用户同意的标价直接兑换一份资料，可能扣除积分。"},
+				{Name: "download_sjtu_share_material", Description: "将一份已拥有的资料保存到指定位置或默认目录，不会自动兑换。"},
 			},
 		},
 	}
