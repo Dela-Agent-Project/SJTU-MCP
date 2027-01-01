@@ -20,20 +20,22 @@ type CanvasRequirementsQuery struct {
 }
 
 type CanvasRequirements struct {
-	CourseID          int      `json:"courseId"`
-	ID                int      `json:"assignmentId"`
-	Name              string   `json:"name"`
-	Description       string   `json:"description"`
-	UnlockAt          string   `json:"unlockAt,omitempty"`
-	DueAt             string   `json:"dueAt,omitempty"`
-	LockAt            string   `json:"lockAt,omitempty"`
-	SubmissionMethods []string `json:"submissionMethods"`
-	AllowedExtensions []string `json:"allowedExtensions,omitempty"`
-	AllowedAttempts   *int     `json:"allowedAttempts,omitempty"`
-	AttemptsNote      string   `json:"attemptsNote,omitempty"`
-	Criteria          []string `json:"criteria"`
-	CriteriaTotal     int      `json:"criteriaTotal"`
-	URL               string   `json:"url"`
+	CourseID          int                    `json:"courseId"`
+	ID                int                    `json:"assignmentId"`
+	Name              string                 `json:"name"`
+	Description       string                 `json:"description"`
+	UnlockAt          string                 `json:"unlockAt,omitempty"`
+	DueAt             string                 `json:"dueAt,omitempty"`
+	LockAt            string                 `json:"lockAt,omitempty"`
+	SubmissionMethods []string               `json:"submissionMethods"`
+	AllowedExtensions []string               `json:"allowedExtensions,omitempty"`
+	AllowedAttempts   *int                   `json:"allowedAttempts,omitempty"`
+	AttemptsNote      string                 `json:"attemptsNote,omitempty"`
+	Criteria          []string               `json:"criteria"`
+	CriteriaTotal     int                    `json:"criteriaTotal"`
+	LinkedFiles       []CanvasAssignmentFile `json:"linkedFiles,omitempty"`
+	MoreLinkedFiles   bool                   `json:"moreLinkedFiles,omitempty"`
+	URL               string                 `json:"url"`
 }
 
 var canvasFileSuffix = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,31}$`)
@@ -93,6 +95,7 @@ func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRe
 			Criteria:          []string{}, CriteriaTotal: len(r.Rubric),
 			URL: fmt.Sprintf("%s/courses/%d/assignments/%d", canvasOrigin, q.Course, q.Assignment),
 		}
+		it.LinkedFiles, it.MoreLinkedFiles = canvasAssignmentFiles(r.Description, q.Course)
 		labels := map[string]string{
 			"online_upload": "上传文件", "online_text_entry": "在线文本", "online_url": "网址",
 			"media_recording": "音视频", "student_annotation": "文档批注", "external_tool": "外部工具",
@@ -176,6 +179,15 @@ func (c *Client) GetCanvasAssignmentRequirements(ctx context.Context, q CanvasRe
 	}
 	if out.Description != "" {
 		fmt.Fprintln(&text, out.Description)
+	}
+	if len(out.LinkedFiles) > 0 {
+		fmt.Fprintln(&text, "说明中链接的本课程文件（链接文字仅供参考，保存前请用 list_canvas_files 核对编号、文件名与权限）")
+		for _, file := range out.LinkedFiles {
+			fmt.Fprintf(&text, "· #%d %s\n", file.ID, file.Label)
+		}
+		if out.MoreLinkedFiles {
+			fmt.Fprintln(&text, "仅列出前 30 项，其余请看原页。")
+		}
 	}
 	if out.CriteriaTotal > 0 {
 		fmt.Fprintf(&text, "评分标准（列出 %d/%d 条）\n", len(out.Criteria), out.CriteriaTotal)

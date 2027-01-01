@@ -342,7 +342,7 @@ func AccountServices() []ServiceMeta {
 				{Name: "export_canvas_deadline_calendar", Description: "确认后把有截止时间的作业导出为本机明文 .ics 日历。"},
 				{Name: "list_canvas_missing_assignments", Description: "看 Canvas 标记的缺交作业，可筛选仍允许提交的项目。"},
 				{Name: "list_canvas_assignments", Description: "查看课程作业、要求、截止时间和自己的提交状态。"},
-				{Name: "get_canvas_assignment_requirements", Description: "查看单份作业的提交方式、文件格式、开放与关闭时间和评分标准。"},
+				{Name: "get_canvas_assignment_requirements", Description: "查看单份作业的提交方式、文件格式、开放与关闭时间、评分标准和说明中的课程文件编号。"},
 				{Name: "list_canvas_assignment_grades", Description: "仅在你要求查分时，列出指定课程已向你公布的作业分数和等级。"},
 				{Name: "list_canvas_quizzes", Description: "查经典测验安排、限时与尝试次数设置。不进入答题或读取试题。"},
 				{Name: "list_canvas_announcements", Description: "查看课程公告的标题、发布时间和正文。"},

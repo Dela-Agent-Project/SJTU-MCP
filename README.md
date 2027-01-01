@@ -71,6 +71,8 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“这份作业交什么格式，什么时候关闭”先用 `list_canvas_assignments` 找到作业编号，再用 `get_canvas_assignment_requirements` 查询。它会把作业要求和评分标准的文字返回给客户端，不读取你的答案或成绩。只有 Canvas 自带的在线提交方式才列作业次数设置。个人剩余次数、测验和外部工具的限制、图片和附件请在原页核对。
 
+找作业附件时，查看 `get_canvas_assignment_requirements` 返回的 `linkedFiles`。它只列说明里直接链接到本课程的前 30 个文件编号和链接文字。链接文字可能与文件名不同。保存前请用 `list_canvas_files` 核对，外部链接、图片和其他附件请看原页。
+
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
 只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
