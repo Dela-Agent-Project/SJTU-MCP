@@ -77,15 +77,20 @@ func graduateWeeks(mask string) string {
 	return strings.Join(ranges, ",") + "周"
 }
 
-func graduateTimetable(s teachingSession, tt Timetable, anchor string) (*Timetable, error) {
+func graduateSemesterCode(semester string) string {
 	// The portal identifies fall, spring and summer by their starting year and month.
-	term := tt.Semester[:4] + "09"
-	switch tt.Semester[10] {
+	term := semester[:4] + "09"
+	switch semester[10] {
 	case '2':
-		term = tt.Semester[5:9] + "02"
+		term = semester[5:9] + "02"
 	case '3':
-		term = tt.Semester[5:9] + "06"
+		term = semester[5:9] + "06"
 	}
+	return term
+}
+
+func graduateTimetable(s teachingSession, tt Timetable, anchor string) (*Timetable, error) {
+	term := graduateSemesterCode(tt.Semester)
 	schedule, details, err := core.GraduateTimetable(s.ctx, s.client, s.jar, term)
 	if err != nil {
 		return nil, err

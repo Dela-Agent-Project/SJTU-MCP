@@ -72,6 +72,18 @@ func TestTeachingPost901RenewsOnceAndUpgradesHTTPCallback(t *testing.T) {
 	}
 }
 
+func TestTeachingForbiddenDoesNotRenewSession(t *testing.T) {
+	calls := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return fakeResp(http.StatusForbidden, "private-body", nil), nil
+	})}
+	_, err := TeachingPost(t.Context(), client, &CookieJar{Role: RoleStudent}, "/kbcx/x", "/ref", nil)
+	if !IsFailureCode(err, ErrDenied) || calls != 1 || strings.Contains(err.Error(), "private-body") {
+		t.Fatalf("calls=%d, err=%v", calls, err)
+	}
+}
+
 func TestTeachingGetRenewsLoginPageAndAcceptsOrdinaryForm(t *testing.T) {
 	const page = `<a href="/jaccountlogin">统一身份认证</a><input id="xh_id" value="student">`
 	jar := NewCookieJar(nil)

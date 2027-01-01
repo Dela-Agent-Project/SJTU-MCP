@@ -73,9 +73,15 @@ func schoolURL(raw, base, portal string) (*url.URL, error) {
 	return parsed, nil
 }
 
-func isRejectedStatus(status int) bool {
-	return status == 901 || status == http.StatusUnauthorized || status == http.StatusForbidden ||
-		(status >= 300 && status < 400)
+func schoolHTTPError(status int) error {
+	switch {
+	case status == http.StatusForbidden:
+		return NewFailure(ErrDenied)
+	case status == 901 || status == http.StatusUnauthorized || (status >= 300 && status < 400):
+		return NewFailure(ErrExpired)
+	default:
+		return NewFailure(ErrNetwork)
+	}
 }
 
 // NewManualHTTPClient builds an HTTP client that never follows redirects automatically.
@@ -113,6 +119,10 @@ func sendWithJar(ctx context.Context, client *http.Client, jar *CookieJar, metho
 }
 
 func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar, portal, entry string) error {
+	return visitSchoolPortalPage(ctx, client, jar, portal, entry, nil)
+}
+
+func visitSchoolPortalPage(ctx context.Context, client *http.Client, jar *CookieJar, portal, entry string, readPage func(*http.Response, *url.URL) error) error {
 	target, err := schoolURL(entry, "", portal)
 	if err != nil {
 		return err
@@ -125,9 +135,14 @@ func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar,
 			}
 			return NewFailure(ErrNetwork)
 		}
+		origin := strings.ToLower(target.Scheme) + "://" + strings.ToLower(target.Host)
+		if resp.StatusCode == http.StatusOK && origin == portal && readPage != nil {
+			err := readPage(resp, target)
+			_ = resp.Body.Close()
+			return err
+		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
-		origin := strings.ToLower(target.Scheme) + "://" + strings.ToLower(target.Host)
 		if resp.StatusCode == http.StatusOK && origin == portal {
 			return nil
 		}
@@ -140,10 +155,10 @@ func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar,
 			target = next
 			continue
 		}
-		if resp.StatusCode == http.StatusOK || isRejectedStatus(resp.StatusCode) {
+		if resp.StatusCode == http.StatusOK {
 			break
 		}
-		return NewFailure(ErrNetwork)
+		return schoolHTTPError(resp.StatusCode)
 	}
 	return NewFailure(ErrExpired)
 }
@@ -263,14 +278,8 @@ func schoolRequest(ctx context.Context, client *http.Client, jar *CookieJar, met
 		return nil, NewFailure(ErrNetwork)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden && jar.Role == RoleTeacher {
-		return nil, NewFailure(ErrDenied)
-	}
-	if isRejectedStatus(resp.StatusCode) {
-		return nil, NewFailure(ErrExpired)
-	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, NewFailure(ErrNetwork)
+		return nil, schoolHTTPError(resp.StatusCode)
 	}
 	raw, err := ReadBodyLimit(resp.Body, limit, overflow)
 	if err != nil {

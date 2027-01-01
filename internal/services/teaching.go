@@ -376,12 +376,28 @@ func (s teachingSession) examPage(term string, form url.Values, page *int) (teac
 	return g, nil
 }
 
-func (c *Client) ExamSchedule(ctx context.Context, q TeachingTermQuery) (map[string]any, error) {
+// ExamScheduleQuery selects only the signed-in student's published examinations.
+type ExamScheduleQuery struct {
+	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。"`
+	Page     *int   `json:"page,omitempty" jsonschema:"页码，从 1 开始，本科每页 30 条，研究生每页 10 条。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生应用管理平台的本人考试安排；默认查询本科教务网。"`
+}
+
+func (c *Client) ExamSchedule(ctx context.Context, q ExamScheduleQuery) (map[string]any, error) {
+	if !validTeachingPage(q.Page) {
+		return nil, teachingError(core.ErrUsage, "页码应为 1 至 10000 的整数。")
+	}
 	term, form, err := c.term(q.Semester)
 	if err != nil {
 		return nil, err
 	}
 	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+		if q.Graduate {
+			if s.jar.Role == core.RoleTeacher {
+				return nil, studentOnlyError()
+			}
+			return graduateExamSchedule(s, term, q.Page)
+		}
 		g, err := s.examPage(term, form, q.Page)
 		if err != nil {
 			return nil, err
