@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
-	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
 )
 
 const activityCookie = "IMPSA-Token"
@@ -17,7 +17,7 @@ const activityCookie = "IMPSA-Token"
 // and reject parent-domain cookies even if the browser would send them.
 func activityToken(cookies []mygo.Cookie, now time.Time) string {
 	for _, c := range cookies {
-		if c.Name != activityCookie || "https://"+strings.TrimPrefix(c.Domain, ".") != services.ActivityOrigin ||
+		if c.Name != activityCookie || "https://"+strings.TrimPrefix(c.Domain, ".") != activity.ActivityOrigin ||
 			(!c.Expires.IsZero() && !c.Expires.After(now)) {
 			continue
 		}

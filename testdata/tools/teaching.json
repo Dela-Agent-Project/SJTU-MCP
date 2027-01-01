@@ -1,0 +1,877 @@
+{
+  "public": false,
+  "tools": [
+    {
+      "name": "get_sjtu_timetable",
+      "title": "交大学生与教师课表",
+      "roles": [
+        "student",
+        "graduate",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、研究生、教师。仅在用户希望查询本人课表时调用。按本机教务网登录身份选择课表，教师查本人本科授课安排。学生可传 graduate=true 指定研究生平台。按学期、周次、星期或上海日期筛选课程、教师、时间和地点。用 date 查单日时，遇校级放假或调课须同时说明 adjustment 里的通知。items 是当天原记录，adjustment.items 是另列的调课参考。请勿在对话中索取凭据。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "上海日期 YYYY-MM-DD、today 或 tomorrow。不能同时给 week 或 weekday。",
+            "type": "string"
+          },
+          "graduate": {
+            "description": "默认按登录身份查询，教师查本人授课安排。学生可传 true 指定研究生平台。",
+            "type": "boolean"
+          },
+          "semester": {
+            "description": "例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。",
+            "type": "string"
+          },
+          "week": {
+            "description": "教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"
+          },
+          "weekday": {
+            "description": "只看指定星期的课程。1 是周一，7 是周日。",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "adjustment": {
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "campus": {
+                      "type": "string"
+                    },
+                    "className": {
+                      "type": "string"
+                    },
+                    "classroom": {
+                      "type": "string"
+                    },
+                    "courseCode": {
+                      "type": "string"
+                    },
+                    "courseName": {
+                      "type": "string"
+                    },
+                    "credits": {
+                      "type": "string"
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "endTime": {
+                      "type": "string"
+                    },
+                    "periods": {
+                      "type": "string"
+                    },
+                    "startTime": {
+                      "type": "string"
+                    },
+                    "teacher": {
+                      "type": "string"
+                    },
+                    "weekday": {
+                      "type": "integer"
+                    },
+                    "weeks": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "courseName",
+                    "weekday"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "note": {
+                "type": "string"
+              },
+              "referenceDate": {
+                "type": "string"
+              },
+              "referenceWeek": {
+                "type": "integer"
+              },
+              "referenceWeekday": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "note",
+              "url",
+              "items"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "fetchedAt": {
+            "type": "string"
+          },
+          "graduate": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "campus": {
+                  "type": "string"
+                },
+                "className": {
+                  "type": "string"
+                },
+                "classroom": {
+                  "type": "string"
+                },
+                "courseCode": {
+                  "type": "string"
+                },
+                "courseName": {
+                  "type": "string"
+                },
+                "credits": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "endTime": {
+                  "type": "string"
+                },
+                "periods": {
+                  "type": "string"
+                },
+                "startTime": {
+                  "type": "string"
+                },
+                "teacher": {
+                  "type": "string"
+                },
+                "weekday": {
+                  "type": "integer"
+                },
+                "weeks": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "courseName",
+                "weekday"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "practice": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "courseName": {
+                  "type": "string"
+                },
+                "credits": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                },
+                "teacher": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "weeks": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "courseName"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "semester": {
+            "type": "string"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "week": {
+            "type": "integer"
+          },
+          "weekday": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "semester",
+          "fetchedAt",
+          "items",
+          "practice"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_sjtu_free_periods",
+      "title": "交大学生与教师课表 · 未排课节次",
+      "roles": [
+        "student",
+        "graduate",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、研究生、教师。仅在用户希望查本人课表空档时调用。按本机教务网登录身份选择课表，教师查本人本科授课安排。学生可传 graduate=true 指定研究生平台。按上海日期列出第 1 至 12 节未排课的连续节次。校历收录的调课日取当天和参考课表的共同空档。应同时说明放假调课提示。考试、实践课、院系调整等另查，未排课不代表本人有空。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "上海日期 YYYY-MM-DD、today 或 tomorrow，省略为今天。",
+            "type": "string"
+          },
+          "graduate": {
+            "description": "默认按登录身份查询，教师查本人授课安排。学生可传 true 指定研究生平台。",
+            "type": "boolean"
+          },
+          "semester": {
+            "description": "学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "export_sjtu_timetable_calendar",
+      "title": "交大学生与教师课表 · 导出日历",
+      "roles": [
+        "student",
+        "graduate",
+        "teacher"
+      ],
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、研究生、教师。仅在用户明确要求保存课表日历后调用。按本机教务网登录身份选择课表，教师查本人本科授课安排。学生可传 graduate=true 指定研究生平台。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSave": {
+            "description": "先告知文件含明文课名、时间和教室。仅在用户同意本次保存后传 true。",
+            "type": "boolean"
+          },
+          "graduate": {
+            "description": "默认按登录身份导出，教师导出本人授课课表。学生可传 true 指定研究生平台。",
+            "type": "boolean"
+          },
+          "semester": {
+            "description": "学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。",
+            "type": "string"
+          },
+          "week": {
+            "description": "必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"
+          }
+        },
+        "required": [
+          "week",
+          "confirmSave"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "events",
+          "note"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "exam_schedule",
+      "title": "考试安排",
+      "roles": [
+        "student",
+        "graduate"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、研究生。查询当前或指定学期本人的考试时间、考场和考核方式。默认按登录身份查询，传 graduate=true 可指定研究生平台。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "graduate": {
+            "description": "默认按登录身份查询。传 true 可指定研究生平台。",
+            "type": "boolean"
+          },
+          "page": {
+            "description": "页码，从 1 开始，本科每页 30 条，研究生每页 10 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "export_sjtu_exam_calendar",
+      "title": "考试安排 · 导出日历",
+      "roles": [
+        "student"
+      ],
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生。仅在用户明确要求导出本科考试日历时调用（暂不支持研究生）。先告知本地 .ics 将明文保存课程名、考试时间和考场，取得本次确认后传 confirmSave=true。按学期导出已公布且有明确时间的考试。请告知未排时间和缺考场的条数，提醒导入后不会同步，考前核对教务网。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSave": {
+            "description": "先告知用户课名、考试时间和考场会以明文保存，取得本次确认后传 true。",
+            "type": "boolean"
+          },
+          "semester": {
+            "description": "学期，如 2026-2027-1。默认当前学期，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmSave"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "events",
+          "note"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "grades",
+      "title": "历史成绩",
+      "roles": [
+        "student"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生。查看本人成绩、学分及绩点，支持按学期筛选。仅在用户要求时查询。省略学期时查询所有学期，优先限定学期。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码，从 1 开始，每页 30 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "grade_details",
+      "title": "成绩明细",
+      "roles": [
+        "student"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生。查询一门课的总评和各项成绩。先按学期列出课程，再传同页的 courseCode；若有多个教学班，传 className。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "className": {
+            "description": "同一课程有多个教学班时，传回列表中的教学班名。",
+            "type": "string"
+          },
+          "componentPage": {
+            "description": "分项成绩页码，从 1 开始。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "courseCode": {
+            "description": "课程代码。不填时只列出有成绩明细的课程。",
+            "type": "string"
+          },
+          "page": {
+            "description": "课程列表页码，从 1 开始。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "semester"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "gpa",
+      "title": "GPA 与学积分",
+      "roles": [
+        "student"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生。按学校统计规则查询 GPA、学积分、排名和计入的课程。仅在用户要求时查询。起止学期均包含在内。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "counted 列出参与统计的课程，all 列出全部课程。默认只看汇总。",
+            "type": "string"
+          },
+          "endSemester": {
+            "description": "结束学期（含），如 2025-2026-2。",
+            "type": "string"
+          },
+          "page": {
+            "description": "明细页码，从 1 开始。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "scope": {
+            "description": "core 统计核心课程，all 统计全部课程。默认遵循学校设置。",
+            "type": "string"
+          },
+          "startSemester": {
+            "description": "起始学期（含），如 2024-2025-1。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startSemester",
+          "endSemester"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "study_progress",
+      "title": "修业进度",
+      "roles": [
+        "student"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生。查看各修业模块的学分要求、已获学分和课程修读状态。先列出模块，再按 module 查看课程。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "module": {
+            "description": "先不传以列出修业模块，再传返回的模块序号查看课程。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "training_plan",
+      "title": "培养计划",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。按入学年份和专业或课程查询培养计划，可筛选建议修读学期。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cohort": {
+            "description": "入学年份，如 2024。",
+            "type": "string"
+          },
+          "course": {
+            "description": "课程名称或代码，与专业至少提供一个。",
+            "type": "string"
+          },
+          "major": {
+            "description": "专业名称，匹配多项时从 majorChoices 选择完整名称。",
+            "type": "string"
+          },
+          "page": {
+            "description": "方案或计划列表页码，默认 1。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "建议修读学期，如 2025-2026-2，与入学年份独立。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cohort"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "program_plans",
+      "title": "培养方案",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。查询各专业培养方案、最低学分要求和可下载的原件。若专业不唯一，先从 majorChoices 中确认完整专业名。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cohort": {
+            "description": "入学年份，如 2024。",
+            "type": "string"
+          },
+          "major": {
+            "description": "专业名称，匹配多项时从 majorChoices 选择完整名称。",
+            "type": "string"
+          },
+          "page": {
+            "description": "方案或计划列表页码，默认 1。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "cohort"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "download_plan",
+      "title": "下载培养方案",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。下载指定培养方案的 PDF 或 DOCX 原件到本机下载目录，不覆盖已有文件。仅在用户要求下载时调用。使用 program_plans 返回的 programId 及相同筛选和页码。单个文件最大 50 MiB。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cohort": {
+            "description": "入学年份，如 2024。",
+            "type": "string"
+          },
+          "major": {
+            "description": "专业名称，匹配多项时从 majorChoices 选择完整名称。",
+            "type": "string"
+          },
+          "page": {
+            "description": "方案或计划列表页码，默认 1。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "programId": {
+            "description": "program_plans 返回的 programId。沿用相同入学年份、专业和页码。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cohort",
+          "programId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "course_equivalences",
+      "title": "课程替代关系",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。按课程名或代码查询学校公布的课程替代关系和启用状态。保留教务网的左右顺序与原始关系，不推断替代方向。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "课程名称或代码。",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，默认 1。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "offerings",
+      "title": "开课信息",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。按学期、课程、院系、年级或教学班查询官方开课信息。可筛选通识课。未指定学期时查询当前学期。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "className": {
+            "description": "教学班名称。",
+            "type": "string"
+          },
+          "cohort": {
+            "description": "四位入学年份。",
+            "type": "string"
+          },
+          "course": {
+            "description": "课程名或课程代码。",
+            "type": "string"
+          },
+          "department": {
+            "description": "开课院系，匹配多项时从 departmentChoices 选择完整名称。",
+            "type": "string"
+          },
+          "generalEducation": {
+            "description": "true 仅查通识课，false 排除通识课，省略不限。",
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "page": {
+            "description": "页码，从 1 开始，每页 30 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "syllabi",
+      "title": "教学大纲搜索",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。按学期和课程名称或代码搜索教学大纲，查看负责人。从结果中选择 syllabusId 供 syllabus 使用。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "课程名或课程代码。",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，从 1 开始，每页 30 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "syllabus",
+      "title": "教学大纲详情",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。查看课程简介、考核方式、章节内容和教材。先用 syllabi 查询 syllabusId。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "syllabusId": {
+            "description": "syllabi 返回的大纲编号。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "syllabusId"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "teaching_progress",
+      "title": "教学进度",
+      "roles": [
+        "student",
+        "teacher"
+      ],
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "适用身份为本科生、教师。按课程代码、教师、教学班或教学周查看教学进度记录。章节内容请用 syllabus。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "className": {
+            "description": "教学班名称。",
+            "type": "string"
+          },
+          "courseCode": {
+            "description": "课程代码，如从 offerings 查询到的 courseCode。",
+            "type": "string"
+          },
+          "page": {
+            "description": "页码，从 1 开始，每页 30 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "semester": {
+            "description": "学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。",
+            "type": "string"
+          },
+          "teacher": {
+            "description": "任课教师姓名。",
+            "type": "string"
+          },
+          "week": {
+            "description": "教学周，范围 1 至 30。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "courseCode"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

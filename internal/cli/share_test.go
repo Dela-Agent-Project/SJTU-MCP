@@ -1,10 +1,11 @@
 package cli
 
 import (
-	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
-	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 	"strings"
 	"testing"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
 func TestShareCommands(t *testing.T) {

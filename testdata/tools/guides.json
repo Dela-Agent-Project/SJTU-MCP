@@ -1,0 +1,119 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "search_sjtu_course_notes",
+      "title": "学生社区 · 往年课程笔记",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "description": "按课程号、名称或学科离线检索学生公开分享的笔记与复习目录。只返回来源和 GitHub 原文链接。旧课号和内容需对照本学期大纲。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "all 全部（默认）、math 数学、cs 计算机、ai 人工智能、ee 电子信息、physics 物理与力学、general 经济与通识。",
+            "type": "string"
+          },
+          "page": {
+            "description": "从 1 开始，每页 15 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "query": {
+            "description": "按课程号、课程名或学科搜索，空格分隔的词均需匹配。可用高数、线代、计组等简称。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "section": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "title",
+                "url"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "nextPage": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "total",
+          "note"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_sjtu_student_guides",
+      "title": "学生社区 · 校园经验目录",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "在 SJTU Wiki 与《交大生存手册》的目录中按标题及上级章节检索选课、宿舍、保研等主题，返回来源和原文链接。只查目录，社区经验可能过时，请用校方资料核实当前政策。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码从 1 开始，每页 15 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "query": {
+            "description": "在本机按目录标题和上级栏目筛选，空格分隔的词需全部匹配。例如 本科生 选课。留空浏览目录。",
+            "type": "string"
+          },
+          "source": {
+            "description": "wiki 查 SJTU Wiki，manual 查《上海交通大学生存手册》。留空查两者。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

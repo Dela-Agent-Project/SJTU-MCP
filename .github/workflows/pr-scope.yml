@@ -1,0 +1,46 @@
+name: Report PR scope
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-scope-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # GitHub's proposed merge and its parents, including the exact base.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select the checker from the base revision
+        id: checker
+        run: |
+          revision=HEAD^1
+          if ! git cat-file -e HEAD^1:scripts/prscope/main.go; then
+            # One-time introduction of the checker. Never enforce this result.
+            revision=HEAD
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+            echo "首次引入范围检查，使用候选版本生成报告，请人工核对。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$revision" go.mod go.sum scripts/prscope | tar -x -C "$RUNNER_TEMP/base"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: ${{ runner.temp }}/base/go.mod
+          cache: false
+      - name: Compare service dependencies, tools and the PR declaration
+        env:
+          STRICT: ${{ vars.PR_SCOPE_STRICT == 'true' && steps.checker.outputs.bootstrap != 'true' }}
+          GOWORK: 'off'
+        run: |
+          go build -C "$RUNNER_TEMP/base" -o "$RUNNER_TEMP/prscope" ./scripts/prscope
+          "$RUNNER_TEMP/prscope" -base HEAD^1 -event "$GITHUB_EVENT_PATH" -strict="$STRICT" >> "$GITHUB_STEP_SUMMARY"

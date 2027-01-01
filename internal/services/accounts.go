@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shuiyuan"
 )
 
 // ServiceState is the live online status of one campus service.
@@ -31,18 +32,18 @@ func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceStat
 	case core.ServiceTeaching:
 		_, err = core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) (struct{}, error) {
 			role = jar.Role
-			return struct{}{}, c.checkTeaching(ctx, jar)
+			return struct{}{}, c.Teaching().CheckTeaching(ctx, jar)
 		})
 		if core.IsFailureCode(err, core.ErrChanged) || core.IsFailureCode(err, core.ErrSignedOut) {
 			role = ""
 		}
 	case core.ServiceShuiyuan:
 		_, err = core.WithCredential(ctx, c.Store, core.ServiceShuiyuan, core.ValidateShuiyuan, func(auth core.ShuiyuanCredential, _ string) (struct{}, error) {
-			return struct{}{}, c.CheckShuiyuan(ctx, auth)
+			return struct{}{}, c.Shuiyuan().CheckShuiyuan(ctx, auth)
 		})
 	case core.ServiceMail:
 		_, err = core.WithCredential(ctx, c.Store, core.ServiceMail, core.ValidateMail, func(cred core.MailCredential, _ string) (struct{}, error) {
-			return struct{}{}, c.CheckMail(ctx, cred)
+			return struct{}{}, c.Mail().CheckMail(ctx, cred)
 		})
 	default:
 		if !svc.UsesToken() {
@@ -116,13 +117,13 @@ func FormatStatusLines(items []ServiceState) string {
 func (c *Client) checkToken(ctx context.Context, svc core.Service, token string) error {
 	switch svc {
 	case core.ServiceCanvas:
-		return c.CheckCanvas(ctx, token)
+		return c.Canvas().CheckCanvas(ctx, token)
 	case core.ServiceJCourse:
-		return c.CheckJCourse(ctx, token)
+		return c.JCourse().CheckJCourse(ctx, token)
 	case core.ServiceShare:
-		return c.checkShare(ctx, token)
+		return c.Share().CheckShare(ctx, token)
 	case core.ServiceActivity:
-		return c.checkActivity(ctx, token)
+		return c.Activity().CheckActivity(ctx, token)
 	}
 	return core.NewFailure(core.ErrUsage)
 }
@@ -152,7 +153,7 @@ func (c *Client) LoginToken(ctx context.Context, svc core.Service, token string)
 }
 
 // LoginShuiyuan decrypts, verifies online, and saves a Shuiyuan User API Key.
-func (c *Client) LoginShuiyuan(ctx context.Context, challenge *ShuiyuanChallenge, ciphertext string) error {
+func (c *Client) LoginShuiyuan(ctx context.Context, challenge *shuiyuan.ShuiyuanChallenge, ciphertext string) error {
 	if err := c.Store.CheckDirectory(); err != nil {
 		return err
 	}
@@ -163,7 +164,7 @@ func (c *Client) LoginShuiyuan(ctx context.Context, challenge *ShuiyuanChallenge
 	if err != nil {
 		return err
 	}
-	if err := c.CheckShuiyuan(ctx, cred); err != nil {
+	if err := c.Shuiyuan().CheckShuiyuan(ctx, cred); err != nil {
 		if core.IsFailureCode(err, core.ErrExpired) {
 			return core.NewFailure(core.ErrExpired, core.ServiceShuiyuan)
 		}
@@ -184,7 +185,7 @@ func (c *Client) LoginMail(ctx context.Context, address, password string) error 
 	if err != nil {
 		return err
 	}
-	if err := c.CheckMail(ctx, cred); err != nil {
+	if err := c.Mail().CheckMail(ctx, cred); err != nil {
 		if core.IsFailureCode(err, core.ErrExpired) {
 			return core.NewFailure(core.ErrExpired, core.ServiceMail)
 		}
@@ -196,7 +197,7 @@ func (c *Client) LoginMail(ctx context.Context, address, password string) error 
 // RevokeAndLogoutShuiyuan revokes the remote Shuiyuan key before clearing local storage.
 func (c *Client) RevokeAndLogoutShuiyuan(ctx context.Context) error {
 	loginID, err := core.WithCredential(ctx, c.Store, core.ServiceShuiyuan, core.ValidateShuiyuan, func(auth core.ShuiyuanCredential, id string) (string, error) {
-		if err := c.RevokeShuiyuan(ctx, auth); err != nil {
+		if err := c.Shuiyuan().RevokeShuiyuan(ctx, auth); err != nil {
 			return "", err
 		}
 		return id, nil

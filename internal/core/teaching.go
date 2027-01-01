@@ -42,6 +42,14 @@ func TeachingRoleName(role string) string {
 	return ""
 }
 
+func TeachingRoleLabel(roles []string) string {
+	names := make([]string, len(roles))
+	for i, role := range roles {
+		names[i] = TeachingRoleName(role)
+	}
+	return strings.Join(names, "、")
+}
+
 var (
 	loginHTMLPattern = regexp.MustCompile(`(?i)jaccount|type\s*=\s*["']?password|统一身份认证`)
 	// A normal teaching form can mention jAccount in its navigation or help text.

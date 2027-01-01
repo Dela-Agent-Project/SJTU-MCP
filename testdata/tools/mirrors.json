@@ -1,0 +1,27 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "search_sjtu_mirrors",
+      "title": "开源镜像 · 同步状态与使用帮助",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查交大 Linux 用户组镜像的同步状态、上次成功时间及配置帮助链接。只有帮助的项目会标记无同步记录。同步成功不代表当前能访问。只查询，不修改软件源或执行命令。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "页码从 1 开始，每页 15 条。",
+            "type": "integer"
+          },
+          "query": {
+            "description": "按项目名筛选，如 ubuntu、pypi、npm。支持 pip、python、cargo、rustup 别名。留空列出目录。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

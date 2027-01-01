@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+运行 `sjtu-mcp tools` 可查看当前版本的工具清单和总数。工具按用途分组。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -514,22 +514,22 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 cmd/sjtu-mcp/       # 单二进制入口（自动区分 stdio MCP / 桌面 GUI / CLI）
 internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
-├── services/       # 账号服务、公开查询与校园网址目录
+├── services/       # 按服务标识分包，公开查询与账号服务分开提供依赖
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 118 个 stdio 工具
+├── mcpserver/      # 按服务注册 stdio 工具，使用官方 Go MCP SDK
 ├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
 ```
 
-关于整体设计思路和关键实现路径，见 [架构与实现思路](docs/architecture.md)。
+修改已有服务时，先看[按服务开发与回归验证](docs/architecture.md#按服务开发与回归验证)。提交 PR 时用 [YAML 声明影响范围](scripts/prscope/README.md)，可在本机核对。
 
 ### 常用开发命令
 
 需要 Go `1.27.3` 及以上版本（见 `go.mod`）：
 
 ```sh
-go test ./...                         # 运行全部单元测试
+go test -count=1 -vet=all ./...       # 全量回归，含命令行和 stdio 实测
 go vet ./...                          # 静态检查
 go build -o bin/sjtu-mcp ./cmd/sjtu-mcp  # 编译单个可执行文件（Windows 为 bin/sjtu-mcp.exe）
 go run ./cmd/sjtu-mcp                 # 直接启动桌面界面

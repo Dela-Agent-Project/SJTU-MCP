@@ -18,6 +18,9 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/agents"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/directory"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shuiyuan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/webview"
 )
 
@@ -76,26 +79,26 @@ var zoomLevels = []float64{1, 1.1, 1.15, 1.2, defaultZoom, 1.5}
 
 // AppMeta contains static metadata and config snippet for initial GUI hydration.
 type AppMeta struct {
-	Name             string                 `json:"name"`
-	Version          string                 `json:"version"`
-	OS               string                 `json:"os"`
-	Arch             string                 `json:"arch"`
-	RepoURL          string                 `json:"repoUrl"`
-	WebsiteURL       string                 `json:"websiteUrl"`
-	DelaURL          string                 `json:"delaUrl"`
-	InitialTab       string                 `json:"initialTab"`
-	DefaultZoom      float64                `json:"defaultZoom"`
-	ZoomLevels       []float64              `json:"zoomLevels"`
-	Command          string                 `json:"command"`
-	Args             []string               `json:"args"`
-	ConfigSnippet    string                 `json:"configSnippet"`
-	InstallWarning   string                 `json:"installWarning,omitempty"`
-	UpdateBlocked    bool                   `json:"updateBlocked"`
-	AutoUpdate       bool                   `json:"autoUpdate"`
-	DataHome         string                 `json:"dataHome"`
-	Services         []services.ServiceMeta `json:"services"`
-	PublicServices   []services.ServiceMeta `json:"publicServices"`
-	DirectoryService services.ServiceMeta   `json:"directoryService"`
+	Name             string               `json:"name"`
+	Version          string               `json:"version"`
+	OS               string               `json:"os"`
+	Arch             string               `json:"arch"`
+	RepoURL          string               `json:"repoUrl"`
+	WebsiteURL       string               `json:"websiteUrl"`
+	DelaURL          string               `json:"delaUrl"`
+	InitialTab       string               `json:"initialTab"`
+	DefaultZoom      float64              `json:"defaultZoom"`
+	ZoomLevels       []float64            `json:"zoomLevels"`
+	Command          string               `json:"command"`
+	Args             []string             `json:"args"`
+	ConfigSnippet    string               `json:"configSnippet"`
+	InstallWarning   string               `json:"installWarning,omitempty"`
+	UpdateBlocked    bool                 `json:"updateBlocked"`
+	AutoUpdate       bool                 `json:"autoUpdate"`
+	DataHome         string               `json:"dataHome"`
+	Services         []shared.ServiceMeta `json:"services"`
+	PublicServices   []shared.ServiceMeta `json:"publicServices"`
+	DirectoryService shared.ServiceMeta   `json:"directoryService"`
 }
 
 // ShuiyuanStartResult returns the freshly generated one-time authorization URL.
@@ -118,7 +121,7 @@ type API struct {
 	initialTab string
 
 	mu            sync.Mutex
-	shuiyuanState *services.ShuiyuanChallenge
+	shuiyuanState *shuiyuan.ShuiyuanChallenge
 
 	autoUpdate bool
 	updateMu   sync.Mutex
@@ -221,7 +224,7 @@ func (a *API) LoginToken(ctx context.Context, service, token string) (services.S
 }
 
 func (a *API) StartShuiyuanAuth() (ShuiyuanStartResult, error) {
-	ch, err := services.NewShuiyuanAuthorization()
+	ch, err := shuiyuan.NewShuiyuanAuthorization()
 	if err != nil {
 		return ShuiyuanStartResult{}, core.SafeFailure(err)
 	}
@@ -329,8 +332,8 @@ func (a *API) ImportAgents(names []string, scope string) ([]ImportOutcome, error
 	return outcomes, nil
 }
 
-func (a *API) SearchDirectory(query string) []services.DirectoryEntry {
-	return services.SearchDirectory(query)
+func (a *API) SearchDirectory(query string) []shared.DirectoryEntry {
+	return directory.SearchDirectory(query)
 }
 
 func (a *API) RunDoctor() webview.DoctorReport {
@@ -396,7 +399,7 @@ func isAllowedExternalURL(rawURL string) (string, bool) {
 		}
 	}
 	// External catalogs and student sites only get their exact built-in link.
-	if !allowed && !services.IsDirectoryURL(rawURL) {
+	if !allowed && !directory.IsDirectoryURL(rawURL) {
 		return "", false
 	}
 	return u.String(), true

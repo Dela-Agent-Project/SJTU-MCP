@@ -30,10 +30,54 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 118 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）按服务注册工具并承载 stdio 传输 |
 | `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
+
+---
+
+## 按服务开发与回归验证
+
+一次 PR 可以只改一个服务。以教师课表为例，解析学校响应的代码和模拟样本都在 [teaching](../internal/services/teaching/) 的 `teacher_timetable.go` 与 `teacher_timetable_test.go`。修正字段解析时，先留下能复现错误的脱敏样本，再验证旧样本。无需修改其他身份、工具目录或发布脚本。
+
+| 需要做的事 | 对应文件 |
+| --- | --- |
+| 修改请求、解析、格式化和用例 | `internal/services/<服务标识>/` |
+| 调整桌面和命令行的工具简介 | 同目录的 `tools.go` |
+| 修改命令行参数、帮助与反例 | `internal/cli/<服务标识>.go` 和对应测试 |
+| 修改 MCP 输入、说明、读写标记和调用 | `internal/mcpserver/<服务标识>.go` 和对应测试 |
+| 核对客户端实际收到的工具定义 | `testdata/tools/<服务标识>.json` |
+
+新增整个服务才需要把它接入公共入口，包括 `services/tool_catalog.go`、`mcpserver/server.go` 和 `cli/cli.go`。沿用既有服务时，可在服务自己的 README 中用与主 README 一致的分类标题记录新增工具。旧命令保持兼容，例如 `news recent` 属于 `notices`，`news logistics` 属于 `logistics`。公开的 `graduate` 是研究生院网站，登录后查询的研究生课表在 `teaching`。
+
+### 身份、凭据和操作后果
+
+公开查询只接收时钟和网络传输对象，不接收登录存储、Cookie 或邮件连接。账号服务复用 `account` 中的请求、下载和日历逻辑。每个服务只读取自己的凭据。教务保留一份登录身份。[teaching_access.go](../internal/services/teaching/teaching_access.go) 同时决定工具说明中的适用身份和调用时的请求去向。一次调用在同一份登录状态上完成授权检查和请求。旧参数 `--graduate` 仅对支持它的学生查询生效，不改保存的身份。
+
+[服务边界测试](../internal/services/boundaries_test.go) 检查生产代码的包引用和常见凭据误用。例如，修改公开教务处的上课时间会影响用它计算空档的教务服务。新增这种依赖时要说明原因，同时补调用方的测试。代码仍在一个进程内运行，检查无法隔离恶意代码。登录、凭据、工作流和发布规则的改动需要单独审查。
+
+对于扣积分、发布问卷等会改变远端数据的工具，在工具说明中提醒 AI 先取得用户明确同意。程序不弹确认框，也不要求额外的授权参数。执行时要核对目标，防止重复提交，无法判断是否成功时如实说明。以传承交大为例，`expectedPoints` 可选，已拥有或与指定标价不符时不会再次兑换。测试使用模拟站点，覆盖异常响应和重复调用。原有本地文件、内容查看参数沿用原接口。
+
+### 怎么验证
+
+```sh
+go test -count=1 -vet=all ./internal/services/teaching
+go test -count=1 -vet=all ./internal/services ./internal/cli ./internal/mcpserver
+go run ./scripts/prscope -base origin/main
+go test -count=1 -vet=all ./...
+```
+
+前两行便于开发中定位问题。第三行按文件、调用关系和工具定义推算影响范围，详见 [PR 声明示例](../scripts/prscope/README.md)。最后一行保留全量回归，包含真实二进制的命令行、MCP 工具列表和未启用工具调用测试。无需登录。涉及真实站点时，在 PR 中写明已用哪些身份验证、哪些只通过模拟测试，去掉个人信息和凭据。
+
+`TestToolContracts` 通过 MCP 客户端读取实际注册结果，核对服务、身份、读写标记、说明和输入结构。SDK 提供输出结构时也核对它。输入和输出结构以可读的 JSON 记录，便于检查必填字段和类型。字段内容和请求次数由各服务的用例核对。只有有意改变工具定义时，才单独更新对应服务的基准，例如
+
+```sh
+go test ./internal/mcpserver -run '^TestToolContracts$' -args -update-service=jcourse
+git diff -- testdata/tools/jcourse.json
+```
+
+审阅时把变更的工具名与 PR 正文中的 `changes` 对照。声明匹配仅表明范围一致。完整测试、账号实测记录和发布前的主分支检查各自独立。
 
 ---
 
@@ -71,11 +115,11 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
 
-**教务身份**。登录和刷新状态共用 `checkTeaching`。本科生（`student`）和研究生（`graduate`）分别用对应平台的本人课表验证，课表为空时也接受结构正确的响应。旧版没有 `role` 的登录沿用本科生默认值，查询续期只更新 Cookie。成功重新登录才会替换原来的一份凭据。
+**教务身份**。登录和刷新状态共用 `teaching.Client.CheckTeaching`。本科生（`student`）和研究生（`graduate`）分别用对应平台的本人课表验证，课表为空时也接受结构正确的响应。旧版没有 `role` 的登录沿用本科生默认值，查询续期只更新 Cookie。成功重新登录才会替换原来的一份凭据。
 
 教师（`teacher`）请求[教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，实际权限由学校决定。
 
-`TeachingToolRoles` 给桌面连接面板、离线搜索和 MCP 工具说明提供统一的身份范围。MCP 工具列表保持稳定，每次调用重新核对已保存的身份。课表、空档和课表日历共用 `FetchTimetableWithJar`，按本次教务会话的身份选择数据源。教师查本人本科授课课表，若指定 `graduate=true` 或查询学生个人信息，程序在联网前拒绝请求。研究生连接在 `teachingRequest` 发出请求前拦截所有本科平台工具，包括成绩、培养方案下载和开课信息。研究生考试日历导出会在请求前单独说明限制。
+`TeachingToolRoles` 给桌面连接面板、离线搜索和 MCP 工具说明提供统一的身份范围。MCP 工具列表保持稳定，每次调用重新核对已保存的身份。课表、空档和课表日历共用 `teachingSession.timetable`，按本次教务会话的身份选择数据源。教师查本人本科授课课表，若指定 `graduate=true` 或查询学生个人信息，程序在联网前拒绝请求。研究生连接在 `withTeaching` 内拦截所有本科平台工具，包括成绩、培养方案下载和开课信息。研究生考试日历导出会在请求前单独说明限制。
 
 **教师授课课表**。对照[学院通知](https://me.sjtu.edu.cn/bkjx/tg_tzgg/3362.html)和[教务网教师课表脚本](https://i.sjtu.edu.cn/js/comp/jwglxt/pkgl/kbcx/jskbcx.js)，在教师主页核对了「信息查询 → 个人课表查询」入口（`N2150`）。`teacherTimetable` 向 `/kbcx/jskbcx_cxJsKb1.html?gnmkdm=N2150` 提交学年 `xnm`、学期 `xqm`、`kzlx=ck` 和 `djsktkb=0`。由登录会话确定本人，不接受调用方指定工号，也不调用学生课表接口。返回结果中 `teacher=true` 表示教师授课课表。
 
@@ -212,13 +256,13 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - **往年课程笔记**。离线目录来自 [AI-SJTU](https://github.com/aisjtu/aisjtu.github.io)、[glimmeringlight](https://github.com/glimmeringlight/sjtu-notes)、[HengtaoWu](https://github.com/HengtaoWu/sjtu-cs-archive)、[UNIkeEN](https://github.com/UNIkeEN/course-notes)、[YanjieZe](https://github.com/YanjieZe/SJTU_Course_Notes)、[Galaxies99](https://github.com/Galaxies99/SJTU-course-notes)、[kxxwz](https://github.com/kxxwz/SJTU-Courses)。只保留学科、课名、来源、核对过的提交和文件或目录路径，不保存笔记正文。更新时用 [Git Trees](https://docs.github.com/en/rest/git/trees#get-a-tree) 对照路径，排除空目录与占位页。学生资料可能过时，请尊重原作者的使用条件。
 - **校园经验目录**。从 [SJTU Wiki 导航](https://sjtu.wiki/navigation)的侧栏和[生存手册公开目录](https://survivesjtu.gitbook.io/survivesjtumanual/llms.txt)提取章节层级。按[手册声明](https://survivesjtu.gitbook.io/survivesjtumanual/xu/sheng-ming)只提供检索和原文入口，不复制正文。忽略标题中明确标注 TODO 的草稿入口，保留其已命名的子章节。某个来源暂不可用时，结果标注缺失来源。
 
-**校园网址**。命令行、桌面端与 `search_sjtu_services` 都读取 `internal/services/directory.go`。搜索在本机完成，返回分类、名称和链接。新增校外入口（馆藏检索、传承交大、SJTU Wiki、生存手册）只能按目录中的完整 HTTPS 地址从桌面端打开，不能追加参数或改用同域其他地址。更新下载链接另行检查。这些链接由用户点击后交给默认浏览器处理，后续跳转和站点登录由浏览器管理。
+**校园网址**。命令行、桌面端与 `search_sjtu_services` 都读取 `internal/services/directory/directory.go`。搜索在本机完成，返回分类、名称和链接。新增校外入口（馆藏检索、传承交大、SJTU Wiki、生存手册）只能按目录中的完整 HTTPS 地址从桌面端打开，不能追加参数或改用同域其他地址。更新下载链接另行检查。这些链接由用户点击后交给默认浏览器处理，后续跳转和站点登录由浏览器管理。
 
 ### 6. Agent 配置
 
 桌面「校园服务」的工具搜索只读启动时加载的服务与工具目录，包含单独的校园网址服务。命令行 `tools --query` 先应用 `--services` 范围。两端均对分类、服务标识、服务名、工具名与工具说明做 NFKC 和小写转换，空格分词后要求全部命中。搜索结果只展示目录说明，不创建登录表单，不读取表单内容，不调用工具。
 
-`internal/services/tool_catalog.go` 复用桌面端已有的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
+`internal/services/tool_catalog.go` 按显示顺序汇集各服务 `tools.go` 中的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
 
 桌面「接入 Agent」默认选中「仅账号」，用 `AccountServices()` 提供的全部账号服务标识生成 `--services` 参数，与当前登录状态无关。选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。
 

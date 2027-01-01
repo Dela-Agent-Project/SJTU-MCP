@@ -16,6 +16,8 @@ import (
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 )
 
 const sjtuMakeHTTPSRules = `[
@@ -49,9 +51,9 @@ func loginOrigin(target core.Service, role string) string {
 		}
 		return core.TeachingOrigin
 	case core.ServiceActivity:
-		return services.ActivityOrigin
+		return activity.ActivityOrigin
 	case core.ServiceShare:
-		return services.ShareOrigin
+		return share.ShareOrigin
 	}
 	return ""
 }
@@ -100,7 +102,7 @@ func isTeachingPortalLanding(site, rawURL string) bool {
 }
 
 func allowSharePopup(opener string, req mygo.WindowOpenRequest) bool {
-	return req.UserInitiated && httpsOrigin(opener) == services.ShareOrigin && httpsOrigin(req.URL) == core.JAccountOrigin
+	return req.UserInitiated && httpsOrigin(opener) == share.ShareOrigin && httpsOrigin(req.URL) == core.JAccountOrigin
 }
 
 func restrictLoginWindow(win *mygo.Window, site, name string) {
@@ -254,7 +256,7 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		return core.NewFailure(core.ErrWebView)
 	}
 	jar := FilterSchoolCookies(cookies, time.Now(), role)
-	return svc.ConnectTeaching(loginCtx, jar)
+	return svc.Teaching().ConnectTeaching(loginCtx, jar)
 }
 
 func loginStopped(ctx context.Context) error {
@@ -281,7 +283,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 		switch target {
 		case core.ServiceActivity:
 			cookies, err := sess.Cookies.List(mygo.CookieFilter{
-				URL: services.ActivityOrigin + "/", Name: activityCookie,
+				URL: activity.ActivityOrigin + "/", Name: activityCookie,
 			})
 			if err != nil {
 				if ctx.Err() != nil {
@@ -294,7 +296,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 			}
 		case core.ServiceShare:
 			// Recheck the origin inside the document in case it navigated.
-			value, err := page.EvalContext(ctx, `location.origin === "`+services.ShareOrigin+`" ? localStorage.getItem("token") : null`)
+			value, err := page.EvalContext(ctx, `location.origin === "`+share.ShareOrigin+`" ? localStorage.getItem("token") : null`)
 			if err != nil {
 				// Navigation also cancels EvalContext. Retry on the new page.
 				var jsErr *mygo.EvalError

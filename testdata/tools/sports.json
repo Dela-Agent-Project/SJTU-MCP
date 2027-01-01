@@ -1,0 +1,53 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "list_sjtu_sports_types",
+      "title": "体育场馆 · 项目筛选项",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查体育场馆平台公布的项目名称，可按校区筛选。选项不代表该项目今天开放或有余场。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "可指定校区查看项目筛选项，如徐汇。省略查所有校区。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_sjtu_sports_venues",
+      "title": "体育场馆 · 目录与常规时段",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查个人或专场活动场馆，按校区、项目、馆名筛选。项目名发送给场馆平台。若按项目查不到可改用馆名关键词。目录不提供实时余场或临时闭馆情况，不会预约。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "校区名，如闵行、徐汇、张江等。",
+            "type": "string"
+          },
+          "mode": {
+            "description": "individual 个人预约目录（默认），event 专场活动预约目录。",
+            "type": "string"
+          },
+          "query": {
+            "description": "在本机筛选场馆名称，如游泳、网球场、气膜。",
+            "type": "string"
+          },
+          "sport": {
+            "description": "项目全名，如羽毛球。请从 list_sjtu_sports_types 选取。项目名会发给场馆平台。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}
