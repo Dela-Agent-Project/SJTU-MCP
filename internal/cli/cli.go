@@ -979,6 +979,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "news":
 		return `sjtu-mcp news  校园资讯（无需登录）
+  news info --section overview|contacts
+    查看学校简介或信息公开网列出的校区联系方式
   news recent [--days 天数] [--query 关键词]
     汇总学校、教务处、研究生院和后勤中心通知首页，默认近 7 天，在本机筛选标题。
   news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
@@ -1524,6 +1526,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		case "events":
 			data, text, err = svc.ListCareerEvents(ctx, services.CareerEventsQuery{Kind: pf.values["kind"], When: pf.values["when"], Query: pf.values["query"], Page: pageNum})
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "news info":
+		pf, err := parseStrictFlags(rest, map[string]bool{"section": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.UniversityInfo(ctx, services.UniversityQuery{Section: pf.values["section"]})
 		if err != nil {
 			return err
 		}

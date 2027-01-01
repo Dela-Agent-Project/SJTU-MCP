@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 115 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 116 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -181,7 +181,7 @@ SJTU-MCP 提供 115 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **交大模板** `templates` | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
 | **学术讲座** `lectures` | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
 | **近期通知汇总** `notices` | 合并学校、教务处、研究生院与后勤中心四个通知栏的首页，按发布日期排序，在本机筛选标题 | `list_sjtu_recent_notices` |
-| **新闻与通告** `news` | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
+| **新闻与通告** `news` | 查学校简介、校区地址与总机，浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `get_sjtu_university_info`、`list_sjtu_news`、`read_sjtu_news` |
 
 ### 就业与实习
 
@@ -381,6 +381,8 @@ sjtu-mcp sports list --campus 徐汇 --sport 羽毛球
 sjtu-mcp sports list --query 游泳      # 项目筛选无结果时试试馆名
 sjtu-mcp sports list --mode event      # 查看专场活动目录
 sjtu-mcp gates list --campus 闵行 --query 校医院  # 查看南三门进出方向
+sjtu-mcp news info --section overview  # 学校简介
+sjtu-mcp news info --section contacts  # 信息公开网列出的校区地址、邮编及总机
 sjtu-mcp news recent --days 14 --query 寒假  # 汇总四个栏目首页，执行日期请看原文
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news logistics --query 巴士 --since 2026-09-01  # 当页从指定日期发布的后勤通知
@@ -485,7 +487,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 115 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 116 个 stdio 工具
 ├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
