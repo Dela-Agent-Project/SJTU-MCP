@@ -566,14 +566,15 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 				return err
 			}
 			inputs = []string{val}
-		case core.ServiceCanvas:
-			val, err := readHiddenPrompt(streams.Stderr, "Canvas 访问令牌")
-			if err != nil {
-				return err
+		default:
+			if !target.UsesToken() {
+				return core.NewFailure(core.ErrUsage)
 			}
-			inputs = []string{val}
-		case core.ServiceJCourse:
-			val, err := readHiddenPrompt(streams.Stderr, "选课社区 API Key")
+			label := core.ServiceNames[target] + " 访问令牌"
+			if target == core.ServiceJCourse {
+				label = "选课社区 API Key"
+			}
+			val, err := readHiddenPrompt(streams.Stderr, label)
 			if err != nil {
 				return err
 			}
@@ -582,7 +583,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	}
 
 	switch target {
-	case core.ServiceCanvas, core.ServiceJCourse:
+	default:
 		err = svc.LoginToken(ctx, target, inputs[0])
 	case core.ServiceShuiyuan:
 		err = svc.LoginShuiyuan(ctx, ch, inputs[0])

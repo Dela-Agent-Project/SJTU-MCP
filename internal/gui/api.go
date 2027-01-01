@@ -207,7 +207,7 @@ func (a *API) LoginTeaching(ctx context.Context) (services.ServiceState, error) 
 
 func (a *API) LoginToken(ctx context.Context, service, token string) (services.ServiceState, error) {
 	id, ok := core.ParseService(service)
-	if !ok || (id != core.ServiceCanvas && id != core.ServiceJCourse) {
+	if !ok || !id.UsesToken() {
 		return services.ServiceState{}, core.NewFailure(core.ErrUsage)
 	}
 	if err := a.svc.LoginToken(ctx, id, token); err != nil {

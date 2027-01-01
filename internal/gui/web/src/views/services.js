@@ -6,6 +6,19 @@ import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
+const tokenEditors = {
+  canvas: {
+    openURL: "https://oc.sjtu.edu.cn/profile/settings",
+    linkText: "打开 Canvas 账号设置",
+    hint: "在「已批准的集成」点击「+ 新访问令牌」生成后粘贴到下方。",
+  },
+  jcourse: {
+    openURL: "https://course.sjtu.plus/api-key",
+    linkText: "打开选课社区 API Key 页面",
+    hint: "登录后点击「新建 API Key」，复制密钥粘贴到下方。",
+  },
+};
+
 let jumpToAgents = () => {};
 let pendingConfirm = null; // { id: string, action: "logout" | "revoke" } | null
 let confirmTimer = null;
@@ -299,13 +312,8 @@ function renderEditor(svc, st, isPublic) {
     `;
   }
 
-  if (svc.id === "canvas" || svc.id === "jcourse") {
-    const isCanvas = svc.id === "canvas";
-    const openURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
-    const linkText = isCanvas ? "打开 Canvas 账号设置" : "打开选课社区 API Key 页面";
-    const hint = isCanvas
-      ? "在「已批准的集成」点击「+ 新访问令牌」生成后粘贴到下方。"
-      : "登录后点击「新建 API Key」，复制密钥粘贴到下方。";
+  if (Object.hasOwn(tokenEditors, svc.id)) {
+    const { openURL, linkText, hint } = tokenEditors[svc.id];
     const draftVal = drafts[svc.id] || "";
 
     return `
@@ -480,8 +488,7 @@ function handleListClick(e) {
 
 function handleListInput(e) {
   const { id, value } = e.target;
-  if (id === "in-token-canvas") state.serviceDrafts.canvas = value;
-  else if (id === "in-token-jcourse") state.serviceDrafts.jcourse = value;
+  if (id.startsWith("in-token-") && Object.hasOwn(tokenEditors, id.slice(9))) state.serviceDrafts[id.slice(9)] = value;
   else if (id === "in-sy-cipher") state.serviceDrafts.shuiyuan = value;
   else if (id === "in-mail-addr") state.serviceDrafts.mailAddr = value;
   else if (id === "in-mail-pass") state.serviceDrafts.mailPass = value;
@@ -546,7 +553,7 @@ async function runTokenLogin(id) {
     delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
-    showStatus(`${id === "canvas" ? "Canvas" : "选课社区"}已连接`, "ok");
+    showStatus(`${state.meta.services.find((s) => s.id === id)?.name || id}已连接`, "ok");
   } catch (err) {
     state.serviceMsg[id] = { tone: "err", text: errText(err) };
   } finally {
