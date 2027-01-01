@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 119 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -89,7 +89,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
-只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
+只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。查看单份作业的提交详情与教师/助教评语，用 `get_canvas_assignment_feedback`（仅读取本人提交，不返回附件签名下载地址）。
 
 </details>
 

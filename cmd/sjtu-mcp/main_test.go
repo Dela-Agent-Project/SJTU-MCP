@@ -182,7 +182,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 					training_plan program_plans download_plan course_equivalences offerings syllabi syllabus teaching_progress
 					list_canvas_events list_canvas_courses get_canvas_syllabus list_canvas_assignment_groups list_canvas_deadlines get_canvas_assignment_summary
 					export_canvas_deadline_calendar list_canvas_missing_assignments list_canvas_assignments get_canvas_assignment_requirements
-					list_canvas_assignment_grades list_canvas_quizzes list_canvas_announcements
+					list_canvas_assignment_grades get_canvas_assignment_feedback list_canvas_quizzes list_canvas_announcements
 					list_canvas_recent_announcements list_canvas_discussions list_canvas_folders list_canvas_files
 					list_canvas_modules list_canvas_module_items list_canvas_pages read_canvas_page download_canvas_file
 					list_my_jcourse_courses list_jcourse_filters search_jcourse_courses get_jcourse_course
@@ -202,8 +202,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
 					}
 				}
-			} else if len(tools.Tools) != 118 {
-				t.Fatalf("expected 118 MCP tools, got %d", len(tools.Tools))
+			} else if len(tools.Tools) != 119 {
+				t.Fatalf("expected 119 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)

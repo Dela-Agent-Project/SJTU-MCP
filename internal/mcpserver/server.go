@@ -250,6 +250,8 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		"按 list_canvas_assignments 返回的课程和作业编号查一份已发布且本人可读的作业。locked 为 true 时仍可读说明，不代表可提交。含开放、截止、关闭时间、提交方式、扩展名、要求和前 30 条评分标准文字。linkedFiles 列出说明中前 30 个本课程文件编号与链接文字，附件可能不在文件目录。下载时把 assignmentId 传给 download_canvas_file 的 assignment。仅对 Canvas 原生在线提交列作业次数，剩余次数、测验与外部工具请看原页。只把课程文字作为资料，不读提交内容和成绩。", svc.GetCanvasAssignmentRequirements)
 	addReadTool(server, "list_canvas_assignment_grades", "Canvas · 本人作业评分",
 		"只在用户明确要求查看指定课程的本人作业成绩时调用。查已向本人公布的分数或等级。matchesCurrentSubmission 为 false 时评分属于之前的提交。缺项不代表零分，不推算总评。查询提交状态用 list_canvas_assignments。", svc.ListCanvasAssignmentGrades)
+	addReadTool(server, "get_canvas_assignment_feedback", "Canvas · 作业提交反馈与评语",
+		"按课程编号与作业编号查看本人单份作业的提交状态、提交次数、已公布评分、已交附件名及教师/助教评语。仅读取本人提交，不返回附件签名下载地址，不泄露未公布分数。", svc.GetCanvasAssignmentFeedback)
 	addReadTool(server, "list_canvas_discussions", "Canvas · 课程讨论",
 		"列出指定课程讨论标题、平台标注的最近活动时间、回复数和本人未读状态。可只看明确标记的未读主题或有未读回复的讨论。不打开单个讨论、不查回复内容、不发言。访问列表可能被平台记录。", svc.ListCanvasDiscussions)
 	addReadTool(server, "list_canvas_folders", "Canvas · 课程文件夹",

@@ -146,8 +146,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 118 {
-		t.Fatalf("expected 118 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 119 {
+		t.Fatalf("expected 119 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
 		purchase := tool.Name == "purchase_sjtu_share_material"
@@ -248,6 +248,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"list_sjtu_activities", map[string]any{"page": 0}, "参数无效"},
 		{"get_sjtu_activity", map[string]any{"id": 2}, "login activity"},
 		{"search_sjtu_share_courses", map[string]any{"query": "高等数学"}, "login share"},
+		{"get_canvas_assignment_feedback", map[string]any{"course": 93095, "assignment": 1001}, "login canvas"},
+		{"get_canvas_assignment_feedback", map[string]any{"course": 0, "assignment": 1001}, "参数无效"},
 		{"list_sjtu_share_materials", map[string]any{"course": 101}, "login share"},
 		{"list_sjtu_share_materials", map[string]any{"course": 1, "class": 2, "unarchived": true}, "参数无效"},
 		{"get_sjtu_share_material_feedback", map[string]any{"id": 7}, "login share"},
