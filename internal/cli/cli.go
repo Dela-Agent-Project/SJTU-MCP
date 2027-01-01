@@ -824,6 +824,10 @@ func serviceHelpText(svcName string) string {
     查看资料编号、标价、赞踩、评论数和本人兑换状态。
   share feedback --id 资料编号 [--comment-id 主评论编号] [--page 页码]
     查看资料赞踩和评论，传入主评论编号可查看该条下的回复。
+  share points
+    查看本人当前传承交大积分余额。
+  share mine --kind purchases|uploads|point_logs [--type materials|redeem|bonus|transfer] [--page 页码] [--limit 条数]
+    分页查看本人已兑换资料、本人上传资料（固定每页 6 条）或积分变动流水。--type 与 --limit 仅 point_logs 可用。
   share purchase --id 资料编号 [--points 清单标价]
     直接兑换一份资料并扣除积分，通常不可退。可用 --points 指定接受的标价。
   share download --id 资料编号 [--output 本机目录或文件路径]
@@ -1141,6 +1145,36 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "share points":
+		pf, err := parseStrictFlags(rest, nil, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.GetSharePoints(ctx, struct{}{})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "share mine":
+		pf, err := parseStrictFlags(rest, map[string]bool{"kind": true, "type": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		q := services.ShareMyRecordsQuery{Kind: pf.values["kind"], PointType: pf.values["type"]}
+		for key, dest := range map[string]**int{"page": &q.Page, "limit": &q.Limit} {
+			if v, ok := pf.values[key]; ok {
+				n, parseErr := parsePosInt(v)
+				if parseErr != nil {
+					return parseErr
+				}
+				*dest = &n
+			}
+		}
+		data, text, err := svc.ListShareMyRecords(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "share feedback", "share purchase", "share download":
 		pf, err := parseStrictFlags(rest, map[string]bool{
 			"id": true, "comment-id": action == "feedback", "page": action == "feedback",

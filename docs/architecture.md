@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 118 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 120 个工具并承载 stdio 传输 |
 | `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -81,7 +81,7 @@ MCP 工具目录保持稳定，学生专用工具在说明中标注身份限制�
 
 传承交大只向 `api-v2.share.dyweb.sjtu.cn` 发送独立的 `Auth` 头，登录校验用资料类型。课程搜索使用 `prompt/course`，资料按 `material` 的 `classes` 和 `unarchived` 展开。部分已归档资料的课程、班级编号与当前分组不同，筛选和链接沿用[传承交大课程页](https://share.dyweb.sjtu.cn/)的课程编号和外层班级编号。先过滤网站隐藏的资料，再去重、计数和分页，因此可见数量可能与搜索页标注不同。见 [Dela 的接口实测](https://github.com/Chang-Yo/Dela/wiki/Share) 和 [传承交大 MCP](https://github.com/Flagwill/SJTU_SHARE_MCP)。
 
-清单直接读取 `like_count`、`hate_count` 和 `comment_count`。单份资料的评价先用 `material/get/{id}` 核对资料，再查其下的 `comments` 或 `comments/{commentId}/replies`。资料的评论数包括回复，分页则使用各接口自己的 `count`。主评论附带的回复预览可能不完整，回复单独分页读取。已删除或折叠的评论保留状态和回复入口，省略正文。工具不返回作者账号、昵称、头像或举报记录。
+清单直接读取 `like_count`、`hate_count` 和 `comment_count`。单份资料的评价先用 `material/get/{id}` 核对资料，再查其下的 `comments` 或 `comments/{commentId}/replies`。资料的评论数包括回复，分页则使用各接口自己的 `count`。主评论附带的回复预览可能不完整，回复单独分页读取。已删除或折叠的评论保留状态和回复入口，省略正文。工具不返回作者账号、昵称、头像或举报记录。个人积分余额（`get_sjtu_share_points`）只从 `user/profile` 提取积分数字，舍弃姓名、昵称、账号、学号和头像。个人记录（`list_sjtu_share_my_records`）分别只读查询 `user/materials/purchase`、`user/materials/upload` 和 `user/log/points`，不返回文件路径、上传者编号或转账地址。
 
 课程清单的 `has_purchased` 在兑换后仍可能为假。遇到这种情况，用最近 6 条兑换记录补全当前页的已兑换标记。其余条目的状态留空。兑换和下载都用 `material/get` 核实当前账号是否已拥有该资料。调用方负责取得用户授权，服务端直接执行，无需 MCP 确认表单。购买时可以传入 `expectedPoints` 限定标价，下载时可以传入 `output` 指定本机目录或文件路径。
 
