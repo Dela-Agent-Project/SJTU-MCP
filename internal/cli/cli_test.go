@@ -24,32 +24,69 @@ func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string
 	return code, out.String(), errBuf.String()
 }
 
-func TestTeachingLoginRole(t *testing.T) {
-	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+func TestJAccountLoginCLI(t *testing.T) {
 	for _, tc := range []struct {
-		args []string
-		want string
+		args   []string
+		target core.Service
+		role   string
 	}{
-		{[]string{"login"}, "student"},
-		{[]string{"login", "teaching", "--role", "teacher"}, "teacher"},
-		{[]string{"login", "--role=student"}, "student"},
-		{[]string{"login", "--role=guest"}, ""},
-		{[]string{"login", "--role="}, ""},
-		{[]string{"login", "canvas", "--role=teacher"}, ""},
-		{[]string{"login", "--role=teacher", "--role=student"}, ""},
+		{[]string{"login"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "teaching", "--role", "teacher"}, core.ServiceTeaching, "teacher"},
+		{[]string{"login", "--role=student"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "activity"}, core.ServiceActivity, ""},
+		{[]string{"login", "share"}, core.ServiceShare, ""},
+	} {
+		var stdout, stderr bytes.Buffer
+		var called core.Service
+		streams := &IO{
+			Stdout: &stdout, Stderr: &stderr,
+			IsTTY: func() bool { t.Fatal("jAccount must not prompt for a token"); return false },
+			JAccountLogin: func(_ context.Context, _ *services.Client, target core.Service, role string, step func(string, bool)) error {
+				called = target
+				if role != tc.role {
+					t.Fatalf("%v: login role=%q, want %q", tc.args, role, tc.role)
+				}
+				step("waiting", false)
+				return nil
+			},
+		}
+		c := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+		code := Run(t.Context(), c, append(tc.args, "--json"), streams)
+		var res struct{ State, Service, Role string }
+		if code != 0 || called != tc.target || stderr.Len() > 0 || json.Unmarshal(stdout.Bytes(), &res) != nil || res.State != "connected" {
+			t.Fatalf("%v: code=%d service=%s out=%s err=%s", tc.args, code, called, &stdout, &stderr)
+		}
+		if res.Role != tc.role || tc.target != core.ServiceTeaching && res.Service != string(tc.target) {
+			t.Fatalf("wrong role or service in login result: %v", res)
+		}
+		called = ""
+		stdout.Reset()
+		if code := Run(t.Context(), c, append(tc.args, "--help"), streams); code != 0 || called != "" || !strings.Contains(stdout.String(), "jAccount") {
+			t.Fatalf("help should explain login without opening a window: %v", tc.args)
+		}
+	}
+}
+
+func TestInvalidTeachingLoginRole(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, args := range [][]string{
+		{"login", "--role=guest"},
+		{"login", "--role="},
+		{"login", "canvas", "--role=teacher"},
+		{"login", "activity", "--role=student"},
+		{"login", "share", "--role=teacher"},
+		{"login", "--role=teacher", "--role=student"},
 	} {
 		var out bytes.Buffer
-		called := ""
-		code := Run(t.Context(), svc, append(tc.args, "--json"), &IO{
+		code := Run(t.Context(), svc, append(args, "--json"), &IO{
 			Stdout: &out,
-			TeachingLogin: func(_ context.Context, _ *services.Client, role string, _ func(string, bool)) error {
-				called = role
+			JAccountLogin: func(context.Context, *services.Client, core.Service, string, func(string, bool)) error {
+				t.Fatalf("opened login for %v", args)
 				return nil
 			},
 		})
-		if called != tc.want || (code == 0) != (tc.want != "") ||
-			code == 0 && !strings.Contains(out.String(), `"role":"`+tc.want+`"`) {
-			t.Errorf("%v: role=%q code=%d output=%q", tc.args, called, code, out.String())
+		if code == 0 || !strings.Contains(out.String(), "usage") {
+			t.Errorf("%v: code=%d output=%q", args, code, &out)
 		}
 	}
 }
@@ -88,6 +125,16 @@ func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
 	code, out, errOut := runTestCLI(t, svc, "jcourse", "courses", "--query", "abc", "--teacher", "23", "--credit", "2.5", "--categories", "CORE,ELECTIVE", "--years", "2025,2026", "--has-review", "false", "--ascend")
 	if code != 1 || !strings.Contains(out+errOut, "login jcourse") {
 		t.Fatal(code, out, errOut)
+	}
+}
+
+func TestCanvasDownloadCLIRequiresLogin(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, extra := range [][]string{nil, {"--assignment", "6"}} {
+		args := append([]string{"canvas", "download", "--course", "8", "--file", "43", "--confirm-save"}, extra...)
+		if code, out, stderr := runTestCLI(t, svc, args...); code != 1 || !strings.Contains(out+stderr, "login canvas") {
+			t.Fatal(code, out, stderr)
+		}
 	}
 }
 
@@ -233,6 +280,8 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"canvas", "folders", "--course", "2", "--folder", "0"},
 		{"canvas", "files", "--course", "2", "--folder", "secret-marker"},
 		{"canvas", "download", "--course", "2", "--file", "5"},
+		{"canvas", "download", "--course", "2", "--file", "5", "--assignment", "0", "--confirm-save"},
+		{"canvas", "download", "--course", "2", "--file", "5", "--assignment", "3"},
 		{"canvas", "download", "--course", "2", "--file", "0", "--confirm-save"},
 		{"canvas", "download", "--file", "5", "--confirm-save"},
 		{"canvas", "download", "--course", "2", "--file", "5", "--confirm-save", "--url", "secret-marker"},

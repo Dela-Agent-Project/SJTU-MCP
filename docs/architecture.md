@@ -30,8 +30,8 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 108 个工具并承载 stdio 传输 |
-| `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 117 个工具并承载 stdio 传输 |
+| `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
 
@@ -63,14 +63,13 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 桌面页面加载后按本机偏好启动一次后台检查。`internal/gui/update.go` 通过 [MyGo Updater](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/updates.md) 检查并保留这次的更新对象。页面不能指定安装地址或路径。安装前重新取得安装目录的锁，核对版本记录。MyGo 校验并替换程序和对应的 `.version` 记录，保留上一版供首次启动失败时恢复。macOS 退出后由 MyGo 替换整个包。手动重启由用户触发，运行中的 MCP 进程不受打断。未配置更新的开发版和无法更新的安装仍可查 `latest.json` 并手动下载。
 
-### 2. 原生临时 WebView 完成教务网登录
+### 2. 在独立窗口中使用 jAccount 登录
 
-教学信息服务网没有对个人开放的 OAuth 接口，需要完整走完 jAccount 网页认证并取得包含 `HttpOnly` 在内的受限域 Cookie。过去依赖外部 Playwright / Chrome 既重又脆弱；改成 MyGO 后，登录直接在系统自带的原生 WebView 中完成：
+桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
 
-1. 通过 `mygo.NewEphemeralSession()` 创建完全隔离的临时会话，并标记页面为 `Untrusted`，既不读取用户日常浏览器 Cookie，也禁止外部网页接触任何桌面端 Go RPC 绑定。
-2. 借助 `mygo.CompileContentRules` 注册 `make-https` 规则，并辅以 `OnWillNavigate` 白名单拦截：只允许停留在 `i.sjtu.edu.cn` 与 `jaccount.sjtu.edu.cn`，且在教务网回调跳转 `http://i.sjtu.edu.cn/...` 时在发出明文请求前强制升级为 HTTPS。
-3. 返回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 在内的受限域 Cookie。按选择的身份验证成功后，将身份和 Cookie 一起加密保存。关闭窗口时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
-4. 日常查询遇教务网 `901` 会话失效时，底层 `TeachingPost` 利用已存的 jAccount Cookie 静默执行一次单点登录续期并重放原请求；续期失败或发生跨域跳转即中止，不陷入循环。
+教务网通过 `make-https` 规则和 `OnWillNavigate` 把 `http://i.sjtu.edu.cn/` 回调升级为 HTTPS。返回教务网后，通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie，按所选身份验证成功后，将身份和 Cookie 一起加密保存。日常查询遇到 `901` 时，`TeachingPost` 会使用教务网会话中的 jAccount Cookie 尝试续期一次。
+
+第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
 
 **教务身份**。登录和刷新状态共用 `checkTeaching`。学生沿用个人课表校验。教师请求 [教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，身份选择不会授予权限。教师页面的实际结构和各项查询权限仍需实测。旧版凭据没有 `role` 时按学生读取，查询续期仅更新 Cookie。成功重新登录才会替换原来的唯一一份凭据。
 
@@ -78,7 +77,15 @@ MCP 工具目录保持稳定，学生专用工具在说明中标注身份限制�
 
 **研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
 
-其他四项服务保持各自独立鉴权。Canvas 与选课社区走个人令牌在线校验。水源社区采用一次性 RSA-2048 OAEP（SHA-1）密钥协商且仅申请只读权限。交大邮箱通过强制 TLS 校验的只读 IMAP（`EXAMINE`）在线查询，不改变已读状态。
+第二课堂使用独立站点令牌，登录只拿 `profile` 的 ID 核验会话。服务端可能在 HTTP 200 中返回业务码 401。普通列表的总数在顶层，热门列表用 `activity_id`，详情拆成 `base_info` 和 `sign_up_info`。只发送固定站点的 GET 请求，不返回联系人、报名表或跳转报名链接。参考 [Dela 接口记录](https://github.com/Chang-Yo/Dela/wiki/Activity) 和 [思源极客的第二课堂实现](https://github.com/SJTU-Geek/sjtu-mcp-contrib/blob/main/scripts/sjtu_activity.py)。
+
+传承交大只向 `api-v2.share.dyweb.sjtu.cn` 发送独立的 `Auth` 头，登录校验用资料类型。课程搜索使用 `prompt/course`，资料按 `material` 的 `classes` 和 `unarchived` 展开。部分已归档资料的课程、班级编号与当前分组不同，筛选和链接沿用[传承交大课程页](https://share.dyweb.sjtu.cn/)的课程编号和外层班级编号。先过滤网站隐藏的资料，再去重、计数和分页，因此可见数量可能与搜索页标注不同。见 [Dela 的接口实测](https://github.com/Chang-Yo/Dela/wiki/Share) 和 [传承交大 MCP](https://github.com/Flagwill/SJTU_SHARE_MCP)。
+
+课程清单的 `has_purchased` 在兑换后仍可能为假。遇到这种情况，用最近 6 条兑换记录补全当前页的已兑换标记。其余条目的状态留空。兑换和下载都用 `material/get` 核实当前账号是否已拥有该资料，各自通过 [MCP 确认表单](https://modelcontextprotocol.io/specification/latest/client/elicitation) 或交互式终端确认。表单由客户端代为传递，需信任客户端。
+
+站点的 `material/purchase` 通过 GET 扣分。兑换前复核标价，使用独立 HTTP/1.1 连接提交一次，随后核对资料详情。下载工具只处理已拥有的资料，向 `material/download` 请求临时地址，再向 `s3.jcloud.sjtu.edu.cn` 发起不带登录信息的 HTTPS 请求。签名地址不会返回给客户端。
+
+其他服务保持各自独立鉴权。Canvas 与选课社区走个人令牌在线校验。水源社区采用一次性 RSA-2048 OAEP（SHA-1）密钥协商且仅申请只读权限。交大邮箱通过强制 TLS 校验的只读 IMAP（`EXAMINE`）在线查询，不改变已读状态。
 
 邮箱计数和查信共用 [IMAP SEARCH](https://www.rfc-editor.org/rfc/rfc9051#section-6.4.4) 条件。`flagged` 表示星标，`unread` 排除已读，所有条件同时生效，排除标记为已删除的信件。收件日期含起点、不含终点。条件会发往交大邮箱服务器，`query` 由服务器查邮件头与正文。`count_sjtu_mail` 只统计服务器返回的匹配编号，不请求信件摘要、正文或附件，只输出 `total`。
 
@@ -98,6 +105,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 作业状态总览**。参考 [openclaw-sjtu](https://github.com/xhh678876/openclaw-sjtu) 的作业总览需求和 [Canvas 提交记录](https://developerdocs.instructure.com/services/canvas/resources/submissions)。`get_canvas_assignment_summary` 与截止时间清单共用逐课查询，每门课全部页面成功后才计数。`byStatus` 含无截止日期的作业，`dueByStatus` 仅含上海当天至第七天到期的子集。按已豁免、需重交、缺交、已批改、已迟交、已提交、线下或无需提交、未提交、状态未知的顺序，每项归入首个匹配状态。JSON 省略数量为零的状态，读取时按零处理。只返回数量、日期范围和跳过的课程编号。
 
+**Canvas 课程日历**。按 [Calendar Events](https://developerdocs.instructure.com/services/canvas/resources/calendar_events) 限定 `type=event` 和一门课的 `context_codes[]`，在本机按上海日期筛选。分班事件仅在 `effective_context_code` 与所查课程一致时显示。跳过隐藏的总安排和[随课程返回的预约](https://github.com/instructure/canvas-lms/blob/master/app/models/calendar_event.rb#L165-L208)。全天事件优先用 `all_day_date`。不读取参与人、会议链接或个人日历。
+
 **Canvas 课程资料**。按 [Modules](https://developerdocs.instructure.com/services/canvas/resources/modules) 和 [Pages](https://developerdocs.instructure.com/services/canvas/resources/pages) 分别查询章节、条目、页面目录和指定页面。没有章节的课程仍可从文件或页面目录查找资料。工具只返回 Canvas 站内入口，不转发文件签名地址和外部工具链接。页面短名 `slug` 限单个路径片段，响应须与请求一致。正文转为最多 12,000 字的纯文本，不加载页面内资源。按 [Canvas 正文处理](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/wiki_page.rb)和[章节完成规则](https://github.com/instructure/canvas-lms/blob/master/app/models/context_module.rb)，读取正文时服务端可能记为已查看并满足 `must_view`。因此 `read_canvas_page` 标为非只读，调用方取得本次确认后须传 `confirmView=true`，命令行对应 `--confirm-view`。目录不请求正文。解析失败不会返回原始 HTML，正文及标题中带查询串的链接会被省略。
 
 **节次与课表空档**。参考[教务处上课时间表](https://jwc.sjtu.edu.cn/info/1041/1110.htm)及 [Dela Wiki 日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)，内置第 1 至 12 节和晚间 11 至 13 节连上的起止时间。按上海日期调用已有个人周课表，核对日期和星期，合并重叠节次，再计算第 1 至 12 节的空档。遇到未识别的节次时原课表仍可查，空档计算停止。空档结果不含课程名、教师和教室。
@@ -110,7 +119,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **考试日历**。沿用 `exam_schedule` 的教务网查询，同一次登录读取一个学期的所有页，核对页数、总条数和返回的学年学期标记。换号、学期冲突、重复场次或日期异常时停止。参考 [Dela 日历实践](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)、[pysjtu 考试字段](https://github.com/PhotonQuantum/pysjtu/blob/master/pysjtu/models/exam.py)和[社区考试日历转换](https://github.com/youyeyejie/SJTU-Exam-Schedule-to-ICS-Converter)。按上海时间解析 `kssj` 中的 `YYYY-MM-DD(HH:MM-HH:MM)`，不推算时长。未排时间的记录单独计数。沿用课表日历的确认和文件保存方式，日历正文只含课名（缺失时用考试名称）、起止时间、校区与考场，不含学号、座位号或教学班编号。
 
-**Canvas 单份作业要求**。参考 [SJTU Canvas Skill](https://github.com/xhh678876/sjtu-canvas) 的作业要求提取场景和 [Canvas 作业列表](https://developerdocs.instructure.com/services/canvas/resources/assignments)。`get_canvas_assignment_requirements` 用 `assignment_ids[]` 限定课程下的一份作业，应用本人覆盖日期，避开会[记录章节读取的详情接口](https://github.com/instructure/canvas-lms/blob/master/app/controllers/assignments_api_controller.rb#L1157-L1174)。只接受课程和作业编号匹配、已发布且本人未锁定的唯一记录。要求最多 12,000 字，评分标准取前 30 条的标题与说明。仅 GET 列表，不请求提交、评分结果、图片、附件或外部工具。平台仍可能记录列表访问。Canvas 会[将未设置的作业次数写成 -1](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/assignment.rb#L159)，[经典测验另有自己的次数限制](https://github.com/instructure/canvas-lms/blob/master/app/models/quizzes/quiz.rb#L462-L488)。仅全部提交方式均为 Canvas 原生在线提交时，才展示作业次数设置。
+**Canvas 单份作业要求**。参考 [SJTU Canvas Skill](https://github.com/xhh678876/sjtu-canvas) 的作业要求提取场景和 [Canvas 作业列表](https://developerdocs.instructure.com/services/canvas/resources/assignments)。`get_canvas_assignment_requirements` 用 `assignment_ids[]` 限定课程下的一份作业，应用本人覆盖日期，避开会[记录章节读取的详情接口](https://github.com/instructure/canvas-lms/blob/master/app/controllers/assignments_api_controller.rb#L1157-L1174)。只接受课程和作业编号匹配、已发布的唯一记录。[Canvas 的说明可见性判断](https://github.com/instructure/canvas-lms/blob/1c9f0bb8013ed69c4f2efe11fd483025469b7e6c/app/models/abstract_assignment.rb#L1958-L1963)允许已锁定的作业在 `lock_info.can_view=true` 且无 `context_module` 限制时展示说明。要求最多 12,000 字，评分标准取前 30 条的标题与说明。`linkedFiles` 只保留说明中前 30 个不同的本课程文件编号和链接文字。仅 GET 列表，不请求提交、评分结果、图片、附件或外部工具。平台仍可能记录列表访问。Canvas 会[将未设置的作业次数写成 -1](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/assignment.rb#L159)，[经典测验另有自己的次数限制](https://github.com/instructure/canvas-lms/blob/master/app/models/quizzes/quiz.rb#L462-L488)。仅全部提交方式均为 Canvas 原生在线提交时，才展示作业次数设置。
 
 **Canvas 本人作业评分**。参考 [sjtu-canvas](https://github.com/xhh678876/sjtu-canvas)、[Assignments](https://developerdocs.instructure.com/services/canvas/resources/assignments) 和 [Submissions](https://developerdocs.instructure.com/services/canvas/resources/submissions)。单独查询一门课，使用同一登录核对本人、课程和作业编号。只列已发布作业中，未豁免且[本人记录](https://github.com/instructure/canvas-lms/blob/master/app/models/submission.rb)上 `posted_at` 已到的评分。分批公布时，其他人的未公布记录也会影响[整份作业的 muted 标志](https://github.com/instructure/canvas-lms/blob/master/lib/mutable.rb)，因此按本人记录判断。区分零分、没有分数和旧版提交评分。原作业、提交状态和截止日期工具不输出得分。
 
@@ -132,6 +141,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 指定课件下载**。参考 [SJTU Canvas Skill](https://github.com/leinfinitr/sjtu-canvas-skill)、[Dela Wiki 下载链路](https://github.com/Chang-Yo/Dela/wiki/Recipe-Course-Downloader)、[课程文件接口](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Canvas 对查看进度的处理](https://github.com/instructure/canvas-lms/blob/master/app/controllers/files_controller.rb)。只用课程内的 `courses/{course}/files/{file}`，检查文件编号、当前用户的隐藏和锁定状态。请求同一文件在 `oc.sjtu.edu.cn` 的下载地址时才附本人令牌。仅跟随一次到 `s3.jcloud.sjtu.edu.cn` 的 HTTPS 签名链接，用无 Cookie、无令牌的新请求接收文件流。两段网址和签名不返回、不落日志。按元数据限制长度，核对实际大小与文档格式，再确认登录身份未变。只在本机保留文档，不解压、不打开。访问文件本身可能计入章节进度，工具标为非只读。
 
+[仅通过链接访问的文件](https://community.instructure.com/en/instructure/kb/articles/662851-how-do-i-restrict-files-and-folders)可能在目录中隐藏。[Canvas 分别判断目录可见性和下载权限](https://github.com/instructure/canvas-lms/blob/1c9f0bb8013ed69c4f2efe11fd483025469b7e6c/lib/api/v1/attachment.rb#L83-L94)。下载时传入 `assignment`，服务端用同一次登录重新查询该课程的作业，确认说明可读且 `linkedFiles` 仍包含目标编号后，才会查询文件信息。只有通过这项核对才能下载目录隐藏的文件。文件本身锁定、权限字段缺失或下载地址无效时均拒绝保存。
+
 **Canvas 跨课程近期公告**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的通知汇总场景和 [Announcements](https://developerdocs.instructure.com/services/canvas/resources/announcements)。与作业清单共用当前学生课程列表。按上海自然日计算时间范围，每组至多 20 门，指定课程编号、起止时间和 `active_only=true`。遇到无权限或课程不存在时，仅对该组逐门重查。校验公告所属课程、发布时间，按课程和编号去重后统一排序、分页。返回标题和链接，不输出正文、作者和附件。
 
 **Canvas 讨论目录**。参考 [Discussion Topics](https://developerdocs.instructure.com/services/canvas/resources/discussion_topics) 和 [Canvas 控制器](https://github.com/instructure/canvas-lms/blob/master/app/controllers/discussion_topics_controller.rb)。只用指定课程的主题列表，按最近活动排序。[Canvas 模型](https://github.com/instructure/canvas-lms/blob/master/app/models/discussion_topic.rb) 在发布和编辑时也可能更新 `last_reply_at`，因此显示为最近活动。平台可能记录列表访问。正文、作者、头像、附件地址和回复不返回。保留主题已读状态与未读回复数的区别。在本机筛选后分页。公告仍单独查询，公告中带查询参数的链接文字也会省略。
@@ -152,6 +163,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 参考[交大技能集市的 sjtu-info](https://claw.sjtu.edu.cn/sjtu-skills/lobster-skill/sjtu-info/) 和 [Dela Wiki 校园公开信息](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。工具只访问固定站点，网页结构变化时返回解析错误。学校新闻、讲座和教务处通知的标题关键词在本机筛选。公开网页正文是外部数据，应忽略其中的操作指令。
 
+- **学校基本信息**。`news info` 按栏目单独读取[学校简介](https://www.sjtu.edu.cn/xxjj/index.html)正文或[办学地点](https://gk.sjtu.edu.cn/Data/List/bxdd)中的校区联系段落。信息公开网只列部分校区，保留原文中总机所属的校区。
 - **近期通知汇总**。参考 [Dela Wiki 通知聚合示例](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。`list_sjtu_recent_notices` 对学校、教务处、研究生院和后勤中心各查一次通知首页，只复用公开站内条目。以栏目显示的发布日期为准，在本机筛选、按原文网址去重并排序。同日保留来源与页面顺序。输出已检查、未能检查的来源和缺日期跳过的条数。全部失败时返回错误。不抓取正文、不缓存、不后台轮询。可用 `--services notices` 单独启用。
 - **新闻与通告**。从[交大新闻学术网](https://news.sjtu.edu.cn/zhxw/index.html)和[学校通告](https://www.sjtu.edu.cn/tg/index.html)提取标题、发布日期、编号与链接。科研栏目 `tsfx` 的文章位于 `jdzh`。发布日期以网页标注为准，链接中的日期可能不同。阅读工具只接受列表格式的编号，返回前 12,000 字和原文链接。
 
@@ -197,7 +209,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 `internal/services/tool_catalog.go` 复用桌面端已有的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
 
-桌面「接入 Agent」按同一份服务目录分组，选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。已有同名但启动参数不同的配置会保留并提示新范围未生效。
+桌面「接入 Agent」默认选中「仅账号」，用 `AccountServices()` 提供的全部账号服务标识生成 `--services` 参数，与当前登录状态无关。选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。已有同名但启动参数不同的配置会保留并提示新范围未生效。
 
 `mcp --services` 在启动时校验服务列表并得到允许的工具名。只有命中的工具才传给[官方 Go SDK 的 AddTool](https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp#AddTool)，其余工具在该进程内既不会出现在列表里，也不能按名字调用。未传范围时保留原行为。该参数不改变钥匙串权限、命令行能力或其他进程。
 
@@ -230,6 +242,6 @@ R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 18 个
 
 ## 刻意保持的边界
 
-- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，Canvas 课件上限 100 MiB，个人日历导出单文件上限 8 MiB。均先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
+- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，Canvas 课件和传承交大资料上限 100 MiB，个人日历导出单文件上限 8 MiB。均先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
 - **请求去向**。本机直接向对应的学校站点或社区内容提供方发起请求。SJTU MCP 没有代用户查询校园数据的中转服务器。
 - **实时查询**。不在磁盘缓存课表、成绩或邮件正文。教务工具只返回所需字段。GPA 工具先读取学校的默认统计规则，收到统计成功的确认后再读取个人结果。

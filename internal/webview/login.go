@@ -41,40 +41,96 @@ func getHTTPSRules() (*mygo.ContentRules, error) {
 	return compiledRules, nil
 }
 
-func isAllowedSchoolNav(rawURL string) (allowed bool, upgraded string) {
+func loginOrigin(target core.Service) string {
+	switch target {
+	case core.ServiceTeaching:
+		return core.TeachingOrigin
+	case core.ServiceActivity:
+		return services.ActivityOrigin
+	case core.ServiceShare:
+		return services.ShareOrigin
+	}
+	return ""
+}
+
+// SupportsJAccount reports whether this service has a built-in login page.
+func SupportsJAccount(target core.Service) bool {
+	return loginOrigin(target) != ""
+}
+
+func httpsOrigin(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return ""
+	}
+	return "https://" + strings.ToLower(u.Host)
+}
+
+func isAllowedSchoolNav(target core.Service, rawURL string) (allowed bool, upgraded string) {
+	site := loginOrigin(target)
+	if site == "" {
+		return false, ""
+	}
 	if rawURL == "" || rawURL == "about:blank" {
 		return true, ""
 	}
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false, ""
+	if target == core.ServiceTeaching {
+		u, err := url.Parse(rawURL)
+		if err == nil && u.Scheme == "http" && strings.EqualFold(u.Host, "i.sjtu.edu.cn") && u.User == nil {
+			u.Scheme = "https"
+			return false, u.String()
+		}
 	}
-	if strings.EqualFold(u.Scheme, "http") && strings.EqualFold(u.Host, "i.sjtu.edu.cn") && u.User == nil {
-		u.Scheme = "https"
-		return false, u.String()
-	}
-	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	if strings.EqualFold(u.Scheme, "https") && (origin == core.TeachingOrigin || origin == core.JAccountOrigin) && u.User == nil {
-		return true, ""
-	}
-	return false, ""
+	origin := httpsOrigin(rawURL)
+	return origin == site || origin == core.JAccountOrigin, ""
 }
 
 func isTeachingPortalLanding(rawURL string) bool {
 	u, err := url.Parse(rawURL)
-	if err != nil {
+	if err != nil || u.User != nil {
 		return false
 	}
 	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	return origin == core.TeachingOrigin && u.User == nil && u.Path != "" &&
+	return origin == core.TeachingOrigin && u.Path != "" &&
 		u.Path != "/jaccountlogin" && u.Path != "/xtgl/login_slogin.html"
 }
 
-// LoginTeachingInApp opens an isolated ephemeral MyGO WebView window inside an already-running
-// MyGO application, upgrades http://i.sjtu.edu.cn callbacks to HTTPS, captures HttpOnly cookies,
-// validates access for the selected role, saves the encrypted session, and clears ephemeral WebView data.
-func LoginTeachingInApp(ctx context.Context, svc *services.Client, role string, onStep func(message string, checking bool)) error {
-	if !core.ValidTeachingRole(role) {
+func allowSharePopup(opener string, req mygo.WindowOpenRequest) bool {
+	return req.UserInitiated && httpsOrigin(opener) == services.ShareOrigin && httpsOrigin(req.URL) == core.JAccountOrigin
+}
+
+func restrictLoginWindow(win *mygo.Window, target core.Service) {
+	page := win.Page()
+	page.OnWillNavigate(func(e *mygo.NavigateEvent) {
+		allowed, upgraded := isAllowedSchoolNav(target, e.URL)
+		if !allowed {
+			e.PreventDefault()
+		}
+		if upgraded != "" {
+			go func() { _ = page.LoadURL(upgraded) }()
+		}
+	})
+	// WebViews have no address bar. Show the committed origin in the native
+	// title, without any callback parameters or page-controlled title text.
+	page.OnPageTitleUpdated(func(e *mygo.TitleEvent) { e.PreventDefault() })
+	page.OnDidNavigate(func(raw string) {
+		title := "登录" + core.ServiceNames[target]
+		if origin := httpsOrigin(raw); origin != "" {
+			title += " · " + origin
+		}
+		win.SetTitle(title)
+	})
+}
+
+// LoginInApp lets the selected site complete its own jAccount flow. Every
+// attempt gets a new, untrusted session, separate from the desktop UI.
+func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(message string, checking bool)) error {
+	origin := loginOrigin(target)
+	if target == core.ServiceTeaching {
+		if !core.ValidTeachingRole(role) {
+			return core.NewFailure(core.ErrUsage)
+		}
+	} else if origin == "" || role != "" {
 		return core.NewFailure(core.ErrUsage)
 	}
 	if err := svc.Store.CheckDirectory(); err != nil {
@@ -92,76 +148,88 @@ func LoginTeachingInApp(ctx context.Context, svc *services.Client, role string, 
 		}
 	}
 
-	rules, rulesErr := getHTTPSRules()
-	// If content rules are unsupported on an older engine, OnWillNavigate still upgrades http://i.sjtu.edu.cn.
-	if rulesErr != nil && !errors.Is(rulesErr, errors.ErrUnsupported) {
-		return core.NewFailure(core.ErrWebView)
+	startURL := origin + "/"
+	pageOpts := mygo.PageOptions{Untrusted: true}
+	if target == core.ServiceTeaching {
+		startURL = core.LoginURL
+		// Older engines still get the OnWillNavigate upgrade below.
+		rules, err := getHTTPSRules()
+		if err != nil && !errors.Is(err, errors.ErrUnsupported) {
+			return core.NewFailure(core.ErrWebView)
+		}
+		if rules != nil {
+			pageOpts.ContentRules = []*mygo.ContentRules{rules}
+		}
+	} else if target == core.ServiceActivity {
+		startURL = origin + "/auth"
 	}
-
 	sess := mygo.NewEphemeralSession()
-	pageOpts := mygo.PageOptions{
-		Session:   sess,
-		Untrusted: true,
-	}
-	if rules != nil {
-		pageOpts.ContentRules = []*mygo.ContentRules{rules}
-	}
+	pageOpts.Session = sess
+	name := core.ServiceNames[target]
 	win := mygo.NewWindow(mygo.WindowOptions{
-		Title:  "登录上海交大教学信息服务网 · jAccount",
+		Title:  "登录" + name + " · jAccount",
 		Width:  980,
 		Height: 720,
 		Page:   pageOpts,
-	})
-
-	landedCh := make(chan struct{}, 1)
-	closedCh := make(chan struct{}, 1)
-	var doneOnce sync.Once
-	markLanded := func() {
-		doneOnce.Do(func() { landedCh <- struct{}{} })
-	}
-
-	win.OnClose(func(_ *mygo.CloseEvent) {
-		select {
-		case closedCh <- struct{}{}:
-		default:
-		}
-	})
-	win.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
-		allowed, upgraded := isAllowedSchoolNav(e.URL)
-		if upgraded != "" {
-			e.PreventDefault()
-			go func(target string) { _ = win.Page().LoadURL(target) }(upgraded)
-			return
-		}
-		if !allowed {
-			e.PreventDefault()
-		}
-	})
-	win.Page().OnDidNavigate(func(u string) {
-		if isTeachingPortalLanding(u) {
-			markLanded()
-		}
 	})
 
 	defer func() {
 		_ = sess.ClearData(mygo.SiteDataAll)
 		win.Destroy()
 	}()
+	win.OnClose(func(_ *mygo.CloseEvent) { cancel() })
+	win.OnClosed(cancel)
+	restrictLoginWindow(win, target)
+	landedCh := make(chan struct{}, 1)
+	if target == core.ServiceTeaching {
+		win.Page().OnDidNavigate(func(u string) {
+			if isTeachingPortalLanding(u) {
+				select {
+				case landedCh <- struct{}{}:
+				default:
+				}
+			}
+		})
+	}
+	if target == core.ServiceShare {
+		// SHARE may use a same-session popup and return to its original tab
+		// via BroadcastChannel. Keep the child under the same restrictions.
+		off := mygo.App.OnWindowCreated(func(child *mygo.Window) {
+			if child.Parent() == win {
+				restrictLoginWindow(child, target)
+			}
+		})
+		defer off()
+		win.Page().SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
+			if !allowSharePopup(win.Page().URL(), req) {
+				return nil
+			}
+			return &mygo.WindowOptions{Parent: win, Title: "传承交大 · jAccount", Width: 880, Height: 720, Page: pageOpts}
+		})
+	}
 
-	report("请在弹出的学校独立窗口中完成 jAccount 认证，完成后将自动验证并关闭窗口。", false)
-	if err := win.Page().LoadURL(core.LoginURL); err != nil {
+	report("请在独立窗口中使用 jAccount 登录"+name+"，验证成功后窗口会自动关闭。", false)
+	if err := win.Page().LoadURL(startURL); err != nil {
 		return core.NewFailure(core.ErrWebView)
+	}
+
+	if target != core.ServiceTeaching {
+		token, err := waitForSiteToken(loginCtx, target, win.Page(), sess)
+		if err != nil {
+			return err
+		}
+		report("正在验证"+name+"的访问权限…", true)
+		err = svc.LoginToken(loginCtx, target, token)
+		if err != nil && loginCtx.Err() != nil {
+			return loginStopped(loginCtx)
+		}
+		return err
 	}
 
 	select {
 	case <-landedCh:
-	case <-closedCh:
-		return core.NewFailure(core.ErrCancelled)
 	case <-loginCtx.Done():
-		if errors.Is(loginCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-			return core.NewFailure(core.ErrTimeout)
-		}
-		return core.NewFailure(core.ErrCancelled)
+		return loginStopped(loginCtx)
 	}
 
 	if role == core.RoleTeacher {
@@ -181,9 +249,61 @@ func LoginTeachingInApp(ctx context.Context, svc *services.Client, role string, 
 	return svc.ConnectTeaching(loginCtx, jar)
 }
 
-// LoginTeachingStandalone boots a minimal MyGO event loop purely to show the ephemeral
-// jAccount WebView login window from CLI mode (`sjtu-mcp login`), then exits cleanly.
-func LoginTeachingStandalone(ctx context.Context, svc *services.Client, role string, onStep func(message string, checking bool)) error {
+func loginStopped(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return core.NewFailure(core.ErrTimeout)
+	}
+	return core.NewFailure(core.ErrCancelled)
+}
+
+// Both sites finish the exchange asynchronously, after navigation. Read only
+// the selected site's login result, never storage on the jAccount page.
+func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page, sess *mygo.Session) (string, error) {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return "", loginStopped(ctx)
+		case <-ticker.C:
+		}
+		if httpsOrigin(page.URL()) != loginOrigin(target) {
+			continue
+		}
+		switch target {
+		case core.ServiceActivity:
+			cookies, err := sess.Cookies.List(mygo.CookieFilter{
+				URL: services.ActivityOrigin + "/", Name: activityCookie,
+			})
+			if err != nil {
+				if ctx.Err() != nil {
+					return "", loginStopped(ctx)
+				}
+				return "", core.NewFailure(core.ErrWebView)
+			}
+			if token := activityToken(cookies, time.Now()); token != "" {
+				return token, nil
+			}
+		case core.ServiceShare:
+			// Recheck the origin inside the document in case it navigated.
+			value, err := page.EvalContext(ctx, `location.origin === "`+services.ShareOrigin+`" ? localStorage.getItem("token") : null`)
+			if err != nil {
+				// Navigation also cancels EvalContext. Retry on the new page.
+				var jsErr *mygo.EvalError
+				if errors.As(err, &jsErr) {
+					return "", core.NewFailure(core.ErrWebView)
+				}
+				continue
+			}
+			if token, ok := value.(string); ok && token != "" {
+				return token, nil
+			}
+		}
+	}
+}
+
+// LoginStandalone boots a minimal MyGO event loop for CLI jAccount login.
+func LoginStandalone(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(message string, checking bool)) error {
 	if err := svc.Store.CheckDirectory(); err != nil {
 		return err
 	}
@@ -198,7 +318,7 @@ func LoginTeachingStandalone(ctx context.Context, svc *services.Client, role str
 	mygo.App.WhenReady(func() {
 		go func() {
 			defer mygo.App.Quit()
-			loginErr = LoginTeachingInApp(runCtx, svc, role, onStep)
+			loginErr = LoginInApp(runCtx, svc, target, role, onStep)
 		}()
 	})
 	if err := mygo.App.Run(); err != nil {

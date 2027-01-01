@@ -6,6 +6,25 @@ import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
+const jAccountAccess = {
+  teaching: "本人的本科或研究生课表、成绩和排名",
+  activity: "活动安排和本人的报名状态",
+  share: "课程资料清单和本人的兑换状态，也能发起积分兑换和下载。请只接入可信客户端，逐次核对积分与保存位置",
+};
+
+const tokenEditors = {
+  canvas: {
+    openURL: "https://oc.sjtu.edu.cn/profile/settings",
+    linkText: "打开 Canvas 账号设置",
+    hint: "在「已批准的集成」点击「+ 新访问令牌」生成后粘贴到下方。",
+  },
+  jcourse: {
+    openURL: "https://course.sjtu.plus/api-key",
+    linkText: "打开选课社区 API Key 页面",
+    hint: "登录后点击「新建 API Key」，复制密钥粘贴到下方。",
+  },
+};
+
 let jumpToAgents = () => {};
 let pendingConfirm = null; // { id: string, action: "logout" | "revoke" } | null
 let confirmTimer = null;
@@ -83,10 +102,10 @@ export function mountServices({ onJumpAgents }) {
   $("#public-services-list", host).addEventListener("click", handleListClick);
 
   api.onLoginProgress((ev) => {
-    if (!ev?.message) return;
-    state.serviceMsg.teaching = { tone: "info", text: ev.message };
-    if (state.openService === "teaching") {
-      const box = $('.editor[data-editor="teaching"] .ed-msg');
+    if (!ev?.message || ev.service !== state.busyService || !Object.hasOwn(jAccountAccess, ev.service)) return;
+    state.serviceMsg[ev.service] = { tone: "info", text: ev.message };
+    if (state.openService === ev.service) {
+      const box = $(`.editor[data-editor="${ev.service}"] .ed-msg`);
       if (box) {
         box.textContent = ev.message;
         box.className = "ed-msg info";
@@ -136,9 +155,10 @@ export function renderServices() {
       const isConn = !isPublic && st.state === "connected";
       if (isConn) connected++;
       const isOpen = state.openService === svc.id;
-      const choosingRole = svc.id === "teaching" && isOpen && (!isConn || state.openServiceMode === "connect");
-      const role = (choosingRole && teachingRoleDraft) || st.role || "student";
-      if (svc.id === "teaching" && role === "teacher") {
+      const teaching = svc.id === "teaching";
+      const choosingRole = teaching && isOpen && (!isConn || state.openServiceMode === "connect");
+      const role = teaching ? (choosingRole && teachingRoleDraft) || st.role || "student" : "";
+      if (role === "teacher") {
         svc = { ...svc, tags: "开课信息 · 教学大纲与进度 · 培养方案", tools: svc.tools.filter(t => !t.studentOnly) };
       }
       const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
@@ -290,25 +310,27 @@ function renderEditor(svc, st, isPublic, role) {
     `;
   }
 
-  if (svc.id === "teaching") {
-    const teacher = role === "teacher";
-    const scope = teacher
-      ? "教师按学校权限查询开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩。"
-      : "学生可查询本人的本科或研究生课表、成绩和排名。";
+  if (Object.hasOwn(jAccountAccess, svc.id)) {
+    const instructions = svc.id === "share" ? "在传承交大页面点击「使用 jAccount 登录」。" : "在独立窗口完成 jAccount 登录。";
+    const access = role === "teacher"
+      ? "学校授权的开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩"
+      : jAccountAccess[svc.id];
+    const rolePicker = role ? `
+      <div class="teaching-role">
+        <span class="ed-note">登录身份</span>
+        <div class="choice-seg" role="group" aria-label="登录身份">
+          ${["student", "teacher"].map(id => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${id === "teacher" ? "教师" : "学生"}</button>`).join("")}
+        </div>
+      </div>` : "<span></span>";
     return `
-      <div class="editor" data-editor="teaching">
-        <p class="ed-note">${scope}在独立窗口登录，验证后清空临时窗口数据。AI 助手的查询结果可能发给模型服务商。${connected ? "验证成功后会替换当前连接。" : ""}</p>
+      <div class="editor" data-editor="${esc(svc.id)}">
+        <p class="ed-note">${instructions}验证通过后，登录凭据会加密保存在本机，临时窗口数据会清空。${connected ? "新登录会替换当前连接。" : ""}已接入的 AI 助手可查询${access}。查询结果可能发给模型服务商。</p>
         ${msgHTML}
-        <div class="ed-bar teaching-login">
-          <div class="teaching-role">
-            <span class="ed-note">登录身份</span>
-            <div class="choice-seg" role="group" aria-label="登录身份">
-              ${["student", "teacher"].map(id => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${id === "teacher" ? "教师" : "学生"}</button>`).join("")}
-            </div>
-          </div>
+        <div class="ed-bar${role ? " teaching-login" : ""}">
+          ${rolePicker}
           <div class="ed-bar-right">
-            ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching" ${busy ? "disabled" : ""}>返回</button>` : ""}
-            <button type="button" class="pill-btn primary" data-ed-action="login-teaching" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "打开交大登录窗口"}</button>
+            ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>返回</button>` : ""}
+            <button type="button" class="pill-btn primary" data-ed-action="login-jaccount" data-id="${esc(svc.id)}" data-role="${esc(role)}" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "使用 jAccount 登录"}</button>
           </div>
         </div>
         ${tools}
@@ -316,13 +338,8 @@ function renderEditor(svc, st, isPublic, role) {
     `;
   }
 
-  if (svc.id === "canvas" || svc.id === "jcourse") {
-    const isCanvas = svc.id === "canvas";
-    const openURL = isCanvas ? "https://oc.sjtu.edu.cn/profile/settings" : "https://course.sjtu.plus/api-key";
-    const linkText = isCanvas ? "打开 Canvas 账号设置" : "打开选课社区 API Key 页面";
-    const hint = isCanvas
-      ? "在「已批准的集成」点击「+ 新访问令牌」生成后粘贴到下方。"
-      : "登录后点击「新建 API Key」，复制密钥粘贴到下方。";
+  if (Object.hasOwn(tokenEditors, svc.id)) {
+    const { openURL, linkText, hint } = tokenEditors[svc.id];
     const draftVal = drafts[svc.id] || "";
 
     return `
@@ -482,8 +499,8 @@ function handleListClick(e) {
       delete state.serviceMsg[id];
       renderServices();
       revealEditor();
-    } else if (edAction === "login-teaching") {
-      void runTeachingLogin();
+    } else if (edAction === "login-jaccount") {
+      void runJAccountLogin(id, edBtn.dataset.role);
     } else if (edAction === "ask-logout") {
       armConfirm(id, "logout");
     } else if (edAction === "ask-revoke") {
@@ -507,8 +524,7 @@ function handleListClick(e) {
 
 function handleListInput(e) {
   const { id, value } = e.target;
-  if (id === "in-token-canvas") state.serviceDrafts.canvas = value;
-  else if (id === "in-token-jcourse") state.serviceDrafts.jcourse = value;
+  if (id.startsWith("in-token-") && Object.hasOwn(tokenEditors, id.slice(9))) state.serviceDrafts[id.slice(9)] = value;
   else if (id === "in-sy-cipher") state.serviceDrafts.shuiyuan = value;
   else if (id === "in-mail-addr") state.serviceDrafts.mailAddr = value;
   else if (id === "in-mail-pass") state.serviceDrafts.mailPass = value;
@@ -532,22 +548,22 @@ function handleListSubmit(e) {
   else if (form.hasAttribute("data-mail-form")) void runMailLogin();
 }
 
-async function runTeachingLogin() {
-  if (state.busyService) return;
-  const role = teachingRoleDraft || state.serviceStates.teaching?.role || "student";
-  state.busyService = "teaching";
-  state.serviceMsg.teaching = { tone: "info", text: "正在打开学校独立登录窗口…" };
+async function runJAccountLogin(id, role) {
+  if (state.busyService || !Object.hasOwn(jAccountAccess, id)) return;
+  state.busyService = id;
+  state.serviceMsg[id] = { tone: "info", text: "正在打开独立登录窗口…" };
   renderServices();
   try {
-    const res = await api.loginTeaching(role);
-    state.serviceStates.teaching = res;
+    const res = await api.loginJAccount(id, role);
+    state.serviceStates[id] = res;
     teachingRoleDraft = null;
-    delete state.serviceMsg.teaching;
+    delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
-    showStatus(`教学信息服务网已连接（${res.role === "teacher" ? "教师" : "学生"}）`, "ok");
+    const identity = res.role ? (res.role === "teacher" ? "（教师）" : "（学生）") : "";
+    showStatus(`${state.meta.services.find((s) => s.id === id)?.name || id}已连接${identity}`, "ok");
   } catch (err) {
-    state.serviceMsg.teaching = { tone: "err", text: errText(err) };
+    state.serviceMsg[id] = { tone: "err", text: errText(err) };
   } finally {
     state.busyService = null;
     renderServices();
@@ -575,7 +591,7 @@ async function runTokenLogin(id) {
     delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
-    showStatus(`${id === "canvas" ? "Canvas" : "选课社区"}已连接`, "ok");
+    showStatus(`${state.meta.services.find((s) => s.id === id)?.name || id}已连接`, "ok");
   } catch (err) {
     state.serviceMsg[id] = { tone: "err", text: errText(err) };
   } finally {

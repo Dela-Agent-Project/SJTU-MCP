@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 117 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -30,9 +30,11 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
+| **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
+| **传承交大** `share` | 搜索课程、查看往年资料和标价、用积分兑换单份资料、下载已拥有的资料 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
-**教师登录**。在「校园服务 → 教学信息服务网 → 连接」选择「教师」，再打开交大登录窗口。已有连接请点「管理 → 重新连接」。教师通过教务主页验证登录，具体查询权限由学校决定。当前支持尝试 8 个通用教务工具，教师个人授课课表、监考和班级成绩尚未接入。命令行可用 `sjtu-mcp login --role teacher`，再用 `sjtu-mcp status teaching` 核对身份。
+**教师登录**。在「校园服务 → 教学信息服务网 → 连接」选择「教师」，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。教师通过教务主页验证登录，可尝试使用 8 个通用教务工具，具体查询权限由学校决定。教师个人授课课表、监考和班级成绩尚未接入。命令行可用 `sjtu-mcp login --role teacher`，再用 `sjtu-mcp status teaching` 核对身份。
 
 教务网只保留一份登录。新登录成功后替换原连接，取消或验证失败会保留原连接。默认和旧版登录均按学生处理，本科生和研究生都选「学生」。身份选择仅影响教务网，其他服务沿用各自的登录方式。
 
@@ -75,9 +77,15 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“接下来七天有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。两项查询均可指定一门课，默认范围可能跨学期，结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
 
+`list_canvas_events` 查询指定课程的日历事件，例如答疑和讲座。按上海日期筛选开始时间，可以按标题或地点查找。作业另查 `list_canvas_deadlines`。
+
 查“这门课的测验什么时候关”用 `list_canvas_quizzes`。经典测验的截止时间和关闭时间分别显示。允许尝试次数来自测验设置，个人剩余次数、额外时长和新版测验以课程页为准。查询不会开始答题。
 
 查“这份作业交什么格式，什么时候关闭”先用 `list_canvas_assignments` 找到作业编号，再用 `get_canvas_assignment_requirements` 查询。它会把作业要求和评分标准的文字返回给客户端，不读取你的答案或成绩。只有 Canvas 自带的在线提交方式才列作业次数设置。个人剩余次数、测验和外部工具的限制、图片和附件请在原页核对。
+
+作业关闭后，如果 Canvas 仍允许你查看说明，`get_canvas_assignment_requirements` 会返回要求并标注 `locked=true`。能查看说明不代表还能提交。找附件时看 `linkedFiles`，它按出现顺序列出说明中直接链接的前 30 个本课程文件，链接文字可能与文件名不同。
+
+老师可以设置文件仅通过链接访问，所以有些附件在 `list_canvas_files` 中查不到。确认保存后，调用 `download_canvas_file` 时把 `courseId`、`assignmentId` 和所选 `linkedFiles` 条目的 `id` 分别传给 `course`、`assignment` 和 `file`。程序会重新核对作业说明中的链接和文件本身的权限。链接已撤下或文件被锁定时会停止下载。
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
@@ -92,7 +100,7 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
-保存指定课件前，先核对课程、文件名与编号。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
+保存指定课件前，先核对课程、文件编号和文件名或作业中的链接文字。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
 
 用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
@@ -117,6 +125,28 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 <summary>水源社区的主题与回复</summary>
 
 使用非官方客户端前，先按[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)取得书面许可。用 `list_shuiyuan_categories` 查看当前账号能访问的分类，`list_shuiyuan_topics` 可按分类列出最新主题。按关键词找帖用 `search_shuiyuan_topics`，需要正文和回复时再将主题编号传给 `read_shuiyuan_topic` 分页阅读。
+
+</details>
+
+<details>
+<summary>第二课堂的活动、名额和报名状态</summary>
+
+在桌面端「第二课堂」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login activity`。[活动平台](https://activity.sjtu.edu.cn/)会在独立窗口中引导你完成学校认证。验证通过后窗口自动关闭，运行 `sjtu-mcp activity types` 可以查看活动类型。
+
+先用 `list_sjtu_activity_types` 查类型，再把编号作为 `type` 传给 `list_sjtu_activities`。默认只查类型 1。用 `available=true` 筛出平台显示可报名且有名额的活动，或单独用 `hot=true` 查热门。关键词只在本机筛选当前页。按活动编号用 `get_sjtu_activity` 查本人是否已报名，报名和录取请在原页核对。
+
+</details>
+
+<details>
+<summary>传承交大的往年资料</summary>
+
+在桌面端「传承交大」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login share`。在[传承交大](https://share.dyweb.sjtu.cn/)页面选择「使用 jAccount 登录」，按提示完成认证。验证通过后窗口自动关闭，运行 `sjtu-mcp share courses --query 高等数学` 可以搜索课程。
+
+用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。
+
+选中一份资料后，用 `purchase_sjtu_share_material` 传入资料编号 `id` 和标价 `expectedPoints`。确认时会显示名称、积分和后续下载目录。积分通常无法退回。已拥有的资料可直接用 `download_sjtu_share_material` 传入 `id`，核对完整保存路径后下载。即使清单缺少“已兑换”标记，下载工具也会核对资料详情。下载不会自动兑换。
+
+这两个工具分别通过客户端弹出确认表单。只连接可信的客户端，因为客户端可以代答。客户端不支持确认表单时，可在交互式终端运行下方的命令。
 
 </details>
 
@@ -157,7 +187,7 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **交大模板** `templates` | 找通用 PPT、Word、校徽、本科毕设材料、研究生论文模板与撰写指南，另列 SJTUG 社区 LaTeX 示例 | `search_sjtu_templates` |
 | **学术讲座** `lectures` | 按开讲日期、主题、主讲人或地点筛选当前页，查看主办单位、介绍和原文 | `list_sjtu_lectures`、`read_sjtu_lecture` |
 | **近期通知汇总** `notices` | 合并学校、教务处、研究生院与后勤中心四个通知栏的首页，按发布日期排序，在本机筛选标题 | `list_sjtu_recent_notices` |
-| **新闻与通告** `news` | 浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `list_sjtu_news`、`read_sjtu_news` |
+| **新闻与通告** `news` | 查学校简介、校区地址与总机，浏览综合新闻、交大要闻、探索发现和学校通告，按标题筛选当前页，按编号读正文 | `get_sjtu_university_info`、`list_sjtu_news`、`read_sjtu_news` |
 
 ### 就业与实习
 
@@ -216,9 +246,9 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 `directory` 提供校园网址搜索。桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
 
-可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大仅提供入口。学生社区内容请与学校通知对照。
+可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大也支持登录后查询。学生社区内容请与学校通知对照。
 
-工具支持查询、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
+工具支持查询、传承交大单份资料兑换、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
 
 ---
 
@@ -248,8 +278,8 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.1.1 --version       # 查看指定版本
-npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.1.2 --version       # 查看指定版本
+npx -y sjtu-mcp@1.1.2 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -264,7 +294,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 ### 按服务配置 Agent
 
-桌面端「接入 Agent」默认选中「全部」。首次尝试建议选「仅公开」，无需登录就可以查校历、图书馆和食堂。选「自选」可按分类勾选服务，例如只接入教务处与 Canvas。工具数量和手动配置 JSON 会随选择更新。每次重新打开桌面程序都从「全部」开始，不会自动更改客户端。
+桌面端「接入 Agent」默认选中「仅账号」，导入所有需要登录的服务。尚未登录的服务也会写入配置，登录后即可使用。选「仅公开」可以免登录查校历、图书馆和食堂，选「全部」可以同时使用两类服务。选「自选」可逐个勾选服务。工具数量和手动配置 JSON 会随选择更新。
 
 若显示「同名，已保留」，原配置仍然有效。请在客户端核对 `sjtu` 的启动参数，按下方预览手动修改并重启。仅改变桌面端的选择不会撤回旧配置已经提供的工具。
 
@@ -272,6 +302,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 | 想让客户端使用的服务 | 示例命令 |
 | --- | --- |
+| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share` |
 | 全部无需登录的服务，含校园网址 | `sjtu-mcp config --services public` |
 | 日常查课表、教务处通知和 Canvas | `sjtu-mcp config --services teaching,jwc,canvas` |
 | 只查校园生活信息 | `sjtu-mcp config --services dining,bus,logistics,gates,map` |
@@ -279,7 +310,7 @@ npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 
 `teaching` 会包含成绩、排名和个人日历导出，`jwc` 则是公开教务信息。选择某个服务会启用其下的所有工具。服务标识用英文逗号分隔，拼错或留空会报错。`tools --query` 只用于查找。
 
-服务范围只对按该参数启动的 MCP 进程生效。原有 `mcp` 启动方式、无参数管道启动和桌面端默认写入的配置仍启用全部服务。同一台电脑上的其他进程和命令行仍可使用本机已登录的账号。
+服务范围只对按该参数启动的 MCP 进程生效。命令行直接运行 `sjtu-mcp mcp`、无参数管道启动或运行 `sjtu-mcp config` 生成配置时，默认仍启用全部服务。同一台电脑上的其他进程和命令行仍可使用本机已登录的账号。
 
 `--services` 从 v1.0.50 开始支持。Windows 若提示旧版仍被占用，请先退出运行它的客户端，再启动新版更新。用 `sjtu-mcp --version` 核对终端使用的版本后重新生成配置。
 
@@ -303,7 +334,7 @@ sjtu-mcp config                       # 打印指向本机安装路径的 MCP JS
 sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与原生 WebView 状态
 
 # 登录、状态与退出
-sjtu-mcp login [服务]                  # 默认教务网，可选 canvas / jcourse / shuiyuan / mail
+sjtu-mcp login [服务]                  # 默认教务网，可选 activity / share / canvas / jcourse / shuiyuan / mail
 sjtu-mcp login --role teacher         # 教务网教师登录，学生可用 --role student 或省略
 sjtu-mcp status teaching --json       # 核对连接状态和 role
 sjtu-mcp status [服务]                 # 在线检查各服务连接状态（支持 --json）
@@ -353,12 +384,15 @@ sjtu-mcp dining list --campus 闵行 --query 二餐
 sjtu-mcp dining guide --campus 闵行 --query 面馆   # 查后勤原文，留意指南发布日期
 sjtu-mcp dining guide --query "二餐 二楼 陈香贵"  # 单独写二楼、2楼或 2F 可限定楼层
 sjtu-mcp dining index --id 200        # 查看分区和供餐餐次，指数不能推算空座
+# 至少两家有当前指数时，另列所选餐厅中指数最低的分区，保留并列及统计时间。
 sjtu-mcp dining compare --ids 200,700 # 比较闵行二餐与七餐，缺数据不等于零
 sjtu-mcp sports types --campus 徐汇    # 查平台项目名称
 sjtu-mcp sports list --campus 徐汇 --sport 羽毛球
 sjtu-mcp sports list --query 游泳      # 项目筛选无结果时试试馆名
 sjtu-mcp sports list --mode event      # 查看专场活动目录
 sjtu-mcp gates list --campus 闵行 --query 校医院  # 查看南三门进出方向
+sjtu-mcp news info --section overview  # 学校简介
+sjtu-mcp news info --section contacts  # 信息公开网列出的校区地址、邮编及总机
 sjtu-mcp news recent --days 14 --query 寒假  # 汇总四个栏目首页，执行日期请看原文
 sjtu-mcp news list --category notices --query 寒假  # 查学校通告
 sjtu-mcp news logistics --query 巴士 --since 2026-09-01  # 当页从指定日期发布的后勤通知
@@ -390,7 +424,8 @@ sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接
 sjtu-mcp canvas groups --course 123   # 分组权重和舍弃规则，不推算总评
 sjtu-mcp canvas assignments --course 123   # 作业编号、要求摘要和提交状态
-sjtu-mcp canvas assignment --course 123 --assignment 456  # 提交格式、时间和评分标准
+sjtu-mcp canvas assignment --course 123 --assignment 456 --json  # 查看要求、评分标准和 linkedFiles
+sjtu-mcp canvas download --course 123 --assignment 456 --file 789 --confirm-save  # 确认后保存该作业链接的文件
 sjtu-mcp canvas grades --course 123 --query 期中  # 仅查本人已公布作业评分
 sjtu-mcp canvas summary               # 按状态统计，不列出作业名和分数。可加 --course 123
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
@@ -405,6 +440,7 @@ sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
 sjtu-mcp canvas download --course 123 --file 789 --confirm-save  # 用 files 列出的编号，确认保存和进度影响
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
+sjtu-mcp canvas events --course 123 --days 14  # 课程日历事件，不含作业
 sjtu-mcp canvas pages --course 123 --query 复习
 sjtu-mcp canvas page --course 123 --slug review --confirm-view  # 接受可能更新进度后再读正文
 sjtu-mcp jcourse mine --kind enrolled --semester 2025-2026-1
@@ -420,12 +456,19 @@ sjtu-mcp jcourse reviews --course 123 --rating 4 --order-by like_count
 sjtu-mcp jcourse feed --query 小组项目 --order-by created_at
 sjtu-mcp jcourse review --id 456       # 用点评编号阅读较长的正文
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
+sjtu-mcp activity types
+sjtu-mcp activity list --type 1 --available
+sjtu-mcp activity detail --id 123
+sjtu-mcp share courses --query 高等数学
+sjtu-mcp share materials --course 123 --query 试卷
+sjtu-mcp share purchase --id 资料编号 --points 清单标价   # 确认后可能扣分
+sjtu-mcp share download --id 资料编号                    # 下载已拥有的资料
 sjtu-mcp mail count --unread --flagged  # 只返回同时未读和星标的邮件数量
 sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果；非教务网服务在脚本场景下可通过 `login <服务> --stdin` 从标准输入读入凭据。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
 
 ---
 
@@ -435,6 +478,7 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
+- **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。文件明文放在 `~/.sjtu-mcp/downloads/`，程序不会自动打开或解压。请核对上传来源和使用权限。
 - **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -454,8 +498,8 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 108 个 stdio 工具
-├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 117 个 stdio 工具
+├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
 ```

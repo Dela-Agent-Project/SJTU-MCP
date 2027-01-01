@@ -24,7 +24,7 @@ type IO struct {
 	Stdout        io.Writer
 	Stderr        io.Writer
 	IsTTY         func() bool
-	TeachingLogin func(ctx context.Context, svc *services.Client, role string, onStep func(string, bool)) error
+	JAccountLogin func(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(string, bool)) error
 }
 
 func (ioCfg *IO) defaults() IO {
@@ -32,7 +32,7 @@ func (ioCfg *IO) defaults() IO {
 		Stdin:         os.Stdin,
 		Stdout:        os.Stdout,
 		Stderr:        os.Stderr,
-		TeachingLogin: webview.LoginTeachingStandalone,
+		JAccountLogin: webview.LoginStandalone,
 	}
 	if ioCfg != nil {
 		if ioCfg.Stdin != nil {
@@ -47,8 +47,8 @@ func (ioCfg *IO) defaults() IO {
 		if ioCfg.IsTTY != nil {
 			out.IsTTY = ioCfg.IsTTY
 		}
-		if ioCfg.TeachingLogin != nil {
-			out.TeachingLogin = ioCfg.TeachingLogin
+		if ioCfg.JAccountLogin != nil {
+			out.JAccountLogin = ioCfg.JAccountLogin
 		}
 	}
 	if out.IsTTY == nil {
@@ -86,10 +86,12 @@ func HelpText() string {
   it                 查交大信息服务指南和常见问题（无需登录）
   hpc                检索交我算超算平台用户手册（无需登录）
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
-  login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
+  login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
+  activity           按类型、名额查活动和本人报名状态，仅在原页报名。
+  share              查询传承交大资料，分别确认单份资料的兑换和下载
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -98,7 +100,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
   sjtu-mcp login --role teacher   教师登录教务网，默认 student（学生），重新登录成功会替换原连接
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
@@ -353,7 +355,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
+	case "activity", "share", "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -498,35 +500,45 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	if specified && (target != core.ServiceTeaching || !core.ValidTeachingRole(role)) {
 		return &core.Failure{Code: core.ErrUsage, Message: "只有教学信息服务网支持 --role，请选择 student（学生）或 teacher（教师）。"}
 	}
+	if target == core.ServiceTeaching && !specified {
+		role = core.RoleStudent
+	}
 	if pf.bools["help"] {
 		h := HelpText()
+		if target == core.ServiceActivity || target == core.ServiceShare {
+			h = serviceHelpText(string(target))
+		}
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
 	}
-	if target == core.ServiceTeaching {
-		if pf.bools["stdin"] {
-			return core.NewFailure(core.ErrUsage)
+	useStdin := pf.bools["stdin"]
+	if useStdin && target == core.ServiceTeaching {
+		return core.NewFailure(core.ErrUsage)
+	}
+	connected := func() error {
+		if target == core.ServiceTeaching {
+			message := "已连接教学信息服务网（学生）。\n试试 sjtu-mcp timetable --today"
+			if role == core.RoleTeacher {
+				message = "已连接教学信息服务网（教师）。可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
+			}
+			return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected", "role": role}, message)
 		}
-		if !specified {
-			role = core.RoleStudent
-		}
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
+			fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+	}
+	if !useStdin && webview.SupportsJAccount(target) {
 		if !pf.bools["json"] {
 			_, _ = fmt.Fprintln(streams.Stderr, "正在打开系统原生 WebView 窗口。请仅在学校官方页面输入 jAccount 凭据。")
 		}
-		if err := streams.TeachingLogin(ctx, svc, role, func(step string, _ bool) {
+		if err := streams.JAccountLogin(ctx, svc, target, role, func(step string, _ bool) {
 			if !pf.bools["json"] {
 				_, _ = fmt.Fprintln(streams.Stderr, step)
 			}
 		}); err != nil {
 			return err
 		}
-		message := "已连接教学信息服务网（学生）。\n试试 sjtu-mcp timetable --today"
-		if role == core.RoleTeacher {
-			message = "已连接教学信息服务网（教师）。可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
-		}
-		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected", "role": role}, message)
+		return connected()
 	}
 
-	useStdin := pf.bools["stdin"]
 	isTTY := streams.IsTTY()
 	if isTTY == useStdin {
 		return core.NewFailure(core.ErrTerminal)
@@ -586,14 +598,15 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 				return err
 			}
 			inputs = []string{val}
-		case core.ServiceCanvas:
-			val, err := readHiddenPrompt(streams.Stderr, "Canvas 访问令牌")
-			if err != nil {
-				return err
+		default:
+			if !target.UsesToken() {
+				return core.NewFailure(core.ErrUsage)
 			}
-			inputs = []string{val}
-		case core.ServiceJCourse:
-			val, err := readHiddenPrompt(streams.Stderr, "选课社区 API Key")
+			label := core.ServiceNames[target] + " 访问令牌"
+			if target == core.ServiceJCourse {
+				label = "选课社区 API Key"
+			}
+			val, err := readHiddenPrompt(streams.Stderr, label)
 			if err != nil {
 				return err
 			}
@@ -602,7 +615,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	}
 
 	switch target {
-	case core.ServiceCanvas, core.ServiceJCourse:
+	default:
 		err = svc.LoginToken(ctx, target, inputs[0])
 	case core.ServiceShuiyuan:
 		err = svc.LoginShuiyuan(ctx, ch, inputs[0])
@@ -612,8 +625,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	if err != nil {
 		return err
 	}
-	return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
-		fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+	return connected()
 }
 
 func readExactLines(r io.Reader, expected int) ([]string, error) {
@@ -804,6 +816,26 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "share":
+		return `sjtu-mcp login share  在独立窗口使用 jAccount 登录传承交大
+  share courses --query 课名或课号
+    关键词会发往传承交大。课程编号与其他站点不同。
+  share materials --course 课程编号 [--query 关键词] [--class 班级编号 | --unarchived] [--page 页码]
+    查看资料编号、标价和本人兑换状态。
+  share purchase --id 资料编号 --points 清单标价
+    在交互式终端核对后兑换一份资料，积分通常不可退。免费也须指定 --points 0。
+  share download --id 资料编号
+    确认保存位置后下载已拥有的资料，不会自动兑换或扣分。
+  --json  输出结构化数据`
+	case "activity":
+		return `sjtu-mcp login activity  在独立窗口使用 jAccount 登录第二课堂
+  activity types
+  activity list [--type 类型编号] [--page 页码] [--available] [--query 关键词]
+  activity list --hot [--type 类型编号] [--query 关键词]
+    默认类型 1。只在返回页中筛选名称、地点、主办方或主讲人。
+  activity detail --id 活动编号
+    查看本人报名状态。报名、取消和录取情况请在活动平台核对。
+  --json  输出结构化数据`
 	case "templates":
 		return `sjtu-mcp templates  交大模板与写作资料（无需登录）
   templates search [--category all|campus|undergraduate|graduate|community] [--query 关键词] [--page 页码]
@@ -962,6 +994,8 @@ func serviceHelpText(svcName string) string {
   --json  输出结构化数据`
 	case "news":
 		return `sjtu-mcp news  校园资讯（无需登录）
+  news info --section overview|contacts
+    查看学校简介或信息公开网列出的校区联系方式
   news recent [--days 天数] [--query 关键词]
     汇总学校、教务处、研究生院和后勤中心通知首页，默认近 7 天，在本机筛选标题。
   news list [--category general|headlines|research|notices] [--query 关键词] [--page 页码]
@@ -990,7 +1024,7 @@ func serviceHelpText(svcName string) string {
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
   canvas assignment --course 编号 --assignment 作业编号
-    查看单份作业的提交方式、格式、日期、要求和评分标准，不读提交内容
+    查看可读作业的提交方式、日期、要求、评分标准和说明中的文件编号，不读提交内容
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -1005,13 +1039,16 @@ func serviceHelpText(svcName string) string {
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
     查课程文件链接，指定目录时只列直接包含的文件
-  canvas download --course 编号 --file 文件编号 --confirm-save
-    将 files 列出的一份课件明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
+  canvas download --course 编号 --file 文件编号 [--assignment 作业编号] --confirm-save
+    课件编号来自 files。下载作业说明中的附件时，使用 assignment 返回的文件编号并加 --assignment 复核链接。
+    文件将明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
     支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
   canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
     查章节内的文件、作业、讨论、页面和已知的完成状态
+  canvas events --course 编号 [--start 日期] [--days 天数] [--query 关键词] [--page 页码] [--limit 条数]
+    按上海日期查课程日历事件，默认从今天起 7 天，不含作业
   canvas pages --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     按标题查课程页面及其短名 slug
   canvas page --course 编号 --slug 页面短名 --confirm-view
@@ -1102,6 +1139,116 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "share purchase", "share download":
+		purchase := action == "purchase"
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true, "points": purchase}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		confirm := func(message string) error {
+			if !streams.IsTTY() {
+				return &core.Failure{Code: core.ErrTerminal, Message: "请在本机交互式终端确认本次操作。"}
+			}
+			if _, err := fmt.Fprint(streams.Stderr, message, "\n输入 YES 确认，其他输入取消。 "); err != nil {
+				return core.NewFailure(core.ErrInterrupted)
+			}
+			answer, err := bufio.NewReader(io.LimitReader(streams.Stdin, 32)).ReadString('\n')
+			if err != nil || strings.TrimSpace(answer) != "YES" {
+				return &core.Failure{Code: core.ErrCancelled, Message: "已取消本次操作，未兑换、未下载。"}
+			}
+			return nil
+		}
+		var data any
+		var text string
+		if purchase {
+			points, parseErr := strconv.Atoi(pf.values["points"])
+			if parseErr != nil || !digitsOnly.MatchString(pf.values["points"]) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			data, text, err = svc.PurchaseShareMaterial(ctx, services.SharePurchaseQuery{ID: id, ExpectedPoints: &points}, confirm)
+		} else {
+			data, text, err = svc.DownloadShareMaterial(ctx, services.ShareDownloadQuery{ID: id}, confirm)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "share courses", "share materials":
+		materials := action == "materials"
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "course": materials, "page": materials, "class": materials}, map[string]bool{"json": true, "unarchived": materials})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if !materials {
+			data, text, err = svc.SearchShareCourses(ctx, services.ShareCourseQuery{Query: pf.values["query"]})
+		} else {
+			course, e := parsePosInt(pf.values["course"])
+			if e != nil {
+				return e
+			}
+			q := services.ShareMaterialsQuery{Course: course, Query: pf.values["query"], Unarchived: pf.bools["unarchived"]}
+			if v, ok := pf.values["class"]; ok {
+				id, e := parsePosInt(v)
+				if e != nil {
+					return e
+				}
+				q.Class = &id
+			}
+			if v, ok := pf.values["page"]; ok {
+				page, e := parsePosInt(v)
+				if e != nil {
+					return e
+				}
+				q.Page = &page
+			}
+			data, text, err = svc.ListShareMaterials(ctx, q)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "activity types", "activity list", "activity detail":
+		list := action == "list"
+		pf, err := parseStrictFlags(rest, map[string]bool{"type": list, "page": list, "query": list, "id": action == "detail"}, map[string]bool{"json": true, "available": list, "hot": list})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		switch action {
+		case "types":
+			data, text, err = svc.ListActivityTypes(ctx, struct{}{})
+		case "list":
+			q := services.ActivityListQuery{Query: pf.values["query"], Available: pf.bools["available"], Hot: pf.bools["hot"]}
+			for k, p := range map[string]**int{"page": &q.Page, "type": &q.Type} {
+				if v, ok := pf.values[k]; ok {
+					id, e := parsePosInt(v)
+					if e != nil {
+						return e
+					}
+					*p = &id
+				}
+			}
+			data, text, err = svc.ListActivities(ctx, q)
+		case "detail":
+			id, e := parsePosInt(pf.values["id"])
+			if e != nil {
+				return e
+			}
+			data, text, err = svc.GetActivity(ctx, services.ActivityQuery{ID: id})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
 	case "guides notes", "guides search", "hpc search", "graduate forms", "templates search":
 		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides" && action == "search", "topic": svcName == "hpc", "category": svcName == "graduate" || svcName == "templates" || action == "notes", "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
@@ -1400,6 +1547,16 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "news info":
+		pf, err := parseStrictFlags(rest, map[string]bool{"section": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		data, text, err := svc.UniversityInfo(ctx, services.UniversityQuery{Section: pf.values["section"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "news recent":
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "days": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
@@ -1635,7 +1792,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas download":
-		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true}, map[string]bool{"json": true, "confirm-save": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true, "assignment": true}, map[string]bool{"json": true, "confirm-save": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1647,7 +1804,15 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.DownloadCanvasFile(ctx, services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]})
+		q := services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]}
+		if value, ok := pf.values["assignment"]; ok {
+			id, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Assignment = &id
+		}
+		data, text, err := svc.DownloadCanvasFile(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -1667,15 +1832,15 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
-	case "canvas assignments", "canvas grades", "canvas announcements", "canvas recent", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes":
-		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines"}
+	case "canvas assignments", "canvas grades", "canvas announcements", "canvas recent", "canvas discussions", "canvas folders", "canvas files", "canvas deadlines", "canvas missing", "canvas modules", "canvas items", "canvas pages", "canvas quizzes", "canvas events":
+		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines" || action == "events"}
 		if action == "files" || action == "folders" {
 			values["folder"] = true
 		}
 		if action == "items" {
 			values["module"] = true
 		}
-		if action == "deadlines" {
+		if action == "deadlines" || action == "events" {
 			values["start"] = true
 		}
 		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "unread": action == "discussions", "submittable": action == "missing", "export-ics": action == "deadlines"})
@@ -1730,6 +1895,12 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			} else {
 				data, text, err = svc.ListCanvasFolders(ctx, filter)
 			}
+		case "events":
+			days, e := intFlag(pf.values, "days")
+			if e != nil {
+				return e
+			}
+			data, text, err = svc.ListCanvasEvents(ctx, services.CanvasEventsQuery{CanvasCourseQuery: services.CanvasCourseQuery(q), Start: pf.values["start"], Days: days})
 		case "quizzes":
 			data, text, err = svc.ListCanvasQuizzes(ctx, services.CanvasCourseQuery(q))
 		case "modules":

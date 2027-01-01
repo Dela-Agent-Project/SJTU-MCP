@@ -133,7 +133,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	if err := json.Unmarshal([]byte(statusOut), &statusPayload); err != nil {
 		t.Fatalf("invalid status JSON: %v\n%s", err, statusOut)
 	}
-	if statusPayload.State != "signed_out" || len(statusPayload.Services) != 5 {
+	if statusPayload.State != "signed_out" || len(statusPayload.Services) != 7 {
 		t.Fatalf("unexpected status payload: %+v", statusPayload)
 	}
 
@@ -169,7 +169,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			if tc.name == "public-only" || tc.name == "selected" {
 				want := 6
 				if tc.name == "public-only" {
-					want = 51
+					want = 52
 				}
 				if len(tools.Tools) != want {
 					t.Fatalf("expected %d selected tools, got %d", want, len(tools.Tools))
@@ -180,7 +180,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 					get_sjtu_timetable list_sjtu_free_periods export_sjtu_timetable_calendar
 					exam_schedule export_sjtu_exam_calendar grades grade_details gpa study_progress
 					training_plan program_plans download_plan course_equivalences offerings syllabi syllabus teaching_progress
-					list_canvas_courses get_canvas_syllabus list_canvas_assignment_groups list_canvas_deadlines get_canvas_assignment_summary
+					list_canvas_events list_canvas_courses get_canvas_syllabus list_canvas_assignment_groups list_canvas_deadlines get_canvas_assignment_summary
 					export_canvas_deadline_calendar list_canvas_missing_assignments list_canvas_assignments get_canvas_assignment_requirements
 					list_canvas_assignment_grades list_canvas_quizzes list_canvas_announcements
 					list_canvas_recent_announcements list_canvas_discussions list_canvas_folders list_canvas_files
@@ -190,6 +190,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 					get_jcourse_review search_jcourse_teachers list_shuiyuan_categories list_shuiyuan_topics
 					search_shuiyuan_topics read_shuiyuan_topic list_sjtu_mail_folders count_sjtu_mail
 					search_sjtu_mail read_sjtu_mail download_sjtu_mail_attachment
+					search_sjtu_share_courses list_sjtu_share_materials purchase_sjtu_share_material download_sjtu_share_material
+					list_sjtu_activity_types list_sjtu_activities get_sjtu_activity
 				`)
 				if tc.name == "selected" {
 					hidden = append(hidden, "list_sjtu_news", "list_sjtu_recent_notices")
@@ -200,8 +202,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
 					}
 				}
-			} else if len(tools.Tools) != 108 {
-				t.Fatalf("expected 108 MCP tools, got %d", len(tools.Tools))
+			} else if len(tools.Tools) != 117 {
+				t.Fatalf("expected 117 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)

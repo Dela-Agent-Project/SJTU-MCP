@@ -87,8 +87,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != 5 {
-		t.Fatalf("expected 5 services in Meta, got %d", len(meta.Services))
+	if len(meta.Services) != 7 {
+		t.Fatalf("expected 7 services in Meta, got %d", len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -159,7 +159,7 @@ func TestInstalledAgentCommand(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -424,6 +424,30 @@ func TestAPIOpenExternalAllowlist(t *testing.T) {
 	}
 }
 
+func TestAPILoginMethodScope(t *testing.T) {
+	api := newTestAPI(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("invalid login reached the network")
+		return nil, nil
+	}), "services")
+	for _, id := range []string{"teaching", "activity", "share"} {
+		if _, err := api.LoginToken(t.Context(), id, "manual"); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted manual GUI input: %v", id, err)
+		}
+	}
+	for _, id := range []string{"canvas", "jcourse", "mail", "shuiyuan", "https://example.org/"} {
+		if _, err := api.LoginJAccount(t.Context(), id, ""); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted as jAccount service: %v", id, err)
+		}
+	}
+	for _, tc := range []struct{ id, role string }{
+		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"},
+	} {
+		if _, err := api.LoginJAccount(t.Context(), tc.id, tc.role); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted role %q: %v", tc.id, tc.role, err)
+		}
+	}
+}
+
 func TestAPITokenLoginAndLogout(t *testing.T) {
 	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host == "oc.sjtu.edu.cn" && req.URL.Path == "/api/v1/users/self/profile" {
@@ -561,7 +585,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 5 && agentRows >= 14 && agentIconsOK {
+					if version != "" && serviceCards == 7 && agentRows >= 14 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -576,6 +600,14 @@ func runLiveWebViewSmoke() error {
 					const args = () => JSON.parse(snippet.textContent).mcpServers.sjtu.args.join(' ');
 					const copy = document.querySelector('#btn-copy-snippet');
 					const write = document.querySelector('#btn-import-agents');
+					const accounts = [...document.querySelectorAll('#scope-options .scope-group')]
+						.find(group => group.querySelector('legend').textContent === '账号服务');
+					const ids = [...accounts.querySelectorAll('input')].map(input => input.value).join(',');
+					const onlyAccounts = () => args() === 'mcp --services ' + ids && snippet.dataset.scope === ids &&
+						document.querySelector('#agent-scope button.on[aria-pressed="true"]')?.dataset.scope === 'accounts' &&
+						document.querySelector('#scope-options').hidden && !copy.disabled;
+					if (!onlyAccounts() || !document.querySelector('#scope-note').textContent.includes('账号')) return false;
+					select('all');
 					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
 					const trae = ['Trae CN', 'Trae'].map(name => document.querySelector('input[data-agent="' + name + '"]'));
 					const warning = document.querySelector('#trae-scope-note');
@@ -618,7 +650,9 @@ func runLiveWebViewSmoke() error {
 					select('public');
 					if (args() !== 'mcp --services public' || !document.querySelector('#scope-options').hidden) return false;
 					select('all');
-					return args() === 'mcp' && snippet.dataset.scope === 'all';
+					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
+					select('accounts');
+					return onlyAccounts();
 				})()`)
 				if err != nil || scopeOK != true {
 					evalErr = fmt.Errorf("unexpected Agent tool selection: ok=%v error=%v", scopeOK, err)
@@ -659,6 +693,24 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','canvas','jcourse'].every(id => {
+					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
+					toggle();
+					const editor = document.querySelector('[data-editor="' + id + '"]');
+					const button = editor.querySelector('[data-ed-action="login-jaccount"]');
+					const token = editor.querySelector('input[type="password"]');
+					const ok = ['canvas','jcourse'].includes(id)
+						? !!token && !button
+						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token &&
+							button.dataset.role === (id === 'teaching' ? 'student' : '') &&
+							!!editor.querySelector('[data-teaching-role]') === (id === 'teaching');
+					toggle();
+					return ok;
+				})`)
+				if err != nil || loginOK != true {
+					evalErr = fmt.Errorf("unexpected login controls: ok=%v, error=%v", loginOK, err)
+					return
+				}
 				toolsOK, err := win.Page().Eval(`(() => {
 					const toggle = () => document.querySelector('[data-toggle-svc="teaching"]').click();
 					toggle();
@@ -678,9 +730,11 @@ func runLiveWebViewSmoke() error {
 					const visible = [...teacher.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
 					const teacherOK = selected('teacher') && !selected('student') &&
 						visible.length === 8 && visible.includes('syllabi') && !visible.includes('grades') &&
-						!visible.includes('get_sjtu_timetable') && !!teacher.querySelector('[data-ed-action="login-teaching"]');
+						!visible.includes('get_sjtu_timetable') &&
+						teacher.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'teacher';
 					role('student').click();
 					const restored = selected('student') &&
+						document.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'student' &&
 						document.querySelectorAll('[data-editor="teaching"] [data-copy-tool]').length === 17;
 					toggle();
 					return ok && teacherOK && restored;
@@ -692,13 +746,16 @@ func runLiveWebViewSmoke() error {
 				publicOK, err := win.Page().Eval(`(() => {
 					const group = document.querySelector('#public-services-list');
 					const ids = [...group.querySelectorAll('[data-toggle-svc]')].map(el => el.dataset.toggleSvc);
+					const news = ['get_sjtu_university_info', 'list_sjtu_news', 'read_sjtu_news'];
 					return ids.includes('news') && ids.every(id => {
 						const toggle = () => group.querySelector('[data-toggle-svc="' + id + '"]').click();
 						toggle();
 						const editor = group.querySelector('[data-editor="' + id + '"]');
-						const tools = editor?.querySelectorAll('[data-copy-tool]');
-						const ok = tools?.length > 0 && (id !== 'news' || tools.length === 2) &&
-							(id !== 'jwc' || editor.querySelector('[data-copy-tool="get_sjtu_class_times"]')) &&
+						if (!editor) return false;
+						const tools = [...editor.querySelectorAll('[data-copy-tool]')].map(el => el.dataset.copyTool);
+						const ok = tools.length > 0 &&
+							(id !== 'news' || (tools.length === news.length && news.every(name => tools.includes(name)))) &&
+							(id !== 'jwc' || tools.includes('get_sjtu_class_times')) &&
 							!editor.querySelector('form, input, button');
 						toggle();
 						return ok && !group.querySelector('.editor');
@@ -728,6 +785,7 @@ func runLiveWebViewSmoke() error {
 						!canvas.includes('list_canvas_deadlines') || !canvas.includes('export_canvas_deadline_calendar') ||
 						canvas.includes('list_canvas_files') || hits.querySelector('.tool-list-head')?.textContent !== 'Canvas · 需登录') return false;
 					if (search('日历  课表').join() !== 'export_sjtu_timetable_calendar') return false;
+					if (!search('Canvas 日历事件').includes('list_canvas_events')) return false;
 					if (!search('巴士 时刻表').includes('get_sjtu_bus_timetable') || !search('校园卡').includes('list_sjtu_it_guides')) return false;
 					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;
 					if (search('draft-marker').length || !hits.querySelector('.empty-row')) return false;
@@ -852,7 +910,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 5 || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 7 || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

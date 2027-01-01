@@ -61,7 +61,7 @@ type UpdateInfo struct {
 	Message        string `json:"message"`
 }
 
-// LoginProgressEvent streams teaching WebView login updates to the frontend.
+// LoginProgressEvent streams progress for the active jAccount login.
 type LoginProgressEvent struct {
 	Service  string `json:"service"`
 	Message  string `json:"message"`
@@ -188,12 +188,16 @@ func (a *API) CheckOne(ctx context.Context, service string) (services.ServiceSta
 	return a.svc.CheckService(ctx, id), nil
 }
 
-func (a *API) LoginTeaching(ctx context.Context, role string) (services.ServiceState, error) {
+func (a *API) LoginJAccount(ctx context.Context, service, role string) (services.ServiceState, error) {
+	id, ok := core.ParseService(service)
+	if !ok || !webview.SupportsJAccount(id) {
+		return services.ServiceState{}, core.NewFailure(core.ErrUsage)
+	}
 	caller := mygo.CallerWindow(ctx)
-	err := webview.LoginTeachingInApp(ctx, a.svc, role, func(msg string, checking bool) {
+	err := webview.LoginInApp(ctx, a.svc, id, role, func(msg string, checking bool) {
 		if caller != nil {
 			_ = loginProgressEvent.Emit(caller, LoginProgressEvent{
-				Service:  string(core.ServiceTeaching),
+				Service:  string(id),
 				Message:  msg,
 				Checking: checking,
 			})
@@ -202,12 +206,12 @@ func (a *API) LoginTeaching(ctx context.Context, role string) (services.ServiceS
 	if err != nil {
 		return services.ServiceState{}, core.SafeFailure(err)
 	}
-	return services.ServiceState{ID: core.ServiceTeaching, Role: role, State: "connected", Message: "已连接"}, nil
+	return services.ServiceState{ID: id, Role: role, State: "connected", Message: "已连接"}, nil
 }
 
 func (a *API) LoginToken(ctx context.Context, service, token string) (services.ServiceState, error) {
 	id, ok := core.ParseService(service)
-	if !ok || (id != core.ServiceCanvas && id != core.ServiceJCourse) {
+	if !ok || !id.UsesToken() || webview.SupportsJAccount(id) {
 		return services.ServiceState{}, core.NewFailure(core.ErrUsage)
 	}
 	if err := a.svc.LoginToken(ctx, id, token); err != nil {

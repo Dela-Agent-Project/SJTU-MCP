@@ -56,7 +56,7 @@ export const state = {
   busyService: null,
 
   agents: [],
-  agentScope: "all",
+  agentScope: "accounts",
   importingAgents: false,
   selectedAgents: new Set(),
   importOutcomes: {},
