@@ -29,7 +29,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `cmd/sjtu-mcp/` | 唯一可执行入口，根据参数与标准输入输出形态路由到 MCP、GUI 或 CLI |
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
-| `internal/agents/` | 12 款主流 AI 客户端（含 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
+| `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
 | `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 108 个工具并承载 stdio 传输 |
 | `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |

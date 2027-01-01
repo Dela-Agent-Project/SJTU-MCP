@@ -561,7 +561,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 5 && agentRows >= 12 && agentIconsOK {
+					if version != "" && serviceCards == 5 && agentRows >= 14 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -577,6 +577,18 @@ func runLiveWebViewSmoke() error {
 					const copy = document.querySelector('#btn-copy-snippet');
 					const write = document.querySelector('#btn-import-agents');
 					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
+					const trae = ['Trae CN', 'Trae'].map(name => document.querySelector('input[data-agent="' + name + '"]'));
+					const warning = document.querySelector('#trae-scope-note');
+					if (trae.some(cb => !cb) || !warning) return false;
+					const original = trae.map(cb => cb.checked);
+					for (const cb of trae) if (cb.checked) cb.click();
+					if (!warning.hidden) return false;
+					for (const cb of trae) {
+						cb.click();
+						if (warning.hidden || !warning.textContent || args() !== 'mcp') return false;
+						cb.click();
+					}
+					trae[0].click();
 					select('public');
 					if (args() !== 'mcp --services public' || snippet.dataset.scope !== 'public' || copy.disabled) return false;
 					// Both copy paths are stubbed. Never touch the user's clipboard.
@@ -595,6 +607,8 @@ func runLiveWebViewSmoke() error {
 						document.querySelector('#status-pill').hidden = true;
 					}
 					select('custom');
+					if (!warning.hidden) return false;
+					trae.forEach((cb, i) => { if (cb.checked !== original[i]) cb.click(); });
 					if (snippet.textContent || snippet.dataset.scope || !copy.disabled || !write.disabled) return false;
 					for (const id of ['canvas','directory','jwc']) {
 						document.querySelector('#scope-options input[value="' + id + '"]').click();
@@ -826,7 +840,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 5 || agentRows < 12 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 5 || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

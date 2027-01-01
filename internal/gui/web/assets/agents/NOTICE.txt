@@ -7,7 +7,7 @@ The DeepSeek Harness light and dark marks are shared with the SJTU-MCP site.
 Dela uses the same local assets as the desktop app's acknowledgements.
 
 The Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, MiniMax,
-Qoder, and WorkBuddy SVGs come from Lobe Icons (https://github.com/lobehub/lobe-icons).
+Qoder, TRAE, and WorkBuddy SVGs come from Lobe Icons (https://github.com/lobehub/lobe-icons).
 The following license applies to those assets.
 
 MIT License

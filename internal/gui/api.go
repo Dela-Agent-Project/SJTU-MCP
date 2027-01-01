@@ -309,6 +309,8 @@ func (a *API) ImportAgents(names []string, scope string) ([]ImportOutcome, error
 		notice := ""
 		if res == "同名，已保留" {
 			notice = "新范围未生效。请在客户端手动核对 sjtu 的启动参数。"
+		} else if res == "程序路径含空格，未写入" {
+			notice = "请在 Trae 终端运行 sjtu-mcp --version。若能显示版本，可在「设置 → MCP」手动添加，将 command 改为 sjtu-mcp。"
 		} else if isOK && t.Name == "WorkBuddy" {
 			notice = "请在 WorkBuddy 的 MCP 设置中手动启用 sjtu"
 		}

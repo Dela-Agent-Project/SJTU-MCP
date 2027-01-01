@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -25,14 +26,14 @@ func saveFile(t *testing.T, file, text string) {
 	}
 }
 
-func TestImportAll12ClientsIdempotently(t *testing.T) {
+func TestImportAllClientsIdempotently(t *testing.T) {
 	home := t.TempDir()
 	spec := core.ServerSpec{Command: "/usr/local/bin/sjtu-mcp", Args: []string{"mcp"}}
 	emptyEnv := func(string) string { return "" }
 
 	targets := DiscoverTargets(home, emptyEnv)
-	if len(targets) != 12 {
-		t.Fatalf("expected 12 targets, got %d", len(targets))
+	if len(targets) != 14 {
+		t.Fatalf("expected 14 targets, got %d", len(targets))
 	}
 	for _, tgt := range targets {
 		if tgt.Detected {
@@ -97,8 +98,84 @@ func TestImportAll12ClientsIdempotently(t *testing.T) {
 			detected++
 		}
 	}
-	if detected != 12 {
-		t.Fatalf("expected all 12 detected after import, got %d", detected)
+	if detected != len(targets) {
+		t.Fatalf("expected all %d detected after import, got %d", len(targets), detected)
+	}
+}
+
+func TestTraeProfilesAreIndependent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("APPDATA", filepath.Join(home, "Roaming Data"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "Config Data"))
+	root, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cn := filepath.Join(root, "Trae CN", "User", "mcp.json")
+	global := filepath.Join(root, "Trae", "User", "mcp.json")
+	project := filepath.Join(home, ".trae", "mcp.json")
+	saveFile(t, project, "{}")
+	saveFile(t, cn, "{\r\n// keep\r\n\"mcpServers\":{\"other\":{\"command\":\"other\"},},\r\n}")
+	find := func(name, file string, detected bool) Target {
+		t.Helper()
+		for _, target := range DiscoverTargets(home, os.Getenv) {
+			if target.Name == name {
+				if target.File != file || target.Detected != detected {
+					t.Fatalf("%s: got %+v, want %s detected=%t", name, target, file, detected)
+				}
+				return target
+			}
+		}
+		t.Fatalf("missing %s", name)
+		return Target{}
+	}
+	china := find("Trae CN", cn, true)
+	find("Trae", global, false)
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp", "--services", "jwc,bus"}}
+	if got := ImportServer(china, spec); got != "已导入" || pathExists(global) {
+		t.Fatalf("importing only Trae CN: %q, changed Trae=%t", got, pathExists(global))
+	}
+	raw, err := os.ReadFile(cn)
+	if err != nil || !strings.Contains(string(raw), "// keep\r\n") {
+		t.Fatalf("lost existing comments: %s %v", raw, err)
+	}
+	// Standardize replaces comments in place. Keep raw for the byte comparison below.
+	std, err := hujson.Standardize(bytes.Clone(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Servers map[string]core.ServerSpec `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(std, &cfg); err != nil || cfg.Servers["other"].Command != "other" ||
+		!reflect.DeepEqual(cfg.Servers["sjtu"], spec) {
+		t.Fatalf("unexpected Trae CN config: %s %v", std, err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "Trae"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	intl := find("Trae", global, true)
+	find("Trae CN", cn, true)
+	if got := ImportServer(intl, core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp"}}); got != "已导入" {
+		t.Fatalf("importing Trae: %s", got)
+	}
+	if saved, err := os.ReadFile(cn); err != nil || !bytes.Equal(saved, raw) {
+		t.Fatal("writing Trae modified Trae CN", err)
+	}
+	if saved, err := os.ReadFile(project); err != nil || string(saved) != "{}" {
+		t.Fatal("modified project-level config", err)
+	}
+}
+
+func TestTraeCommandWithSpaces(t *testing.T) {
+	for _, name := range []string{"Trae CN", "Trae"} {
+		target := Target{Name: name, File: filepath.Join(t.TempDir(), name, "User", "mcp.json")}
+		spec := core.ServerSpec{Command: "/path with spaces/sjtu-mcp", Args: []string{"mcp"}}
+		if got := ImportServer(target, spec); !strings.Contains(got, "空格") || pathExists(filepath.Dir(target.File)) {
+			t.Fatalf("%s: expected a warning without creating any config, got %q", name, got)
+		}
 	}
 }
 
@@ -190,6 +267,8 @@ func TestImportNeverOverwritesConflictsOrMalformedConfigs(t *testing.T) {
 		{"Claude Code", `{"mcpServers":{"sjtu":{"url":"https://example.org"}}}`, "同名，已保留"},
 		{"DeepSeek Harness", "- insert:\n    - id: mcp-sjtu\n      name: custom\n", "同名，已保留"},
 		{"Qoder", `{"mcpServers":[]}`, "格式不兼容，已跳过"},
+		{"Trae", `{"mcpServers":{"sjtu":{"command":"existing","args":["mcp"]}}}`, "同名，已保留"},
+		{"Trae CN", `{"mcpServers":{}, "mcpServers":{}}`, "格式不兼容，已跳过"},
 		{"ZCode", `{"mcp":{"servers":[]}}`, "格式不兼容，已跳过"},
 		{"Dela", `{"mcpServers":{}, "mcpServers":{}}`, "格式不兼容，已跳过"},
 		{"WorkBuddy", `{"mcpServers":{`, "格式不兼容，已跳过"},

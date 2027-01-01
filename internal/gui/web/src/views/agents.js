@@ -7,6 +7,7 @@ import { showStatus } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
 const qoderIcon = { src: "agents/qoder-color.svg", tone: "qoder" };
+const traeIcon = { src: "agents/trae-color.svg" };
 const AGENT_ICONS = {
   Codex: { src: "agents/codex-color.svg" },
   "Claude Code": { src: "agents/claudecode-color.svg" },
@@ -17,6 +18,8 @@ const AGENT_ICONS = {
   WorkBuddy: { src: "agents/workbuddy-color.svg" },
   Qoder: qoderIcon,
   "Qoder CN": qoderIcon,
+  "Trae CN": traeIcon,
+  Trae: traeIcon,
   OpenCode: { src: "agents/opencode.svg", dark: "agents/opencode-dark.svg" },
   "Gemini CLI": { src: "agents/geminicli-color.svg" },
   Cursor: { src: "agents/cursor.svg", tone: "mono" },
@@ -42,6 +45,7 @@ export function mountAgents() {
         <div class="who">
           <div class="name">工具范围 <span class="head-note" id="scope-count"></span></div>
           <div class="sub" id="scope-note" aria-live="polite"></div>
+          <div class="sub warn" id="trae-scope-note" role="status" hidden></div>
         </div>
         <div class="choice-seg" role="group" aria-label="选择工具范围">
           <button type="button" data-scope="all">全部</button>
@@ -175,6 +179,10 @@ function updateScope() {
     snippet = JSON.stringify(config, null, 2);
   }
   $("#scope-note").textContent = note;
+  // Some Trae versions share a 40-tool limit across all MCP servers.
+  $("#trae-scope-note").textContent = tools > 40
+    ? "Trae 可能只加载部分工具。建议用「自选」缩小范围。"
+    : "";
   $("#config-snippet").textContent = snippet;
   $("#config-snippet").dataset.scope = snippet ? scope : "";
   $("#btn-copy-snippet").disabled = !snippet;
@@ -203,6 +211,9 @@ function syncImportButton() {
   const n = state.selectedAgents.size;
   const btn = $("#btn-import-agents");
   if (!btn) return;
+  const traeNote = $("#trae-scope-note");
+  const hasTrae = state.selectedAgents.has("Trae") || state.selectedAgents.has("Trae CN");
+  traeNote.hidden = !hasTrae || !traeNote.textContent;
   btn.disabled = state.importingAgents || n === 0 || !$("#config-snippet").dataset.scope;
   btn.textContent = state.importingAgents ? "写入中…" : n > 0 ? `写入配置 (${n})` : "写入配置";
   $("#agent-scope").disabled = state.importingAgents;

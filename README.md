@@ -240,15 +240,19 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.0.62 --version      # 查看指定版本
-npx -y sjtu-mcp@1.0.62 mcp            # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.1.0 --version       # 查看指定版本
+npx -y sjtu-mcp@1.1.0 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
 
-支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。
+支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、Trae CN、Trae、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。
 
 「写入配置」默认使用本机安装路径，保留已有的同名配置。手动接入其他客户端时，运行 `sjtu-mcp config` 获取 JSON 配置。
+
+**Trae CN 和 Trae 国际版**可分别勾选。首次接入建议点「自选」，先试校历和校园巴士。写入后，在对应 IDE 的「设置 → MCP」中确认 `sjtu` 已启用。两版各用一份用户配置，项目里的 `.trae/mcp.json` 保持原样。[部分版本会限制可用工具数量](https://forum.trae.cn/t/topic/65)，如果工具不全，请缩小范围并核对已有的 `sjtu` 配置。
+
+[Trae 的启动命令不能含空格](https://docs.trae.cn/ide_add-mcp-servers)。如果程序路径含空格，自动写入会跳过该客户端。可在 Trae 的终端运行 `sjtu-mcp --version` 确认命令可用，再手动添加配置，把 `command` 改为 `sjtu-mcp`，保留 `args` 中的参数。
 
 ### 按服务配置 Agent
 
@@ -436,7 +440,7 @@ cmd/sjtu-mcp/       # 单二进制入口（自动区分 stdio MCP / 桌面 GUI /
 internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
-├── agents/         # 12 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
+├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
 ├── mcpserver/      # 基于官方 Go MCP SDK 注册的 108 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发

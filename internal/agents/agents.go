@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -80,6 +81,17 @@ func DiscoverTargets(home string, env func(string) string) []Target {
 		qoderFile = filepath.Join(qoderCNDir, "settings.json")
 	}
 
+	// Trae stores global MCP settings under Electron's appData, not a project's .trae/.
+	var appData string
+	switch runtime.GOOS {
+	case "windows":
+		appData = dir(env("APPDATA"), filepath.Join("AppData", "Roaming"))
+	case "darwin":
+		appData = filepath.Join(home, "Library", "Application Support")
+	default:
+		appData = dir(env("XDG_CONFIG_HOME"), ".config")
+	}
+
 	raw := []Target{
 		{Name: "Codex", File: filepath.Join(dir(env("CODEX_HOME"), ".codex"), "config.toml")},
 		{Name: "Claude Code", File: claudeFile},
@@ -98,6 +110,8 @@ func DiscoverTargets(home string, env func(string) string) []Target {
 		raw = append(raw, Target{Name: "Qoder CN", File: filepath.Join(qoderCNDir, "settings.json")})
 	}
 	raw = append(raw,
+		Target{Name: "Trae CN", File: filepath.Join(appData, "Trae CN", "User", "mcp.json")},
+		Target{Name: "Trae", File: filepath.Join(appData, "Trae", "User", "mcp.json")},
 		Target{Name: "OpenCode", File: openFile},
 		Target{Name: "Gemini CLI", File: filepath.Join(home, ".gemini", "settings.json")},
 		Target{Name: "Cursor", File: filepath.Join(home, ".cursor", "mcp.json")},
@@ -109,6 +123,8 @@ func DiscoverTargets(home string, env func(string) string) []Target {
 		dirCheck := filepath.Dir(t.File)
 		if t.Name == "Claude Code" {
 			dirCheck = claudeDir
+		} else if t.Name == "Trae CN" || t.Name == "Trae" {
+			dirCheck = filepath.Dir(dirCheck)
 		}
 		t.Detected = pathExists(t.File) || pathExists(dirCheck) ||
 			(t.Name == "ZCode" && pathExists(filepath.Join(home, ".zcode")))
@@ -524,6 +540,10 @@ func verifyAddedEntry(before, after map[string]any, keys []string, server map[st
 
 // ImportServer safely imports the sjtu MCP entry into one Agent client config file.
 func ImportServer(target Target, spec core.ServerSpec) string {
+	// Trae parses command as a single token. Never write a broken or truncated executable path.
+	if (target.Name == "Trae CN" || target.Name == "Trae") && strings.ContainsAny(spec.Command, " \t\r\n") {
+		return "程序路径含空格，未写入"
+	}
 	parent := filepath.Dir(target.File)
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "未写入，请检查权限或占用"
