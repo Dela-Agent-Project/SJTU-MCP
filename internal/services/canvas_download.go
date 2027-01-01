@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +20,8 @@ const maxCanvasDocument int64 = 100 << 20
 
 type CanvasDownloadQuery struct {
 	Course      int  `json:"course" jsonschema:"文件所在的 Canvas 课程 id。"`
-	File        int  `json:"file" jsonschema:"list_canvas_files 在该课程返回的单个课件 id。"`
+	File        int  `json:"file" jsonschema:"list_canvas_files 返回的文件 id，或作业要求中 linkedFiles 的单个 id。"`
+	Assignment  *int `json:"assignment,omitempty" jsonschema:"下载作业附件时传入同一课程的 assignmentId。保存前将重新核对作业说明中的文件编号。"`
 	ConfirmSave bool `json:"confirmSave" jsonschema:"须先取得用户本次确认。访问可能计入课程进度，课件将明文保存在本机。"`
 }
 
@@ -89,7 +91,7 @@ func removeCanvasTemp(path string) string {
 // Account verification in WithCredential must complete before the final link
 // is created. The temporary file is removed on all normal error paths.
 func (c *Client) DownloadCanvasFile(ctx context.Context, q CanvasDownloadQuery) (out *CanvasDownload, text string, err error) {
-	if q.Course <= 0 || q.File <= 0 {
+	if q.Course <= 0 || q.File <= 0 || (q.Assignment != nil && *q.Assignment <= 0) {
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
 	if !q.ConfirmSave {
@@ -112,6 +114,18 @@ func (c *Client) DownloadCanvasFile(ctx context.Context, q CanvasDownloadQuery) 
 		client := core.NewManualHTTPClient()
 		client.Transport = c.httpClient().Transport
 		site := &Client{HTTP: client}
+		// A caller-supplied assignment ID alone cannot authorize a hidden file.
+		// Recheck the current description before requesting any file metadata.
+		if q.Assignment != nil {
+			assignment, err := site.canvasVisibleAssignment(ctx, token, CanvasRequirementsQuery{Course: q.Course, Assignment: *q.Assignment})
+			if err != nil {
+				return nil, err
+			}
+			files, _ := canvasAssignmentFiles(assignment.Description, q.Course)
+			if !slices.ContainsFunc(files, func(f CanvasAssignmentFile) bool { return f.ID == q.File }) {
+				return nil, &core.Failure{Code: core.ErrDenied, Message: "这份作业当前的附件列表中没有该文件，请重新查询作业要求。"}
+			}
+		}
 		target, _ := url.Parse(fmt.Sprintf("%scourses/%d/files/%d", canvasAPI, q.Course, q.File))
 		body, _, err := site.canvasGet(ctx, token, target)
 		if err != nil {
@@ -130,7 +144,8 @@ func (c *Client) DownloadCanvasFile(ctx context.Context, q CanvasDownloadQuery) 
 		if json.Unmarshal(body, &meta) != nil || meta.ID != q.File || meta.Locked == nil || meta.Hidden == nil {
 			return nil, core.NewFailure(core.ErrResponse)
 		}
-		if *meta.Locked || *meta.Hidden {
+		// Canvas can hide a file from the directory while allowing access by link.
+		if *meta.Locked || (*meta.Hidden && q.Assignment == nil) {
 			return nil, core.NewFailure(core.ErrDenied)
 		}
 		if meta.Size <= 0 {

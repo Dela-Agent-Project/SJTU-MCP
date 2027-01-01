@@ -88,7 +88,7 @@ func HelpText() string {
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
-  timetable          查询本人本科课表、每日空档和上课时间表
+  timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
   share              搜索课程、班级资料和未归档资料，查看标价和本人兑换状态。
@@ -115,6 +115,7 @@ func HelpText() string {
   sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
   sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
   sjtu-mcp timetable --today
+  sjtu-mcp timetable --graduate --today   研究生课表，也支持 --free 和 --export-ics
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
   sjtu-mcp timetable --week 3 --weekday 2
@@ -688,7 +689,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	pf, err := parseStrictFlags(
 		args,
 		map[string]bool{"semester": true, "week": true, "weekday": true, "date": true},
-		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true, "export-ics": true},
+		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true, "export-ics": true, "graduate": true},
 	)
 	if err != nil || len(pf.positionals) > 0 {
 		return core.NewFailure(core.ErrUsage)
@@ -717,6 +718,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	}
 
 	var q services.TimetableQuery
+	q.Graduate = pf.bools["graduate"]
 	q.Semester = pf.values["semester"]
 	if w, ok := pf.values["week"]; ok {
 		if w == "current" || w == "next" || w == "all" && pf.bools["export-ics"] {
@@ -747,7 +749,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		if pf.bools["free"] || pf.bools["periods"] || dateCount > 0 || pf.values["weekday"] != "" {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.ExportTimetableCalendar(ctx, services.TimetableCalendarQuery{Semester: q.Semester, Week: q.Week, ConfirmSave: true})
+		data, text, err := svc.ExportTimetableCalendar(ctx, services.TimetableCalendarQuery{Semester: q.Semester, Week: q.Week, Graduate: q.Graduate, ConfirmSave: true})
 		if err != nil {
 			return err
 		}
@@ -764,7 +766,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		if q.Week != nil || pf.values["weekday"] != "" {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.FreePeriods(ctx, services.FreePeriodsQuery{Date: q.Date, Semester: q.Semester})
+		data, text, err := svc.FreePeriods(ctx, services.FreePeriodsQuery{Date: q.Date, Semester: q.Semester, Graduate: q.Graduate})
 		if err != nil {
 			return err
 		}
@@ -992,7 +994,7 @@ func serviceHelpText(svcName string) string {
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
   canvas assignment --course 编号 --assignment 作业编号
-    查看单份作业的提交方式、格式、日期、要求和评分标准，不读提交内容
+    查看可读作业的提交方式、日期、要求、评分标准和说明中的文件编号，不读提交内容
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -1007,8 +1009,9 @@ func serviceHelpText(svcName string) string {
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
     查课程文件链接，指定目录时只列直接包含的文件
-  canvas download --course 编号 --file 文件编号 --confirm-save
-    将 files 列出的一份课件明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
+  canvas download --course 编号 --file 文件编号 [--assignment 作业编号] --confirm-save
+    课件编号来自 files。下载作业说明中的附件时，使用 assignment 返回的文件编号并加 --assignment 复核链接。
+    文件将明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
     支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
@@ -1709,7 +1712,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas download":
-		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true}, map[string]bool{"json": true, "confirm-save": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true, "assignment": true}, map[string]bool{"json": true, "confirm-save": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1721,7 +1724,15 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.DownloadCanvasFile(ctx, services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]})
+		q := services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]}
+		if value, ok := pf.values["assignment"]; ok {
+			id, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Assignment = &id
+		}
+		data, text, err := svc.DownloadCanvasFile(ctx, q)
 		if err != nil {
 			return err
 		}

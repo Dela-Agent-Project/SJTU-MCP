@@ -17,6 +17,9 @@ const (
 	TeachingOrigin = "https://i.sjtu.edu.cn"
 	JAccountOrigin = "https://jaccount.sjtu.edu.cn"
 	LoginURL       = TeachingOrigin + "/jaccountlogin"
+	graduateOrigin = "https://yjs.sjtu.edu.cn"
+	graduateApp    = graduateOrigin + "/gsapp/sys/wdkbapp/"
+	graduateLogin  = graduateApp + "*default/index.do?THEME=purple&EMAP_LANG=zh"
 )
 
 var (
@@ -28,6 +31,11 @@ var (
 // SchoolURL validates a URL belonging strictly to i.sjtu.edu.cn or jaccount.sjtu.edu.cn,
 // automatically upgrading insecure http://i.sjtu.edu.cn callbacks to HTTPS.
 func SchoolURL(raw, base string) (*url.URL, error) {
+	return schoolURL(raw, base, TeachingOrigin)
+}
+
+// Each portal can redirect only to itself or jAccount.
+func schoolURL(raw, base, portal string) (*url.URL, error) {
 	var parsed *url.URL
 	var err error
 	if base != "" {
@@ -46,12 +54,12 @@ func SchoolURL(raw, base string) (*url.URL, error) {
 			return nil, NewFailure(ErrExpired)
 		}
 	}
-	if strings.EqualFold(parsed.Scheme, "http") && strings.EqualFold(parsed.Host, "i.sjtu.edu.cn") {
+	if parsed.Scheme == "http" && strings.EqualFold("https://"+parsed.Host, portal) {
 		parsed.Scheme = "https"
 	}
 	origin := strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host)
 	if !strings.EqualFold(parsed.Scheme, "https") ||
-		(origin != TeachingOrigin && origin != JAccountOrigin) ||
+		(origin != portal && origin != JAccountOrigin) ||
 		parsed.User != nil {
 		return nil, NewFailure(ErrExpired)
 	}
@@ -97,13 +105,13 @@ func sendWithJar(ctx context.Context, client *http.Client, jar *CookieJar, metho
 	return resp, nil
 }
 
-func renewTeachingSSO(ctx context.Context, client *http.Client, jar *CookieJar, now time.Time) error {
-	target, err := SchoolURL(LoginURL, "")
+func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar, portal, entry string) error {
+	target, err := schoolURL(entry, "", portal)
 	if err != nil {
 		return err
 	}
 	for range 10 {
-		resp, err := sendWithJar(ctx, client, jar, http.MethodGet, target, nil, "", now)
+		resp, err := sendWithJar(ctx, client, jar, http.MethodGet, target, nil, "", time.Now())
 		if err != nil {
 			if ctx.Err() != nil {
 				return NewFailure(ErrCancelled)
@@ -113,12 +121,12 @@ func renewTeachingSSO(ctx context.Context, client *http.Client, jar *CookieJar, 
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 		origin := strings.ToLower(target.Scheme) + "://" + strings.ToLower(target.Host)
-		if resp.StatusCode == http.StatusOK && origin == TeachingOrigin {
+		if resp.StatusCode == http.StatusOK && origin == portal {
 			return nil
 		}
 		loc := resp.Header.Get("Location")
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 && loc != "" {
-			next, uErr := SchoolURL(loc, target.String())
+			next, uErr := schoolURL(loc, target.String(), portal)
 			if uErr != nil {
 				return uErr
 			}
@@ -131,6 +139,45 @@ func renewTeachingSSO(ctx context.Context, client *http.Client, jar *CookieJar, 
 		return NewFailure(ErrNetwork)
 	}
 	return NewFailure(ErrExpired)
+}
+
+// GraduateTimetable reads only the signed-in student's schedule and course metadata.
+// Keep the graduate portal's cookies local to this lookup.
+func GraduateTimetable(ctx context.Context, client *http.Client, jar *CookieJar, term string) (schedule, courses []byte, err error) {
+	manual := NewManualHTTPClient()
+	if client != nil {
+		manual.Transport, manual.Timeout = client.Transport, client.Timeout
+	}
+	jar = jar.Clone()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := visitSchoolPortal(ctx, manual, jar, graduateOrigin, graduateLogin); err != nil {
+		return nil, nil, err
+	}
+	headers := http.Header{
+		"X-Requested-With": {"XMLHttpRequest"},
+		"Content-Type":     {"application/x-www-form-urlencoded; charset=UTF-8"},
+		"Referer":          {graduateLogin},
+	}
+	form := url.Values{"XNXQDM": {term}, "XH": {""}}
+	post := func(action string) ([]byte, error) {
+		target, err := schoolURL(graduateApp+"modules/xskcb/"+action+".do", "", graduateOrigin)
+		if err != nil {
+			return nil, err
+		}
+		return schoolRequest(ctx, manual, jar, http.MethodPost, target, headers, form.Encode(), 4<<20, ErrInvalidData)
+	}
+	schedule, err = post("xspkjgcx")
+	if err != nil {
+		return nil, nil, err
+	}
+	form.Set("pageNumber", "1")
+	form.Set("pageSize", "999")
+	courses, err = post("xsjxrwcx")
+	if err != nil {
+		return nil, nil, err
+	}
+	return schedule, courses, nil
 }
 
 // TeachingGet loads a school form or JSON lookup table.
@@ -183,37 +230,11 @@ func teachingRequest(ctx context.Context, client *http.Client, jar *CookieJar, p
 		headers.Set("Referer", TeachingOrigin+referer)
 	}
 	query := func() ([]byte, error) {
-		resp, err := sendWithJar(reqCtx, client, jar, method, target, headers, form.Encode(), time.Now())
-		if err != nil {
-			return nil, NewFailure(ErrNetwork)
-		}
-		defer resp.Body.Close()
-		if isRejectedStatus(resp.StatusCode) {
-			return nil, NewFailure(ErrExpired)
-		}
-		if resp.StatusCode != http.StatusOK {
-			return nil, NewFailure(ErrNetwork)
-		}
-		raw, err := ReadBodyLimit(resp.Body, limit, overflow)
-		if err != nil {
-			if IsFailureCode(err, overflow) {
-				return nil, err
-			}
-			return nil, NewFailure(ErrNetwork)
-		}
-		trimmed := bytes.TrimSpace(raw)
-		loginPattern := loginHTMLPattern
-		if method == http.MethodGet {
-			loginPattern = loginFormPattern
-		}
-		if len(trimmed) > 0 && trimmed[0] == '<' && loginPattern.Match(trimmed) {
-			return nil, NewFailure(ErrExpired)
-		}
-		return raw, nil
+		return schoolRequest(reqCtx, client, jar, method, target, headers, form.Encode(), limit, overflow)
 	}
 	data, err := query()
 	if IsFailureCode(err, ErrExpired) {
-		if err = renewTeachingSSO(reqCtx, client, jar, time.Now()); err == nil {
+		if err = visitSchoolPortal(reqCtx, client, jar, TeachingOrigin, LoginURL); err == nil {
 			data, err = query()
 		}
 	}
@@ -224,4 +245,34 @@ func teachingRequest(ctx context.Context, client *http.Client, jar *CookieJar, p
 		return nil, NewFailure(ErrNetwork)
 	}
 	return data, err
+}
+
+func schoolRequest(ctx context.Context, client *http.Client, jar *CookieJar, method string, target *url.URL, headers http.Header, body string, limit int64, overflow FailureCode) ([]byte, error) {
+	resp, err := sendWithJar(ctx, client, jar, method, target, headers, body, time.Now())
+	if err != nil {
+		return nil, NewFailure(ErrNetwork)
+	}
+	defer resp.Body.Close()
+	if isRejectedStatus(resp.StatusCode) {
+		return nil, NewFailure(ErrExpired)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, NewFailure(ErrNetwork)
+	}
+	raw, err := ReadBodyLimit(resp.Body, limit, overflow)
+	if err != nil {
+		if IsFailureCode(err, overflow) {
+			return nil, err
+		}
+		return nil, NewFailure(ErrNetwork)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	loginPattern := loginHTMLPattern
+	if method == http.MethodGet {
+		loginPattern = loginFormPattern
+	}
+	if len(trimmed) > 0 && trimmed[0] == '<' && loginPattern.Match(trimmed) {
+		return nil, NewFailure(ErrExpired)
+	}
+	return raw, nil
 }

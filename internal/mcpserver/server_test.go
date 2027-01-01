@@ -138,6 +138,9 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		want string
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"get_sjtu_timetable", map[string]any{"graduate": true, "date": "today"}, "login"},
+		{"list_sjtu_free_periods", map[string]any{"graduate": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"graduate": true, "week": "all", "confirmSave": true}, "login"},
 		{"export_sjtu_timetable_calendar", map[string]any{"week": "all", "confirmSave": false}, "明文"},
 		{"export_sjtu_exam_calendar", map[string]any{"confirmSave": false}, "明文"},
 		{"export_sjtu_exam_calendar", map[string]any{"semester": "", "confirmSave": true}, "参数无效"},
@@ -206,6 +209,8 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"download_canvas_file", map[string]any{"course": 8, "file": 4, "confirmSave": false}, "明文"},
 		{"download_canvas_file", map[string]any{"course": 8, "file": 0, "confirmSave": true}, "参数无效"},
 		{"download_canvas_file", map[string]any{"course": 8, "file": 4, "confirmSave": true}, "login canvas"},
+		{"download_canvas_file", map[string]any{"course": 8, "file": 4, "assignment": 0, "confirmSave": true}, "参数无效"},
+		{"download_canvas_file", map[string]any{"course": 8, "file": 4, "assignment": 6, "confirmSave": true}, "login canvas"},
 		{"list_canvas_modules", map[string]any{"course": 8, "query": "复习"}, "login canvas"},
 		{"list_canvas_module_items", map[string]any{"course": 8, "module": 42, "page": 1}, "login canvas"},
 		{"list_canvas_pages", map[string]any{"course": 8}, "login canvas"},

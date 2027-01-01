@@ -72,6 +72,8 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 3. 认证成功落回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 的受限域会话 Cookie，立刻在线请求课表接口验证有效、加密落盘，并销毁窗口同时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
 4. 日常查询遇教务网 `901` 会话失效时，底层 `TeachingPost` 利用已存的 jAccount Cookie 静默执行一次单点登录续期并重放原请求；续期失败或发生跨域跳转即中止，不陷入循环。
 
+**研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
+
 第二课堂使用独立站点令牌，登录只拿 `profile` 的 ID 核验会话。服务端可能在 HTTP 200 中返回业务码 401。普通列表的总数在顶层，热门列表用 `activity_id`，详情拆成 `base_info` 和 `sign_up_info`。只发送固定站点的 GET 请求，不返回联系人、报名表或跳转报名链接。参考 [Dela 接口记录](https://github.com/Chang-Yo/Dela/wiki/Activity) 和 [思源极客的第二课堂实现](https://github.com/SJTU-Geek/sjtu-mcp-contrib/blob/main/scripts/sjtu_activity.py)。
 
 传承交大只向 `api-v2.share.dyweb.sjtu.cn` 发送独立的 `Auth` 头，登录校验用资料类型。课程搜索使用 `prompt/course`，资料按 `material` 的 `classes` 和 `unarchived` 展开，去重后在本机分页。只保留清单字段，不读取下载地址、上传者、评论或个人资料。见 [Dela 的接口实测](https://github.com/Chang-Yo/Dela/wiki/Share) 和 [传承交大 MCP](https://github.com/Flagwill/SJTU_SHARE_MCP)。
@@ -100,13 +102,15 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **节次与课表空档**。参考[教务处上课时间表](https://jwc.sjtu.edu.cn/info/1041/1110.htm)及 [Dela Wiki 日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)，内置第 1 至 12 节和晚间 11 至 13 节连上的起止时间。按上海日期调用已有个人周课表，核对日期和星期，合并重叠节次，再计算第 1 至 12 节的空档。遇到未识别的节次时原课表仍可查，空档计算停止。空档结果不含课程名、教师和教室。
 
+研究生课表按教学班关联排课和课程信息，按 `ZCBH` 从左至右逐周读取，合并同一班级、教师、教室和周次内的连续节次。用各班首次上课日期和最早排课反推第一周周一。缺少有效日期或推算结果冲突时，仅提供全学期或指定周次的常规排课。起止时间采用[研究生院上课时间表](https://www.gs.sjtu.edu.cn/post/detail/Z3MzNjY)。
+
 **单日调课对照**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的调休场景。只有按 `date` 查一天时才对照下文所列校历与通知，保留原记录。调课日按通知指定的教学周与星期算出参考日期，在同一次登录内核对该日期的教务网课表，独立列出参考日及课程，不对参考日再次调课。空档只取两份课表均未排课的节次。校级放假日仍保留原始排课供核对。整周查询与日历文件沿用常规排课。
 
 **课表日历**。指定周用教务网返回的日期。全学期用同一次登录状态查询学期课表与第一周周一，分段展开单双周，去重后写入 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 日历。遇到不支持的周次或节次则停止导出。[golang-ical](https://github.com/arran4/golang-ical) 处理中文折行和文本转义，时间按上海时区转换成 UTC。仅接受本次确认，沿用培养方案的下载目录与独占文件创建机制。文件明文保存，不导入、不发布订阅链接。仅导出普通授课日程，单列的实践课只报告条数。
 
 **考试日历**。沿用 `exam_schedule` 的教务网查询，同一次登录读取一个学期的所有页，核对页数、总条数和返回的学年学期标记。换号、学期冲突、重复场次或日期异常时停止。参考 [Dela 日历实践](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)、[pysjtu 考试字段](https://github.com/PhotonQuantum/pysjtu/blob/master/pysjtu/models/exam.py)和[社区考试日历转换](https://github.com/youyeyejie/SJTU-Exam-Schedule-to-ICS-Converter)。按上海时间解析 `kssj` 中的 `YYYY-MM-DD(HH:MM-HH:MM)`，不推算时长。未排时间的记录单独计数。沿用课表日历的确认和文件保存方式，日历正文只含课名（缺失时用考试名称）、起止时间、校区与考场，不含学号、座位号或教学班编号。
 
-**Canvas 单份作业要求**。参考 [SJTU Canvas Skill](https://github.com/xhh678876/sjtu-canvas) 的作业要求提取场景和 [Canvas 作业列表](https://developerdocs.instructure.com/services/canvas/resources/assignments)。`get_canvas_assignment_requirements` 用 `assignment_ids[]` 限定课程下的一份作业，应用本人覆盖日期，避开会[记录章节读取的详情接口](https://github.com/instructure/canvas-lms/blob/master/app/controllers/assignments_api_controller.rb#L1157-L1174)。只接受课程和作业编号匹配、已发布且本人未锁定的唯一记录。要求最多 12,000 字，评分标准取前 30 条的标题与说明。仅 GET 列表，不请求提交、评分结果、图片、附件或外部工具。平台仍可能记录列表访问。Canvas 会[将未设置的作业次数写成 -1](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/assignment.rb#L159)，[经典测验另有自己的次数限制](https://github.com/instructure/canvas-lms/blob/master/app/models/quizzes/quiz.rb#L462-L488)。仅全部提交方式均为 Canvas 原生在线提交时，才展示作业次数设置。
+**Canvas 单份作业要求**。参考 [SJTU Canvas Skill](https://github.com/xhh678876/sjtu-canvas) 的作业要求提取场景和 [Canvas 作业列表](https://developerdocs.instructure.com/services/canvas/resources/assignments)。`get_canvas_assignment_requirements` 用 `assignment_ids[]` 限定课程下的一份作业，应用本人覆盖日期，避开会[记录章节读取的详情接口](https://github.com/instructure/canvas-lms/blob/master/app/controllers/assignments_api_controller.rb#L1157-L1174)。只接受课程和作业编号匹配、已发布的唯一记录。[Canvas 的说明可见性判断](https://github.com/instructure/canvas-lms/blob/1c9f0bb8013ed69c4f2efe11fd483025469b7e6c/app/models/abstract_assignment.rb#L1958-L1963)允许已锁定的作业在 `lock_info.can_view=true` 且无 `context_module` 限制时展示说明。要求最多 12,000 字，评分标准取前 30 条的标题与说明。`linkedFiles` 只保留说明中前 30 个不同的本课程文件编号和链接文字。仅 GET 列表，不请求提交、评分结果、图片、附件或外部工具。平台仍可能记录列表访问。Canvas 会[将未设置的作业次数写成 -1](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/assignment.rb#L159)，[经典测验另有自己的次数限制](https://github.com/instructure/canvas-lms/blob/master/app/models/quizzes/quiz.rb#L462-L488)。仅全部提交方式均为 Canvas 原生在线提交时，才展示作业次数设置。
 
 **Canvas 本人作业评分**。参考 [sjtu-canvas](https://github.com/xhh678876/sjtu-canvas)、[Assignments](https://developerdocs.instructure.com/services/canvas/resources/assignments) 和 [Submissions](https://developerdocs.instructure.com/services/canvas/resources/submissions)。单独查询一门课，使用同一登录核对本人、课程和作业编号。只列已发布作业中，未豁免且[本人记录](https://github.com/instructure/canvas-lms/blob/master/app/models/submission.rb)上 `posted_at` 已到的评分。分批公布时，其他人的未公布记录也会影响[整份作业的 muted 标志](https://github.com/instructure/canvas-lms/blob/master/lib/mutable.rb)，因此按本人记录判断。区分零分、没有分数和旧版提交评分。原作业、提交状态和截止日期工具不输出得分。
 
@@ -127,6 +131,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **Canvas 文件夹**。参考 [Canvas 文件与文件夹](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Dela Wiki 文件目录](https://github.com/Chang-Yo/Dela/wiki/Canvas)。仅请求 `courses/{course}/folders` 或 `courses/{course}/files`，文件夹还要核对所属课程。保留完整路径和父目录编号，按 `parent_folder_id`、`folder_id` 筛直接子项，再分页。隐藏项跳过，锁定项注明状态。文件只返回需登录的页面入口，省略带参数的链接。仍沿用最多 20 个上游分页的限制。
 
 **Canvas 指定课件下载**。参考 [SJTU Canvas Skill](https://github.com/leinfinitr/sjtu-canvas-skill)、[Dela Wiki 下载链路](https://github.com/Chang-Yo/Dela/wiki/Recipe-Course-Downloader)、[课程文件接口](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Canvas 对查看进度的处理](https://github.com/instructure/canvas-lms/blob/master/app/controllers/files_controller.rb)。只用课程内的 `courses/{course}/files/{file}`，检查文件编号、当前用户的隐藏和锁定状态。请求同一文件在 `oc.sjtu.edu.cn` 的下载地址时才附本人令牌。仅跟随一次到 `s3.jcloud.sjtu.edu.cn` 的 HTTPS 签名链接，用无 Cookie、无令牌的新请求接收文件流。两段网址和签名不返回、不落日志。按元数据限制长度，核对实际大小与文档格式，再确认登录身份未变。只在本机保留文档，不解压、不打开。访问文件本身可能计入章节进度，工具标为非只读。
+
+[仅通过链接访问的文件](https://community.instructure.com/en/instructure/kb/articles/662851-how-do-i-restrict-files-and-folders)可能在目录中隐藏。[Canvas 分别判断目录可见性和下载权限](https://github.com/instructure/canvas-lms/blob/1c9f0bb8013ed69c4f2efe11fd483025469b7e6c/lib/api/v1/attachment.rb#L83-L94)。下载时传入 `assignment`，服务端用同一次登录重新查询该课程的作业，确认说明可读且 `linkedFiles` 仍包含目标编号后，才会查询文件信息。只有通过这项核对才能下载目录隐藏的文件。文件本身锁定、权限字段缺失或下载地址无效时均拒绝保存。
 
 **Canvas 跨课程近期公告**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的通知汇总场景和 [Announcements](https://developerdocs.instructure.com/services/canvas/resources/announcements)。与作业清单共用当前学生课程列表。按上海自然日计算时间范围，每组至多 20 门，指定课程编号、起止时间和 `active_only=true`。遇到无权限或课程不存在时，仅对该组逐门重查。校验公告所属课程、发布时间，按课程和编号去重后统一排序、分页。返回标题和链接，不输出正文、作者和附件。
 

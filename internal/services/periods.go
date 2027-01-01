@@ -71,11 +71,13 @@ func ClassTimes() (ClassTimesResult, string) {
 }
 
 type FreePeriodsQuery struct {
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生课表空档时传 true。默认查询本科课表。"`
 	Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow，省略为今天。"`
 	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 }
 
 type FreePeriodsResult struct {
+	Graduate           bool          `json:"graduate,omitempty"`
 	Date               string        `json:"date"`
 	Semester           string        `json:"semester"`
 	Week               int           `json:"week"`
@@ -92,14 +94,19 @@ func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeri
 	if q.Date == "" {
 		q.Date = "today"
 	}
-	tt, err := c.FetchTimetable(ctx, TimetableQuery{Date: q.Date, Semester: q.Semester})
+	tt, err := c.FetchTimetable(ctx, TimetableQuery{Date: q.Date, Semester: q.Semester, Graduate: q.Graduate})
 	if err != nil {
 		return nil, "", err
 	}
 	out := &FreePeriodsResult{
-		Date: tt.Date, Semester: tt.Semester, Week: tt.Week, Weekday: tt.Weekday, Scheduled: len(tt.Items),
+		Graduate: tt.Graduate,
+		Date:     tt.Date, Semester: tt.Semester, Week: tt.Week, Weekday: tt.Weekday, Scheduled: len(tt.Items),
 		Items: []PeriodBlock{}, URL: classTimesURL,
 		Note: "仅列本人本科课表第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。",
+	}
+	if tt.Graduate {
+		out.URL = "https://www.gs.sjtu.edu.cn/post/detail/Z3MzNjY"
+		out.Note = "仅列本人研究生课表第 1 至 12 节未排课的连续节次，起止时间含课间。考试、实践课、临时调课和个人安排需另查。"
 	}
 	var busy [14]bool
 	mark := func(date string, items []TimetableItem) error {
@@ -143,7 +150,7 @@ func (c *Client) FreePeriods(ctx context.Context, q FreePeriodsQuery) (*FreePeri
 		out.Items = append(out.Items, PeriodBlock{first, i - 1, classTimes[first-1].Start, classTimes[i-2].End})
 	}
 	if out.Scheduled == 0 {
-		out.Note = "教务网未返回当天排课记录，请核对学期。" + out.Note
+		out.Note = "未返回当天排课记录，请核对学期。" + out.Note
 	}
 	body := FormatRows(out.Items, nil, PeriodBlock.text)
 	if len(out.Items) == 0 {

@@ -46,14 +46,13 @@ func CurrentSemester(t time.Time) string {
 	return fmt.Sprintf("%d-%d-%d", start, start+1, term)
 }
 
-// TimetableQuery filters an undergraduate timetable request.
+// TimetableQuery defaults to the undergraduate portal, including when a day is empty.
 type TimetableQuery struct {
-	Semester string `json:"semester,omitempty"`
-	// Week accepts integer 1..30, "current", or "next".
-	Week    any `json:"week,omitempty"`
-	Weekday int `json:"weekday,omitempty"`
-	// Date accepts YYYY-MM-DD, "today", or "tomorrow".
-	Date string `json:"date,omitempty"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生课表时传 true。默认查询本科课表。"`
+	Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
+	Week     any    `json:"week,omitempty" jsonschema:"教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"`
+	Weekday  int    `json:"weekday,omitempty" jsonschema:"只看指定星期的课程。1 是周一，7 是周日。"`
+	Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow。不能同时给 week 或 weekday。"`
 }
 
 // TimetableItem is one scheduled class entry.
@@ -95,14 +94,16 @@ type TimetableAdjustment struct {
 
 // Timetable is the structured output of get_sjtu_timetable.
 type Timetable struct {
-	Semester   string               `json:"semester"`
-	Date       string               `json:"date,omitempty"`
-	Week       int                  `json:"week,omitempty"`
-	Weekday    int                  `json:"weekday,omitempty"`
-	FetchedAt  string               `json:"fetchedAt"`
-	Items      []TimetableItem      `json:"items"`
-	Practice   []PracticeCourse     `json:"practice"`
-	Adjustment *TimetableAdjustment `json:"adjustment,omitempty"`
+	Graduate    bool                 `json:"graduate,omitempty"`
+	Semester    string               `json:"semester"`
+	Date        string               `json:"date,omitempty"`
+	Week        int                  `json:"week,omitempty"`
+	Weekday     int                  `json:"weekday,omitempty"`
+	FetchedAt   string               `json:"fetchedAt"`
+	Items       []TimetableItem      `json:"items"`
+	Practice    []PracticeCourse     `json:"practice"`
+	Adjustment  *TimetableAdjustment `json:"adjustment,omitempty"`
+	firstMonday time.Time
 }
 
 type validatedTimetableQuery struct {
@@ -319,7 +320,7 @@ func teachingMonday(days []rawCalendarDay) (time.Time, error) {
 	return time.Time{}, core.NewFailure(core.ErrWrongDate)
 }
 
-// FetchTimetableWithJar queries the undergraduate timetable using an explicit CookieJar.
+// FetchTimetableWithJar queries the selected timetable using an explicit CookieJar.
 func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, q TimetableQuery, now time.Time) (*Timetable, error) {
 	v, err := validateTimetableQuery(q)
 	if err != nil {
@@ -347,6 +348,9 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 			}
 		}
 		semester = CurrentSemester(ref)
+		if _, err := semesterForm(semester); err != nil {
+			return nil, err
+		}
 		// A relative week may span a break and a term, e.g. the spring
 		// semester starting Wednesday 2027-02-17. Keep the original anchor
 		// for the teaching site's date check.
@@ -363,6 +367,12 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 
 	week := v.weekNum
 	weekday := v.weekday
+	if q.Graduate {
+		return graduateTimetable(teachingSession{ctx, httpClient, jar}, Timetable{
+			Graduate: true, Semester: semester, Date: date, Week: week, Weekday: weekday,
+			FetchedAt: now.UTC().Format(time.RFC3339), Items: []TimetableItem{}, Practice: []PracticeCourse{},
+		}, anchor)
+	}
 	firstWeek := week
 	if anchor != "" {
 		firstWeek = 1
@@ -445,23 +455,7 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 			Classroom:  CleanField(row.CDMC),
 		})
 	}
-	periodOrder := func(s string) int {
-		m := firstIntPattern.FindString(s)
-		if m == "" {
-			return 99
-		}
-		n, err := strconv.Atoi(m)
-		if err != nil {
-			return 99
-		}
-		return n
-	}
-	slices.SortStableFunc(items, func(a, b TimetableItem) int {
-		if a.Weekday != b.Weekday {
-			return a.Weekday - b.Weekday
-		}
-		return periodOrder(a.Periods) - periodOrder(b.Periods)
-	})
+	sortTimetableItems(items)
 
 	practice := make([]PracticeCourse, 0)
 	if weekday == 0 {
@@ -487,7 +481,23 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 	}, nil
 }
 
-// FetchTimetable queries the undergraduate timetable using the encrypted local teaching session.
+func sortTimetableItems(items []TimetableItem) {
+	periodOrder := func(s string) int {
+		n, err := strconv.Atoi(firstIntPattern.FindString(s))
+		if err != nil {
+			return 99
+		}
+		return n
+	}
+	slices.SortStableFunc(items, func(a, b TimetableItem) int {
+		if a.Weekday != b.Weekday {
+			return a.Weekday - b.Weekday
+		}
+		return periodOrder(a.Periods) - periodOrder(b.Periods)
+	})
+}
+
+// FetchTimetable queries the selected timetable using the encrypted local teaching session.
 func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetable, error) {
 	if _, err := validateTimetableQuery(q); err != nil {
 		return nil, err
@@ -510,9 +520,12 @@ func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetab
 		}
 		a := &TimetableAdjustment{URL: day.NoticeURL, Items: []TimetableItem{}}
 		tt.Adjustment = a
-		const caveat = "医学院及特殊教学安排请核对院系通知。"
+		caveat := "医学院及特殊教学安排请核对院系通知。"
+		if tt.Graduate {
+			caveat = "这是校级安排，非全日制等研究生请核对研究生院和院系通知。"
+		}
 		if day.Holiday != "" {
-			a.Note = day.Holiday + "放假。保留教务网当天原记录，请勿仅凭常规排课判断是否上课。" + caveat
+			a.Note = day.Holiday + "放假。保留当天原记录，请勿仅凭常规排课判断是否上课。" + caveat
 			return tt, nil
 		}
 		// A makeup day can reference another week, including a day which is
@@ -523,7 +536,7 @@ func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetab
 		}
 		offset := (day.MakeupWeek-day.Week)*7 + day.MakeupWeekday - day.Weekday
 		refDate := base.AddDate(0, 0, offset).Format(time.DateOnly)
-		ref, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, TimetableQuery{Date: refDate, Semester: tt.Semester}, now)
+		ref, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, TimetableQuery{Graduate: tt.Graduate, Date: refDate, Semester: tt.Semester}, now)
 		if err != nil {
 			return nil, err
 		}
@@ -531,9 +544,9 @@ func (c *Client) FetchTimetable(ctx context.Context, q TimetableQuery) (*Timetab
 			return nil, core.NewFailure(core.ErrWrongDate)
 		}
 		a.ReferenceDate, a.ReferenceWeek, a.ReferenceWeekday, a.Items = refDate, ref.Week, ref.Weekday, ref.Items
-		a.Note = fmt.Sprintf("学校通知按第 %d 周%s课表执行。参考日为 %s，教务网当天原记录另列。", ref.Week, dayLabel(ref.Weekday), refDate) + caveat
+		a.Note = fmt.Sprintf("学校通知按第 %d 周%s课表执行。参考日为 %s，当天原记录另列。", ref.Week, dayLabel(ref.Weekday), refDate) + caveat
 		if len(a.Items) == 0 {
-			a.Note += "教务网未返回参考日课程，请向院系确认。"
+			a.Note += "未返回参考日课程，请向院系确认。"
 		}
 		return tt, nil
 	})
@@ -564,16 +577,20 @@ func FormatTimetable(data *Timetable) string {
 	if data.Weekday != 0 {
 		header = append(header, dayLabel(data.Weekday))
 	}
-	header = append(header, fmt.Sprintf("本科课表 · %d 条", len(data.Items)))
+	title := "本科课表"
+	if data.Graduate {
+		title = "研究生课表"
+	}
+	header = append(header, fmt.Sprintf("%s · %d 条", title, len(data.Items)))
 
 	lines := []string{strings.Join(header, "  ")}
 	if a := data.Adjustment; a != nil {
 		lines = append(lines, "学校通知  "+a.Note, a.URL)
 		if a.ReferenceDate != "" {
-			ref := &Timetable{Semester: data.Semester, Date: a.ReferenceDate, Week: a.ReferenceWeek, Weekday: a.ReferenceWeekday, Items: a.Items}
+			ref := &Timetable{Graduate: data.Graduate, Semester: data.Semester, Date: a.ReferenceDate, Week: a.ReferenceWeek, Weekday: a.ReferenceWeekday, Items: a.Items}
 			lines = append(lines, "调课参考（原课表日期）", FormatTimetable(ref))
 		}
-		lines = append(lines, "教务网当天原记录  "+data.Date)
+		lines = append(lines, "当天原记录  "+data.Date)
 	}
 	lastDay := 0
 	for _, item := range data.Items {
@@ -607,7 +624,7 @@ func FormatTimetable(data *Timetable) string {
 		}
 	}
 	if len(data.Items) == 0 {
-		lines = append(lines, "教务网本次未返回匹配的排课记录。请核对学期和筛选条件。")
+		lines = append(lines, "本次未返回匹配的排课记录。请核对学期和筛选条件。")
 	}
 	if len(data.Practice) > 0 {
 		lines = append(lines, "", "实践教学")
