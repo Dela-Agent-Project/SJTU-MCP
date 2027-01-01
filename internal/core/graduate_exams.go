@@ -46,8 +46,8 @@ func graduateExamForm(term, student string, page int) (url.Values, error) {
 const GraduateExamPageSize = 10
 
 const (
-	graduateExamEntry = graduateOrigin + "/gsapp/sys/wdksapp/*default/index.do?THEME=indigo&EMAP_LANG=zh"
-	graduateExamURL   = graduateOrigin + "/gsapp/sys/wdksapp/modules/ksxxck/wdksxxcx.do"
+	graduateExamEntry = GraduateOrigin + "/gsapp/sys/wdksapp/*default/index.do?THEME=indigo&EMAP_LANG=zh"
+	graduateExamURL   = GraduateOrigin + "/gsapp/sys/wdksapp/modules/ksxxck/wdksxxcx.do"
 )
 
 // Parse the observed app declaration, never evaluate JavaScript.
@@ -173,7 +173,7 @@ func graduateExamFailure(stage string, err error) error {
 	case ErrDenied:
 		message = "访问被拒绝，请到研究生应用管理平台核对当前身份和“我的考试”访问权限。"
 	case ErrExpired, ErrSignedOut:
-		message = "请重新登录 SJTU-MCP 教务网服务后重试。"
+		message = "请按原身份重新登录 SJTU-MCP 教务系统后重试。"
 	}
 	return &Failure{Code: code, Message: "研究生考试查询失败（" + stage + "）。" + message}
 }
@@ -212,10 +212,10 @@ func GraduateExamPage(ctx context.Context, client *http.Client, jar *CookieJar, 
 		}
 		return err
 	}
-	err = visitSchoolPortalPage(ctx, manual, jar, graduateOrigin, graduateExamEntry, readApp)
+	err = visitSchoolPortalPage(ctx, manual, jar, GraduateOrigin, graduateExamEntry, readApp)
 	if err != nil && fromCallback && pageStage == "识别本人身份" {
 		pageStage = ""
-		err = visitSchoolPortalPage(ctx, manual, jar, graduateOrigin, graduateExamEntry, readApp)
+		err = visitSchoolPortalPage(ctx, manual, jar, GraduateOrigin, graduateExamEntry, readApp)
 	}
 	if err != nil {
 		if pageStage == "" {
@@ -227,7 +227,7 @@ func GraduateExamPage(ctx context.Context, client *http.Client, jar *CookieJar, 
 	if err != nil {
 		return nil, "", graduateExamFailure("构造考试请求", err)
 	}
-	target, err := schoolURL(graduateExamURL, "", graduateOrigin)
+	target, err := schoolURL(graduateExamURL, "", GraduateOrigin)
 	if err != nil {
 		return nil, "", err
 	}
@@ -235,7 +235,7 @@ func GraduateExamPage(ctx context.Context, client *http.Client, jar *CookieJar, 
 		"X-Requested-With": {"XMLHttpRequest"},
 		"Content-Type":     {"application/x-www-form-urlencoded; charset=UTF-8"},
 		"Referer":          {graduateExamEntry},
-		"Origin":           {graduateOrigin},
+		"Origin":           {GraduateOrigin},
 	}
 	data, err := schoolRequest(ctx, manual, jar, http.MethodPost, target, headers, form.Encode(), 4<<20, ErrInvalidData)
 	if err != nil {

@@ -26,7 +26,7 @@ func addTeachingTool[In any](server *toolSet, name, title, description string, r
 
 func addTeachingTools(server *toolSet, svc *services.Client) {
 	addTeachingTool(server, "exam_schedule", "考试安排",
-		"查询当前或指定学期已公布的考试时间、校区、考场和考核方式。未指定学期时查询当前学期；研究生传 graduate=true 查询研究生应用管理平台的本人考试。", svc.ExamSchedule)
+		"查询当前或指定学期本人的考试时间、考场和考核方式。默认按登录身份查询，传 graduate=true 可指定研究生平台。", svc.ExamSchedule)
 	addTeachingTool(server, "grades", "历史成绩",
 		"查看本人成绩、学分及绩点，支持按学期筛选。仅在用户要求时查询。省略学期时查询所有学期，优先限定学期。", svc.Grades)
 	addTeachingTool(server, "grade_details", "成绩明细",

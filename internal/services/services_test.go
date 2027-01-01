@@ -105,6 +105,8 @@ func TestTeachingLoginAndStatusUseSameRole(t *testing.T) {
 	for _, bad := range []string{
 		`<html>hiddenFixture</html>`, `<input id="sessionUserKey" value="">`,
 		strings.Replace(teacherHome, "教师", "学生", 1),
+		strings.Replace(teacherHome, "教师", "本科生", 1),
+		strings.Replace(teacherHome, "教师", "研究生", 1),
 	} {
 		portal = bad
 		if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleTeacher}); err == nil || strings.Contains(err.Error(), "hiddenFixture") {
@@ -116,7 +118,7 @@ func TestTeachingLoginAndStatusUseSameRole(t *testing.T) {
 	if err := c.ConnectTeaching(cancelled, &core.CookieJar{Role: core.RoleStudent}); !core.IsFailureCode(err, core.ErrCancelled) {
 		t.Fatal(err)
 	}
-	portal = teacherHome
+	portal = strings.Replace(teacherHome, "教师", "研究生导师", 1)
 	check(core.RoleTeacher)
 	if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleStudent}); err != nil {
 		t.Fatal(err)
@@ -124,6 +126,77 @@ func TestTeachingLoginAndStatusUseSameRole(t *testing.T) {
 	check(core.RoleStudent)
 	if timetableCalls != 3 {
 		t.Fatalf("unexpected student requests: %d", timetableCalls)
+	}
+}
+
+func TestGraduateLoginAndStatusWithoutUndergraduateAccess(t *testing.T) {
+	ctx := t.Context()
+	c := NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()})
+	jar := core.NewCookieJar([]core.CookieRecord{{Name: "sso", Value: "fixture", Domain: "jaccount.sjtu.edu.cn", HostOnly: true, Path: "/", Secure: true}})
+	jar.Role = core.RoleGraduate
+	status := 200
+	checks, undergrad := 0, 0
+	c.HTTP.Transport = rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "i.sjtu.edu.cn" {
+			undergrad++
+			return jsonResp(403, "private"), nil
+		}
+		switch r.URL.String() {
+		case core.GraduateLoginURL:
+			checks++
+			if r.Header.Get("Cookie") != "" {
+				t.Fatal("reused a temporary graduate session")
+			}
+			resp := jsonResp(302, "")
+			resp.Header.Set("Location", core.JAccountOrigin+"/oauth2/authorize")
+			return resp, nil
+		case core.JAccountOrigin + "/oauth2/authorize":
+			if r.Header.Get("Cookie") != "sso=fixture" {
+				t.Fatal("missing jAccount cookie")
+			}
+			resp := jsonResp(302, "")
+			resp.Header.Set("Location", core.GraduateOrigin+"/gsapp/callback")
+			return resp, nil
+		case core.GraduateOrigin + "/gsapp/callback":
+			resp := jsonResp(200, "portal")
+			resp.Header.Set("Set-Cookie", "app=temporary; Path=/gsapp/; Secure")
+			return resp, nil
+		}
+		if r.URL.Host != "yjs.sjtu.edu.cn" || r.Header.Get("Cookie") != "app=temporary" || r.Method != http.MethodPost {
+			t.Fatal("unexpected graduate request", r.URL.Path)
+		}
+		if status != 200 {
+			return jsonResp(status, "private"), nil
+		}
+		switch r.URL.Path {
+		case "/gsapp/sys/wdkbapp/modules/xskcb/xspkjgcx.do":
+			return jsonResp(200, `{"code":"0","datas":{"xspkjgcx":{"rows":[]}}}`), nil
+		case "/gsapp/sys/wdkbapp/modules/xskcb/xsjxrwcx.do":
+			return jsonResp(200, `{"code":"0","datas":{"xsjxrwcx":{"rows":[]}}}`), nil
+		}
+		t.Fatal("unexpected timetable path", r.URL.Path)
+		return nil, nil
+	})
+	if err := c.ConnectTeaching(ctx, jar); err != nil || checks != 1 || undergrad != 0 {
+		t.Fatalf("login: checks=%d undergraduate=%d error=%v", checks, undergrad, err)
+	}
+	if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleStudent}); !core.IsFailureCode(err, core.ErrDenied) || undergrad != 1 {
+		t.Fatalf("expected a refused switch, got %v", err)
+	}
+	st := c.CheckService(ctx, core.ServiceTeaching)
+	if st.State != "connected" || st.Role != core.RoleGraduate || checks != 2 || undergrad != 1 ||
+		!strings.Contains(FormatStatusLines([]ServiceState{st}), "教务系统（研究生）") {
+		t.Fatalf("lost graduate login: %+v", st)
+	}
+	status = 403
+	st = c.CheckService(ctx, core.ServiceTeaching)
+	if st.Code != core.ErrDenied || st.State != "unavailable" || st.Role != core.RoleGraduate || strings.Contains(st.Message, "private") || undergrad != 1 {
+		t.Fatalf("unexpected access error: %+v", st)
+	}
+	status = 401
+	st = c.CheckService(ctx, core.ServiceTeaching)
+	if st.Code != core.ErrExpired || st.State != "expired" || !strings.Contains(st.Message, "login --role graduate") || undergrad != 1 {
+		t.Fatalf("unexpected expired login: %+v", st)
 	}
 }
 

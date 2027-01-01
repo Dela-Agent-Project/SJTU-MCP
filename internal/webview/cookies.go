@@ -28,10 +28,10 @@ func activityToken(cookies []mygo.Cookie, now time.Time) string {
 	return ""
 }
 
-// FilterSchoolCookies converts MyGO WebView cookies into a scoped core.CookieJar,
-// retaining only non-expired cookies for i.sjtu.edu.cn, jaccount.sjtu.edu.cn, or .sjtu.edu.cn.
-func FilterSchoolCookies(cookies []mygo.Cookie, now time.Time) *core.CookieJar {
-	jar := &core.CookieJar{}
+// Graduate queries create a temporary portal session from jAccount. Validate
+// with exactly the cookies we keep, never the WebView's temporary yjs session.
+func FilterSchoolCookies(cookies []mygo.Cookie, now time.Time, role string) *core.CookieJar {
+	jar := &core.CookieJar{Role: role}
 	for _, c := range cookies {
 		if c.Name == "" {
 			continue
@@ -43,7 +43,7 @@ func FilterSchoolCookies(cookies []mygo.Cookie, now time.Time) *core.CookieJar {
 		hostOnly := !strings.HasPrefix(rawDomain, ".")
 		domain := strings.TrimPrefix(rawDomain, ".")
 		origin := "https://" + domain
-		allowed := origin == core.TeachingOrigin ||
+		allowed := (role != core.RoleGraduate && origin == core.TeachingOrigin) ||
 			origin == core.JAccountOrigin ||
 			(domain == "sjtu.edu.cn" && !hostOnly)
 		if !allowed {

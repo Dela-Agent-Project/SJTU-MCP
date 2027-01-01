@@ -229,12 +229,12 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 	}
 	defer client.Close()
 
-	registered := make(map[string]bool)
+	registered := make(map[string]string)
 	for tool, err := range client.Tools(ctx, nil) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		registered[tool.Name] = true
+		registered[tool.Name] = tool.Description
 	}
 	meta := api.Meta()
 	for _, service := range meta.PublicServices {
@@ -250,8 +250,16 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 			t.Errorf("%s has no tools", service.ID)
 		}
 		for _, tool := range service.Tools {
-			if !registered[tool.Name] || tool.Description == "" {
+			if registered[tool.Name] == "" || tool.Description == "" {
 				t.Errorf("%s: unknown, duplicate, or undescribed tool %q", service.ID, tool.Name)
+			}
+			if service.ID == core.ServiceTeaching {
+				if !slices.Contains(tool.Roles, core.RoleStudent) || tool.StudentOnly == slices.Contains(tool.Roles, core.RoleTeacher) ||
+					!strings.Contains(registered[tool.Name], services.TeachingRoleLabel(tool.Roles)) {
+					t.Errorf("inconsistent teaching roles for %s: %v", tool.Name, tool.Roles)
+				}
+			} else if len(tool.Roles) != 0 {
+				t.Errorf("unexpected teaching roles for %s", tool.Name)
 			}
 			delete(registered, tool.Name)
 		}
@@ -746,7 +754,14 @@ func runLiveWebViewSmoke() error {
 						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
 					const role = id => document.querySelector('[data-teaching-role="' + id + '"]');
 					const selected = id => role(id)?.getAttribute('aria-pressed') === 'true';
-					if (!selected('student')) return false;
+					if (!selected('student') || role('student').textContent !== '本科生') return false;
+					role('graduate').click();
+					const graduate = document.querySelector('[data-editor="teaching"]');
+					const graduateTools = [...graduate.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
+					const graduateOK = selected('graduate') && !selected('student') && role('graduate').textContent === '研究生' &&
+						graduateTools.length === 4 && ['get_sjtu_timetable', 'list_sjtu_free_periods', 'export_sjtu_timetable_calendar', 'exam_schedule'].every(name => graduateTools.includes(name)) &&
+						graduate.querySelector('[data-ed-action="login-jaccount"]')?.dataset.role === 'graduate' &&
+						graduate.querySelector('.ed-note').textContent.includes('研究生应用管理平台');
 					role('teacher').click();
 					const teacher = document.querySelector('[data-editor="teaching"]');
 					const visible = [...teacher.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
@@ -759,7 +774,7 @@ func runLiveWebViewSmoke() error {
 						document.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'student' &&
 						document.querySelectorAll('[data-editor="teaching"] [data-copy-tool]').length === 17;
 					toggle();
-					return ok && teacherOK && restored;
+					return ok && graduateOK && teacherOK && restored;
 				})()`)
 				if err != nil || toolsOK != true {
 					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)
@@ -807,6 +822,9 @@ func runLiveWebViewSmoke() error {
 						!canvas.includes('list_canvas_deadlines') || !canvas.includes('export_canvas_deadline_calendar') ||
 						canvas.includes('list_canvas_files') || hits.querySelector('.tool-list-head')?.textContent !== 'Canvas · 需登录') return false;
 					if (search('日历  课表').join() !== 'export_sjtu_timetable_calendar') return false;
+					if (search('教务系统 研究生 考试').join() !== 'exam_schedule' ||
+						!hits.querySelector('dd')?.textContent.includes('本科生、研究生')) return false;
+					if (!search('教学信息服务网 教师 开课').includes('offerings')) return false;
 					if (!search('Canvas 日历事件').includes('list_canvas_events')) return false;
 					if (!search('巴士 时刻表').includes('get_sjtu_bus_timetable') || !search('校园卡').includes('list_sjtu_it_guides')) return false;
 					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;

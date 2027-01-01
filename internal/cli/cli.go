@@ -101,7 +101,8 @@ func HelpText() string {
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
 需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
-  sjtu-mcp login --role teacher   教师登录教务网，默认 student（学生），重新登录成功会替换原连接
+  sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
+  sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
@@ -116,7 +117,7 @@ func HelpText() string {
   sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
   sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
   sjtu-mcp timetable --today
-  sjtu-mcp timetable --graduate --today   研究生课表，也支持 --free 和 --export-ics
+  sjtu-mcp timetable --graduate --today   本科生连接也可指定研究生平台，支持 --free 和 --export-ics
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
   sjtu-mcp timetable --week 3 --weekday 2
@@ -273,10 +274,13 @@ func listTools(w io.Writer, pf parsedFlags) error {
 	for _, svc := range selected {
 		if len(terms) > 0 {
 			label := svc.Group + " " + string(svc.ID) + " " + svc.Name + " "
+			if svc.ID == core.ServiceTeaching {
+				label += "教学信息服务网 "
+			}
 			found := []services.ToolMeta{}
 		tools:
 			for _, tool := range svc.Tools {
-				text := services.NormalizeSearch(label + tool.Name + " " + tool.Description)
+				text := services.NormalizeSearch(label + tool.Name + " " + tool.Description + " " + services.TeachingRoleLabel(tool.Roles))
 				for _, term := range terms {
 					if !strings.Contains(text, term) {
 						continue tools
@@ -297,8 +301,8 @@ func listTools(w io.Writer, pf parsedFlags) error {
 		lines = append(lines, fmt.Sprintf("%s  %s（%d）", svc.ID, svc.Name, len(svc.Tools)))
 		if details {
 			for _, tool := range svc.Tools {
-				if tool.StudentOnly {
-					tool.Description = "仅限学生 · " + tool.Description
+				if len(tool.Roles) > 0 {
+					tool.Description = services.TeachingRoleLabel(tool.Roles) + " · " + tool.Description
 				}
 				lines = append(lines, "  "+tool.Name+"  "+tool.Description)
 			}
@@ -497,8 +501,11 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		}
 	}
 	role, specified := pf.values["role"]
+	if role == "undergraduate" {
+		role = core.RoleStudent
+	}
 	if specified && (target != core.ServiceTeaching || !core.ValidTeachingRole(role)) {
-		return &core.Failure{Code: core.ErrUsage, Message: "只有教学信息服务网支持 --role，请选择 student（学生）或 teacher（教师）。"}
+		return &core.Failure{Code: core.ErrUsage, Message: "只有教务系统支持 --role，请选择 student（本科生）、graduate（研究生）或 teacher（教师）。"}
 	}
 	if target == core.ServiceTeaching && !specified {
 		role = core.RoleStudent
@@ -516,9 +523,11 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	}
 	connected := func() error {
 		if target == core.ServiceTeaching {
-			message := "已连接教学信息服务网（学生）。\n试试 sjtu-mcp timetable --today"
+			message := "已连接教务系统（" + core.TeachingRoleName(role) + "）。"
 			if role == core.RoleTeacher {
-				message = "已连接教学信息服务网（教师）。可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
+				message += "可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
+			} else {
+				message += "\n试试 sjtu-mcp timetable --today"
 			}
 			return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected", "role": role}, message)
 		}

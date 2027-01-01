@@ -105,11 +105,8 @@ func FormatStatusLines(items []ServiceState) string {
 	for _, item := range items {
 		label := core.ServiceNames[item.ID]
 		detail := strings.TrimPrefix(item.Message, label+" ")
-		switch item.Role {
-		case core.RoleStudent:
-			label += "（学生）"
-		case core.RoleTeacher:
-			label += "（教师）"
+		if name := core.TeachingRoleName(item.Role); name != "" {
+			label += "（" + name + "）"
 		}
 		lines = append(lines, label+"  "+detail)
 	}

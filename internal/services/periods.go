@@ -71,7 +71,7 @@ func ClassTimes() (ClassTimesResult, string) {
 }
 
 type FreePeriodsQuery struct {
-	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生课表空档时传 true。默认查询本科课表。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询。传 true 可指定研究生平台。"`
 	Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow，省略为今天。"`
 	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 }

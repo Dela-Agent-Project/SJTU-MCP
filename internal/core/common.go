@@ -44,7 +44,7 @@ var ServiceIDs = []Service{
 
 // ServiceNames maps service IDs to user-facing Chinese labels.
 var ServiceNames = map[Service]string{
-	ServiceTeaching: "教学信息服务网",
+	ServiceTeaching: "教务系统",
 	ServiceCanvas:   "Canvas",
 	ServiceJCourse:  "选课社区",
 	ServiceShuiyuan: "水源社区",

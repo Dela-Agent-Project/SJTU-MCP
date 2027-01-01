@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,7 +96,8 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 	}
 	for name, input := range inputs {
 		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
-		if !services.StudentOnlyTool(name) || err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "教师") {
+		roles := services.TeachingToolRoles(name)
+		if !slices.Contains(roles, core.RoleStudent) || slices.Contains(roles, core.RoleTeacher) || err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "教师") {
 			t.Fatalf("student-only %s: %+v %v", name, res, err)
 		}
 	}
@@ -107,6 +109,49 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "syllabi", Arguments: map[string]any{"course": "CS01"}})
 	if err != nil || res.IsError || len(mock.steps) != 0 {
 		t.Fatalf("shared course lookup: %+v %v", res, err)
+	}
+}
+
+func TestGraduateToolsUseSavedIdentity(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: &teachingKeyring{}}
+	svc := services.NewClient(store)
+	mock := &teachingTransport{t: t}
+	svc.HTTP.Transport = mock
+	client := testClient(t, svc)
+	if err := store.SaveTeachingSession(ctx, &core.CookieJar{Role: core.RoleGraduate}); err != nil {
+		t.Fatal(err)
+	}
+	// The MCP process was started before login. No unsupported tool should
+	// contact the undergraduate portal, even when called directly by name.
+	for name, args := range map[string]map[string]any{
+		"export_sjtu_exam_calendar": {"confirmSave": true},
+		"grades":                    {},
+		"grade_details":             {"semester": "2026-2027-1"},
+		"gpa":                       {"startSemester": "2025-2026-1", "endSemester": "2026-2027-1"},
+		"study_progress":            {},
+		"training_plan":             {"cohort": "2024", "major": "计算机"},
+		"program_plans":             {"cohort": "2024"},
+		"download_plan":             {"cohort": "2024", "programId": "plan"},
+		"course_equivalences":       {"course": "CS01"},
+		"offerings":                 {"course": "CS01"},
+		"syllabi":                   {"course": "CS01"},
+		"syllabus":                  {"syllabusId": "outline"},
+		"teaching_progress":         {"courseCode": "CS01", "week": 6},
+	} {
+		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "研究生") ||
+			slices.Contains(services.TeachingToolRoles(name), core.RoleGraduate) {
+			t.Errorf("%s: %+v %v", name, res, err)
+		}
+	}
+	mock.steps = []teachingStep{
+		{"GET /gsapp/sys/wdksapp/*default/index.do", nil, `<script>var userId="fixture";</script>`},
+		{"POST /gsapp/sys/wdksapp/modules/ksxxck/wdksxxcx.do", nil, `{"code":"0","datas":{"wdksxxcx":{"totalSize":0,"pageNumber":1,"pageSize":10,"extParams":{"code":1,"totalPage":0},"rows":[]}}}`},
+	}
+	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "exam_schedule", Arguments: map[string]any{}})
+	if err != nil || res.IsError || len(mock.steps) != 0 {
+		t.Fatalf("default graduate exams: %+v %v", res, err)
 	}
 }
 

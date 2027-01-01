@@ -1,6 +1,7 @@
 package services
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
@@ -52,9 +53,10 @@ func (c *Client) ScopedServerCommand(raw string) (core.ServerSpec, error) {
 
 // ToolMeta pairs the registered MCP name with a short description for the shared catalog.
 type ToolMeta struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	StudentOnly bool   `json:"studentOnly,omitempty"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	StudentOnly bool     `json:"studentOnly,omitempty"`
+	Roles       []string `json:"roles,omitempty"`
 }
 
 // ServiceMeta describes a service shared by the GUI and command line.
@@ -308,12 +310,12 @@ func AccountServices() []ServiceMeta {
 			Group:   "账号服务",
 			Name:    core.ServiceNames[core.ServiceTeaching],
 			Tags:    "本科与研究生课表 · 考试 · 成绩与学业 · 开课信息",
-			Summary: "用 jAccount 登录。学生和教师可按权限查开课信息、教学大纲、培养方案等。个人课表、考试、成绩与修业进度仅支持学生。",
+			Summary: "用 jAccount 选择本科生、研究生或教师身份登录。课表和考试默认按所选身份查询。成绩和修业进度仅支持本科生。",
 			Tools: []ToolMeta{
 				{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科或研究生课表。按日期查时另列已知放假通知和调课参考。"},
 				{Name: "list_sjtu_free_periods", Description: "查看本科或研究生课表未排课的连续节次。已知调课日取当天和参考课表的共同空档。"},
 				{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机保存本周、指定周或整学期的本科或研究生课表日历，格式为明文 .ics。"},
-				{Name: "exam_schedule", Description: "查询当前或指定学期已公布的考试时间、校区、考场和考核方式；研究生传 graduate=true。"},
+				{Name: "exam_schedule", Description: "按登录身份查询当前或指定学期已公布的本科或研究生考试时间、考场和考核方式。"},
 				{Name: "export_sjtu_exam_calendar", Description: "经确认，在本机明文保存指定学期的本科考试日历。时间待定的考试单独计数。"},
 				{Name: "grades", Description: "查看本人成绩、学分及绩点，支持按学期筛选。"},
 				{Name: "grade_details", Description: "查询一门课的总评和各项成绩。"},
@@ -430,19 +432,33 @@ func AccountServices() []ServiceMeta {
 	for _, service := range accounts {
 		if service.ID == core.ServiceTeaching {
 			for i, tool := range service.Tools {
-				service.Tools[i].StudentOnly = StudentOnlyTool(tool.Name)
+				roles := TeachingToolRoles(tool.Name)
+				service.Tools[i].Roles = roles
+				service.Tools[i].StudentOnly = !slices.Contains(roles, core.RoleTeacher)
 			}
 		}
 	}
 	return accounts
 }
 
-// StudentOnlyTool describes the catalog. The service checks the actual session on each call.
-func StudentOnlyTool(name string) bool {
+// TeachingToolRoles describes the catalog. The service checks the actual session on each call.
+func TeachingToolRoles(name string) []string {
 	switch name {
-	case "get_sjtu_timetable", "list_sjtu_free_periods", "export_sjtu_timetable_calendar",
-		"exam_schedule", "export_sjtu_exam_calendar", "grades", "grade_details", "gpa", "study_progress":
-		return true
+	case "get_sjtu_timetable", "list_sjtu_free_periods", "export_sjtu_timetable_calendar", "exam_schedule":
+		return []string{core.RoleStudent, core.RoleGraduate}
+	case "export_sjtu_exam_calendar", "grades", "grade_details", "gpa", "study_progress":
+		return []string{core.RoleStudent}
+	case "training_plan", "program_plans", "download_plan", "course_equivalences",
+		"offerings", "syllabi", "syllabus", "teaching_progress":
+		return []string{core.RoleStudent, core.RoleTeacher}
 	}
-	return false
+	return nil
+}
+
+func TeachingRoleLabel(roles []string) string {
+	names := make([]string, len(roles))
+	for i, role := range roles {
+		names[i] = core.TeachingRoleName(role)
+	}
+	return strings.Join(names, "、")
 }
