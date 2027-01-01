@@ -118,7 +118,7 @@ func (c *Client) DownloadCanvasFile(ctx context.Context, q CanvasDownloadQuery) 
 		// A caller-supplied assignment ID alone cannot authorize a hidden file.
 		// Recheck the current description before requesting any file metadata.
 		if q.Assignment != nil {
-			assignment, err := site.canvasVisibleAssignment(ctx, token, CanvasRequirementsQuery{Course: q.Course, Assignment: *q.Assignment})
+			assignment, err := site.canvasVisibleAssignment(ctx, token, CanvasAssignmentQuery{Course: q.Course, Assignment: *q.Assignment})
 			if err != nil {
 				return nil, err
 			}

@@ -18,6 +18,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/wj"
 )
 
 const sjtuMakeHTTPSRules = `[
@@ -50,6 +51,8 @@ func loginOrigin(target core.Service, role string) string {
 			return core.GraduateOrigin
 		}
 		return core.TeachingOrigin
+	case core.ServiceWJ:
+		return wj.Origin
 	case core.ServiceActivity:
 		return activity.ActivityOrigin
 	case core.ServiceShare:
@@ -168,6 +171,8 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		if rules != nil {
 			pageOpts.ContentRules = []*mygo.ContentRules{rules}
 		}
+	} else if target == core.ServiceWJ {
+		startURL = wj.ListURL
 	} else if target == core.ServiceActivity {
 		startURL = origin + "/auth"
 	}
@@ -266,7 +271,7 @@ func loginStopped(ctx context.Context) error {
 	return core.NewFailure(core.ErrCancelled)
 }
 
-// Both sites finish the exchange asynchronously, after navigation. Read only
+// These sites finish the exchange asynchronously, after navigation. Read only
 // the selected site's login result, never storage on the jAccount page.
 func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page, sess *mygo.Session) (string, error) {
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -277,13 +282,18 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 			return "", loginStopped(ctx)
 		case <-ticker.C:
 		}
-		if httpsOrigin(page.URL()) != loginOrigin(target, "") {
+		origin := loginOrigin(target, "")
+		if httpsOrigin(page.URL()) != origin {
 			continue
 		}
 		switch target {
-		case core.ServiceActivity:
+		case core.ServiceActivity, core.ServiceWJ:
+			name := activityCookie
+			if target == core.ServiceWJ {
+				name = wjCookie
+			}
 			cookies, err := sess.Cookies.List(mygo.CookieFilter{
-				URL: activity.ActivityOrigin + "/", Name: activityCookie,
+				URL: origin + "/", Name: name,
 			})
 			if err != nil {
 				if ctx.Err() != nil {
@@ -291,7 +301,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 				}
 				return "", core.NewFailure(core.ErrWebView)
 			}
-			if token := activityToken(cookies, time.Now()); token != "" {
+			if token := siteCookieToken(cookies, time.Now(), name, origin); token != "" {
 				return token, nil
 			}
 		case core.ServiceShare:

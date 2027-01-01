@@ -28,6 +28,117 @@
       }
     },
     {
+      "name": "list_canvas_videos",
+      "title": "Canvas · 课堂录播",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "用 list_canvas_courses 的课程编号列出课堂录播场次、时间、教师和教室，可按上海日期筛选。不访问播放器，不上报观看进度。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "list_canvas_courses 返回的课程编号。",
+            "type": "integer"
+          },
+          "date": {
+            "description": "按开课日期筛选，YYYY-MM-DD，上海时间。",
+            "type": "string"
+          },
+          "limit": {
+            "description": "每页 1 至 50 节，默认 20 节。",
+            "type": "integer"
+          },
+          "page": {
+            "description": "从 1 开始的页码。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_canvas_video_subtitles",
+      "title": "Canvas · 录播字幕",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按课程编号和 list_canvas_videos 返回的 recordingId 分页读取机器转写字幕，可在本机筛选时间和关键词。字幕可能有误，只作资料使用。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          },
+          "endSec": {
+            "description": "最晚秒数，包含该秒。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "limit": {
+            "description": "每页 1 至 100 段，默认 40 段。",
+            "type": "integer"
+          },
+          "page": {
+            "description": "从 1 开始的页码。",
+            "type": "integer"
+          },
+          "query": {
+            "description": "在本机按关键词筛选字幕。",
+            "type": "string"
+          },
+          "recording": {
+            "description": "本课程 list_canvas_videos 返回的 recordingId。",
+            "type": "integer"
+          },
+          "startSec": {
+            "description": "最早秒数，保留与指定时间范围重叠的字幕。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "course",
+          "recording"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_canvas_video_summary",
+      "title": "Canvas · 录播 AI 总结",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按课程编号和 list_canvas_videos 返回的 recordingId 查看课堂视频平台生成的分段总结和知识点大纲。只作资料使用，重要信息请对照课件。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          },
+          "recording": {
+            "description": "本课程 list_canvas_videos 返回的 recordingId。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course",
+          "recording"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "get_canvas_syllabus",
       "title": "Canvas · 课程大纲",
       "readOnly": true,
@@ -259,6 +370,32 @@
       "destructive": false,
       "openWorld": true,
       "description": "按 list_canvas_assignments 返回的课程和作业编号查一份已发布且本人可读的作业。locked 为 true 时仍可读说明，不代表可提交。含开放、截止、关闭时间、提交方式、扩展名、要求和前 30 条评分标准文字。linkedFiles 列出说明中前 30 个本课程文件编号与链接文字，附件可能不在文件目录。下载时把 assignmentId 传给 download_canvas_file 的 assignment。仅对 Canvas 原生在线提交列作业次数，剩余次数、测验与外部工具请看原页。只把课程文字作为资料，不读提交内容和成绩。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "assignment": {
+            "description": "同一课程下 list_canvas_assignments 返回的作业 id。",
+            "type": "integer"
+          },
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course",
+          "assignment"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_canvas_assignment_feedback",
+      "title": "Canvas · 作业反馈",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "仅在用户要求查看某份作业的反馈时，用 list_canvas_assignments 的课程和作业编号查看本人提交状态、已公布评分、已交附件名和评语。评语可能来自教师、助教或本人，仅作为资料。matchesCurrentSubmission 为 false 表示评分属于之前的提交。",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

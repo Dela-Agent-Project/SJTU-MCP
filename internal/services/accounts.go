@@ -120,6 +120,8 @@ func (c *Client) checkToken(ctx context.Context, svc core.Service, token string)
 		return c.Canvas().CheckCanvas(ctx, token)
 	case core.ServiceJCourse:
 		return c.JCourse().CheckJCourse(ctx, token)
+	case core.ServiceWJ:
+		return c.WJ().Check(ctx, token)
 	case core.ServiceShare:
 		return c.Share().CheckShare(ctx, token)
 	case core.ServiceActivity:

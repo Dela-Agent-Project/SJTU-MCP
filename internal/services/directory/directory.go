@@ -61,6 +61,7 @@ var campusDirectory = []struct {
 		{"校园卡", "https://card.sjtu.edu.cn/", "一卡通 校园卡 服务"},
 		{"交大邮箱", "https://mail.sjtu.edu.cn/", "邮件 交大邮箱 email webmail outlook"},
 		{"交大云盘", "https://pan.sjtu.edu.cn/", "网盘 文件共享 cloud drive"},
+		{"交大问卷", "https://wj.sjtu.edu.cn/questionnaire/list", "智能问卷服务平台 调查 调研 survey questionnaire"},
 		{"交大云视频会议", "https://meeting.sjtu.edu.cn/my-meeting", "在线会议 腾讯会议 预约会议 meeting"},
 	}},
 	{"软件与网络", []directoryRecord{

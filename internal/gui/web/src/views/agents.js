@@ -39,7 +39,7 @@ function renderAgentIcon(name) {
 export function mountAgents() {
   const host = $("#view-agents");
   host.innerHTML = `
-    <div class="head-note" id="install-warning" hidden></div>
+    <div class="notice-banner" id="install-warning" role="alert" hidden></div>
     <fieldset class="list agent-scope" id="agent-scope" aria-label="工具范围" disabled>
       <div class="row">
         <div class="who">
@@ -68,10 +68,19 @@ export function mountAgents() {
 
     <div class="code-card">
       <div class="code-card-head">
-        <span class="label">手动配置 JSON</span>
-        <button type="button" class="text-btn" id="btn-copy-snippet" disabled>${ICONS.copy}<span>复制</span></button>
+        <button type="button" class="code-card-toggle" id="btn-toggle-snippet" aria-expanded="false" aria-controls="code-snippet-wrap" title="展开或收起手动配置 JSON">
+          ${ICONS.chev}
+          ${ICONS.code}
+          <span class="label">手动配置 JSON</span>
+          <span class="code-card-hint" id="snippet-toggle-hint">展开预览</span>
+        </button>
+        <button type="button" class="text-btn" id="btn-copy-snippet" disabled title="复制当前手动配置 JSON">${ICONS.copy}<span>复制</span></button>
       </div>
-      <pre class="code-box" id="config-snippet"></pre>
+      <div class="fold-wrap code-box-wrap" id="code-snippet-wrap">
+        <div class="fold-inner">
+          <pre class="code-box" id="config-snippet"></pre>
+        </div>
+      </div>
     </div>
   `;
 
@@ -120,6 +129,15 @@ export function mountAgents() {
     renderAgents();
   });
   $("#btn-import-agents", host).addEventListener("click", () => void importSelectedAgents());
+  $("#btn-toggle-snippet", host).addEventListener("click", () => {
+    const toggle = $("#btn-toggle-snippet", host);
+    const wrap = $("#code-snippet-wrap", host);
+    const hint = $("#snippet-toggle-hint", host);
+    const nextOpen = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(nextOpen));
+    wrap.classList.toggle("open", nextOpen);
+    if (hint) hint.textContent = nextOpen ? "收起" : "展开预览";
+  });
   $("#btn-copy-snippet", host).addEventListener("click", () => {
     const snippet = $("#config-snippet").textContent;
     if (snippet) void copyText(snippet, "已复制 JSON 配置");
@@ -128,8 +146,9 @@ export function mountAgents() {
 
 export function setAgentsSnippet() {
   const warning = $("#install-warning");
-  warning.textContent = state.meta?.installWarning || "";
-  warning.hidden = !warning.textContent;
+  const warningText = state.meta?.installWarning || "";
+  warning.innerHTML = warningText ? `${ICONS.alert}<span>${esc(warningText)}</span>` : "";
+  warning.hidden = !warningText;
   const groups = new Map();
   for (const svc of [...state.meta.publicServices, state.meta.directoryService, ...state.meta.services]) {
     if (!groups.has(svc.group)) groups.set(svc.group, []);
@@ -171,7 +190,11 @@ function updateScope() {
   const tools = selected.reduce((n, svc) => n + svc.tools.length, 0);
   const hasAccounts = meta.services.some((s) => selected.includes(s));
   $("#scope-count").textContent = `· ${selected.length} 个服务，${tools} 个工具`;
-  let note = hasAccounts ? "客户端可读取所选服务中已登录账号的数据。" : "只提供无需登录的工具。";
+  const actions = [];
+  if (selected.some((s) => s.id === "share")) actions.push("花积分兑换资料");
+  if (selected.some((s) => s.id === "wj")) actions.push("发布问卷");
+  let note = hasAccounts ? "可使用所选账号权限。" : "仅含公开工具。";
+  if (actions.length) note = "可用账号直接" + actions.join("、") + "。";
   let snippet = meta.configSnippet;
   if (!scope) {
     snippet = "";
@@ -185,7 +208,7 @@ function updateScope() {
     snippet = JSON.stringify(config, null, 2);
   }
   $("#scope-note").textContent = snippet
-    ? note + "写入会更新勾选客户端中本程序的工具范围，重启客户端后生效。"
+    ? note + "重启客户端生效。"
     : note;
   // Some Trae versions share a 40-tool limit across all MCP servers.
   $("#trae-scope-note").textContent = tools > 40
@@ -194,6 +217,14 @@ function updateScope() {
   $("#config-snippet").textContent = snippet;
   $("#config-snippet").dataset.scope = snippet ? scope : "";
   $("#btn-copy-snippet").disabled = !snippet;
+  const toggleBtn = $("#btn-toggle-snippet");
+  if (toggleBtn) toggleBtn.disabled = !snippet;
+  if (!snippet) {
+    $("#code-snippet-wrap")?.classList.remove("open");
+    toggleBtn?.setAttribute("aria-expanded", "false");
+    const hint = $("#snippet-toggle-hint");
+    if (hint) hint.textContent = "展开预览";
+  }
   state.importOutcomes = {};
   renderAgents();
 }

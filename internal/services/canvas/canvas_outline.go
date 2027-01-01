@@ -54,8 +54,21 @@ type CanvasAssignmentGrade struct {
 	URL      string   `json:"url"`
 }
 
-// Keep scores out of the shared assignment and deadline types. Only this
-// query reads grades, and it verifies the submission owner under one login.
+// Both grade queries verify the submission owner and release time under one login.
+// The assignment and deadline tools never decode the score.
+type rawCanvasGrade struct {
+	UserID       int        `json:"user_id"`
+	AssignmentID int        `json:"assignment_id"`
+	Score        *float64   `json:"score"`
+	Grade        string     `json:"grade"`
+	PostedAt     *time.Time `json:"posted_at"`
+	Matches      *bool      `json:"grade_matches_current_submission"`
+}
+
+func (g rawCanvasGrade) posted(now time.Time) bool {
+	return g.PostedAt != nil && !g.PostedAt.IsZero() && !g.PostedAt.After(now)
+}
+
 func (c *Client) ListCanvasAssignmentGrades(ctx context.Context, q CanvasCourseQuery) (CanvasPage[CanvasAssignmentGrade], string, error) {
 	page, needle, err := shared.PageFilter(q.Query, q.Page)
 	limit, limitErr := shared.ValidateLimit(q.Limit, 15, 50)
@@ -69,13 +82,8 @@ func (c *Client) ListCanvasAssignmentGrades(ctx context.Context, q CanvasCourseQ
 		Points     *float64 `json:"points_possible"`
 		Published  bool     `json:"published"`
 		Submission *struct {
-			UserID       int        `json:"user_id"`
-			AssignmentID int        `json:"assignment_id"`
-			Score        *float64   `json:"score"`
-			Grade        string     `json:"grade"`
-			PostedAt     *time.Time `json:"posted_at"`
-			Matches      *bool      `json:"grade_matches_current_submission"`
-			Excused      bool       `json:"excused"`
+			rawCanvasGrade
+			Excused bool `json:"excused"`
 		} `json:"submission"`
 	}
 	out, err := core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(token, _ string) (CanvasPage[CanvasAssignmentGrade], error) {
@@ -94,7 +102,7 @@ func (c *Client) ListCanvasAssignmentGrades(ctx context.Context, q CanvasCourseQ
 			s := a.Submission
 			// The assignment can still be muted for classmates. Only the
 			// signed-in student's posting date describes their release.
-			if !a.Published || s == nil || s.Excused || s.PostedAt == nil || s.PostedAt.IsZero() || s.PostedAt.After(now) {
+			if !a.Published || s == nil || s.Excused || !s.posted(now) {
 				return true, nil
 			}
 			if s.UserID != self || s.AssignmentID != a.ID {

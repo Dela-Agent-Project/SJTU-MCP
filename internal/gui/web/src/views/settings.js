@@ -10,9 +10,9 @@ export function mountSettings() {
   const host = $("#view-settings");
   host.innerHTML = `
     <div class="seg sub-tabs" role="tablist" aria-label="设置分区">
-      <button type="button" role="tab" id="set-general" data-set-tab="general" aria-controls="settings-panel">通用</button>
-      <button type="button" role="tab" id="set-shortcuts" data-set-tab="shortcuts" aria-controls="settings-panel">快捷键</button>
-      <button type="button" role="tab" id="set-diagnostics" data-set-tab="diagnostics" aria-controls="settings-panel">环境诊断</button>
+      <button type="button" role="tab" id="set-general" data-set-tab="general" aria-controls="settings-panel"><span class="nav-ic" aria-hidden="true">${ICONS.navSettings}</span><span>通用</span></button>
+      <button type="button" role="tab" id="set-shortcuts" data-set-tab="shortcuts" aria-controls="settings-panel"><span class="nav-ic" aria-hidden="true">${ICONS.keyboard}</span><span>快捷键</span></button>
+      <button type="button" role="tab" id="set-diagnostics" data-set-tab="diagnostics" aria-controls="settings-panel"><span class="nav-ic" aria-hidden="true">${ICONS.pulse}</span><span>环境诊断</span></button>
     </div>
     <div id="settings-panel" role="tabpanel"></div>
   `;
@@ -164,6 +164,7 @@ function renderGeneralTab(meta) {
     <div class="section-head"><span class="label">外观与显示</span></div>
     <div class="list">
       <div class="row pref-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.appearance}</span>
         <div class="who">
           <div class="name">外观模式</div>
         </div>
@@ -171,6 +172,7 @@ function renderGeneralTab(meta) {
       </div>
 
       <div class="row pref-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.palette}</span>
         <div class="who">
           <div class="name">强调色</div>
         </div>
@@ -178,6 +180,7 @@ function renderGeneralTab(meta) {
       </div>
 
       <div class="row pref-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.zoom}</span>
         <div class="who">
           <div class="name">界面缩放</div>
         </div>
@@ -188,6 +191,7 @@ function renderGeneralTab(meta) {
     <div class="section-head"><span class="label">关于与更新</span></div>
     <div class="list">
       <div class="row pref-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.spark}</span>
         <div class="who">
           <div class="name">${esc(meta?.name || document.title)}</div>
           <div class="sub" id="about-version">${esc(versionLine)}</div>
@@ -198,9 +202,10 @@ function renderGeneralTab(meta) {
 
       ${meta?.autoUpdate ? `
         <div class="row pref-row">
+          <span class="pref-ic" aria-hidden="true">${ICONS.download}</span>
           <div class="who">
             <div class="name">启动时自动更新</div>
-            <div class="sub">后台安装正式版，下次启动生效。</div>
+            <div class="sub">后台安装正式版，下次启动生效</div>
           </div>
           <div class="choice-seg" role="group" aria-label="启动时自动更新">
             ${[true, false].map((enabled) => `<button type="button" data-auto-update="${enabled}" aria-pressed="${state.prefs.autoUpdate === enabled}" class="${state.prefs.autoUpdate === enabled ? "on" : ""}" ${state.installingUpdate ? "disabled" : ""}>${enabled ? "开" : "关"}</button>`).join("")}
@@ -208,19 +213,21 @@ function renderGeneralTab(meta) {
         </div>` : ""}
 
       <div class="row pref-row link-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.globe}</span>
         <div class="who">
           <div class="name">官方网站</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-website" ${hasWebsite ? "" : "disabled"} title="${hasWebsite ? "在默认浏览器打开官网" : "官网上线后将在此开放直达"}">
-          ${ICONS.globe}<span>打开官网</span>
+          ${ICONS.externalArrow}<span>打开官网</span>
         </button>
       </div>
 
       <div class="row pref-row link-row">
+        <span class="pref-ic" aria-hidden="true">${ICONS.gitRepo}</span>
         <div class="who">
           <div class="name">开源仓库</div>
         </div>
-        <button type="button" class="pill-btn external" data-set-action="open-repo">${ICONS.globe}<span>打开仓库</span></button>
+        <button type="button" class="pill-btn external" data-set-action="open-repo" title="在默认浏览器打开开源仓库">${ICONS.externalArrow}<span>打开仓库</span></button>
       </div>
     </div>
 
@@ -228,20 +235,20 @@ function renderGeneralTab(meta) {
     <div class="list">
       <div class="row pref-row link-row">
         <span class="ack-mark" aria-hidden="true">
-          <img class="img-light" src="/assets/dela-mark-light.png" alt="" width="34" height="34" />
-          <img class="img-dark" src="/assets/dela-mark-dark.png" alt="" width="34" height="34" />
+          <img class="img-light" src="/assets/dela-mark-light.png" alt="" width="32" height="32" />
+          <img class="img-dark" src="/assets/dela-mark-dark.png" alt="" width="32" height="32" />
         </span>
         <div class="who">
           <div class="name">Dela</div>
           <div class="sub">专为交大在校生打造的开源桌面 Agent</div>
         </div>
         <button type="button" class="pill-btn external" data-set-action="open-dela" title="在默认浏览器打开 Dela 官网">
-          ${ICONS.globe}<span>访问官网</span>
+          ${ICONS.externalArrow}<span>访问官网</span>
         </button>
       </div>
     </div>
 
-    <p class="after-note">上海交通大学校园服务本地 MCP Server（非官方）· 凭据仅加密存于本机钥匙串。</p>
+    <p class="after-note">${ICONS.shield}<span>上海交通大学校园服务本地 MCP Server（非官方）· 凭据仅加密存于本机钥匙串。</span></p>
   `;
 }
 
@@ -335,19 +342,22 @@ function renderDiagnosticsTab(meta) {
     <div class="section-head"><span class="label">路径与命令</span></div>
     <div class="list">
       <div class="row kv-row">
+        <span class="section-ic" aria-hidden="true">${ICONS.navAgents}</span>
         <span class="kv-k">程序路径</span>
-        <code class="kv-v">${esc(cmd)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(cmd)}">${ICONS.copy}<span>复制</span></button>
+        <code class="kv-v" title="${esc(cmd)}">${esc(cmd)}</code>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(cmd)}" aria-label="复制程序路径" title="复制程序路径">${ICONS.copy}<span>复制</span></button>
       </div>
       <div class="row kv-row">
+        <span class="section-ic" aria-hidden="true">${ICONS.code}</span>
         <span class="kv-k">MCP 命令</span>
-        <code class="kv-v">${esc(mcpCmd)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(mcpCmd)}">${ICONS.copy}<span>复制</span></button>
+        <code class="kv-v" title="${esc(mcpCmd)}">${esc(mcpCmd)}</code>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(mcpCmd)}" aria-label="复制 MCP 命令" title="复制 MCP 命令">${ICONS.copy}<span>复制</span></button>
       </div>
       <div class="row kv-row">
+        <span class="section-ic" aria-hidden="true">${ICONS.folder}</span>
         <span class="kv-k">数据目录</span>
-        <code class="kv-v">${esc(dataHome)}</code>
-        <button type="button" class="text-btn quiet" data-copy-val="${esc(dataHome)}">${ICONS.copy}<span>复制</span></button>
+        <code class="kv-v" title="${esc(dataHome)}">${esc(dataHome)}</code>
+        <button type="button" class="text-btn quiet" data-copy-val="${esc(dataHome)}" aria-label="复制数据目录" title="复制数据目录">${ICONS.copy}<span>复制</span></button>
       </div>
     </div>
   `;

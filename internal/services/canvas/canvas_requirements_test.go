@@ -28,7 +28,7 @@ func TestCanvasAssignmentRequirements(t *testing.T) {
 		}
 		return servicetest.JSON(200, body), nil
 	})
-	out, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasRequirementsQuery{Course: 8, Assignment: 6})
+	out, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasAssignmentQuery{Course: 8, Assignment: 6})
 	if err != nil || calls != 1 || out.ID != 6 || out.CourseID != 8 || out.Name != "实验报告" || out.URL != canvasOrigin+"/courses/8/assignments/6" ||
 		out.UnlockAt != "2026-12-31T00:00:00+08:00" || out.DueAt != "2027-01-01T23:59:00+08:00" || out.LockAt != "2027-01-03T08:00:00+08:00" ||
 		!slices.Equal(out.SubmissionMethods, []string{"上传文件", "在线文本"}) || !slices.Equal(out.AllowedExtensions, []string{"pdf", "docx", "tar.gz"}) ||
@@ -56,7 +56,7 @@ func TestCanvasClosedAssignmentVisibility(t *testing.T) {
 	c := canvasFixture(t, func(*http.Request) (*http.Response, error) {
 		return servicetest.JSON(200, body), nil
 	})
-	q := CanvasRequirementsQuery{Course: 8, Assignment: 6}
+	q := CanvasAssignmentQuery{Course: 8, Assignment: 6}
 	got, text, err := c.GetCanvasAssignmentRequirements(t.Context(), q)
 	if err != nil || !got.Locked || len(got.LinkedFiles) != 1 || got.LinkedFiles[0].ID != 43 || !strings.Contains(text, "作业已锁定") || strings.Contains(text, "list_canvas_files") {
 		t.Fatal(got, text, err)
@@ -76,7 +76,7 @@ func TestCanvasClosedAssignmentVisibility(t *testing.T) {
 func TestCanvasAssignmentScopeAndLimits(t *testing.T) {
 	const meta = `"course_id":8,"id":6,"published":true,"locked_for_user":false,"name":"作业"`
 	const one = `[{` + meta + `}]`
-	q := CanvasRequirementsQuery{Course: 8, Assignment: 6}
+	q := CanvasAssignmentQuery{Course: 8, Assignment: 6}
 	var body, next string
 	c := canvasFixture(t, func(r *http.Request) (*http.Response, error) {
 		if body == "" {
@@ -86,7 +86,7 @@ func TestCanvasAssignmentScopeAndLimits(t *testing.T) {
 		resp.Header.Set("Link", next)
 		return resp, nil
 	})
-	for _, bad := range []CanvasRequirementsQuery{{Assignment: 6}, {Course: 8}, {Course: 8, Assignment: -1}} {
+	for _, bad := range []CanvasAssignmentQuery{{Assignment: 6}, {Course: 8}, {Course: 8, Assignment: -1}} {
 		if _, _, err := c.GetCanvasAssignmentRequirements(t.Context(), bad); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatal(bad, err)
 		}
@@ -128,7 +128,7 @@ func TestCanvasRejectedAssignmentID(t *testing.T) {
 	c := canvasFixture(t, func(*http.Request) (*http.Response, error) {
 		return servicetest.JSON(http.StatusBadRequest, `{"message":"Invalid assignment_ids: secret-marker"}`), nil
 	})
-	out, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasRequirementsQuery{Course: 8, Assignment: 6})
+	out, text, err := c.GetCanvasAssignmentRequirements(t.Context(), CanvasAssignmentQuery{Course: 8, Assignment: 6})
 	if out != nil || text != "" || !core.IsFailureCode(err, core.ErrResponse) || !strings.Contains(err.Error(), "重新选择编号") || strings.Contains(err.Error(), "secret-marker") {
 		t.Fatal(out, text, err)
 	}

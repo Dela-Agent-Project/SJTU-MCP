@@ -283,23 +283,25 @@ type CanvasAssignment struct {
 	URL         string   `json:"url"`
 }
 
+type rawCanvasSubmission struct {
+	WorkflowState string `json:"workflow_state"`
+	SubmittedAt   string `json:"submitted_at"`
+	Missing       bool   `json:"missing"`
+	Late          bool   `json:"late"`
+	Excused       bool   `json:"excused"`
+	RedoRequest   bool   `json:"redo_request"`
+}
+
 type rawCanvasAssignment struct {
-	CourseID        *int     `json:"course_id"`
-	GroupID         int      `json:"assignment_group_id"`
-	ID              int      `json:"id"`
-	Name            string   `json:"name"`
-	Description     string   `json:"description"`
-	DueAt           string   `json:"due_at"`
-	SubmissionTypes []string `json:"submission_types"`
-	PointsPossible  *float64 `json:"points_possible"`
-	Submission      *struct {
-		WorkflowState string `json:"workflow_state"`
-		SubmittedAt   string `json:"submitted_at"`
-		Missing       bool   `json:"missing"`
-		Late          bool   `json:"late"`
-		Excused       bool   `json:"excused"`
-		RedoRequest   bool   `json:"redo_request"`
-	} `json:"submission"`
+	CourseID        *int                 `json:"course_id"`
+	GroupID         int                  `json:"assignment_group_id"`
+	ID              int                  `json:"id"`
+	Name            string               `json:"name"`
+	Description     string               `json:"description"`
+	DueAt           string               `json:"due_at"`
+	SubmissionTypes []string             `json:"submission_types"`
+	PointsPossible  *float64             `json:"points_possible"`
+	Submission      *rawCanvasSubmission `json:"submission"`
 }
 
 func canvasSubmissionStatus(r rawCanvasAssignment) string {

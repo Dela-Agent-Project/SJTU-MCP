@@ -53,7 +53,7 @@ func TestDirectoryCategoriesAndLinks(t *testing.T) {
 			t.Fatalf("unexpected grouping or URL handling for %s", site.Name)
 		}
 	}
-	if len(all) != 50 || len(groups) != 7 {
+	if len(all) != 51 || len(groups) != 7 {
 		t.Fatalf("%d sites, %d categories", len(all), len(groups))
 	}
 	attachments := []shared.DirectoryEntry{{Name: "图一", URL: "a"}, {Name: "图二", URL: "b"}}

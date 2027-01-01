@@ -134,22 +134,31 @@ func (c *Client) shuiyuanGet(ctx context.Context, auth core.ShuiyuanCredential, 
 
 // CheckShuiyuan verifies a Shuiyuan User API Key online.
 func (c *Client) CheckShuiyuan(ctx context.Context, auth core.ShuiyuanCredential) error {
+	_, err := c.currentUsername(ctx, auth)
+	return err
+}
+
+func (c *Client) currentUsername(ctx context.Context, auth core.ShuiyuanCredential) (string, error) {
 	body, err := c.shuiyuanGet(ctx, auth, "/session/current.json")
 	if err != nil {
 		if core.IsFailureCode(err, core.ErrDenied) {
-			return core.NewFailure(core.ErrExpired, core.ServiceShuiyuan)
+			return "", core.NewFailure(core.ErrExpired, core.ServiceShuiyuan)
 		}
-		return err
+		return "", err
 	}
 	var resp struct {
-		CurrentUser *struct {
+		CurrentUser struct {
 			Username string `json:"username"`
 		} `json:"current_user"`
 	}
-	if err := json.Unmarshal(body, &resp); err != nil || resp.CurrentUser == nil || resp.CurrentUser.Username == "" {
-		return core.NewFailure(core.ErrResponse)
+	if json.Unmarshal(body, &resp) != nil || !validSegment(resp.CurrentUser.Username) {
+		return "", core.NewFailure(core.ErrResponse)
 	}
-	return nil
+	return resp.CurrentUser.Username, nil
+}
+
+func validSegment(value string) bool {
+	return value != "" && value != "." && value != ".." && !strings.ContainsAny(value, "/\\?#") && shared.CleanField(value) == value
 }
 
 // RevokeShuiyuan revokes the remote Discourse User API Key.
@@ -256,23 +265,27 @@ type ShuiyuanListResult[T any] struct {
 	NextPage *int `json:"nextPage,omitempty"`
 }
 
+func tagNames(tags []shuiyuanTag) []string {
+	var names []string
+	for _, tag := range tags {
+		if tag != "" {
+			names = append(names, string(tag))
+		}
+	}
+	return names
+}
+
 func formatShuiyuanTopics(rows []rawShuiyuanTopic, nextPage *int, blurbs map[int]string) (ShuiyuanListResult[ShuiyuanTopicSummary], string) {
 	items := make([]ShuiyuanTopicSummary, 0, len(rows))
 	for _, r := range rows {
 		if r.ID <= 0 || r.Archetype == "private_message" {
 			continue
 		}
-		var tags []string
-		for _, t := range r.Tags {
-			if s := string(t); s != "" {
-				tags = append(tags, s)
-			}
-		}
 		items = append(items, ShuiyuanTopicSummary{
 			ID:        r.ID,
 			Title:     shared.CleanField(r.Title),
 			Category:  r.CategoryID,
-			Tags:      tags,
+			Tags:      tagNames(r.Tags),
 			Posts:     r.PostsCount,
 			UpdatedAt: shared.CleanField(r.LastPostedAt),
 			Excerpt:   blurbs[r.ID],
@@ -309,12 +322,24 @@ func (c *Client) ListShuiyuanCategories(ctx context.Context) (ShuiyuanListResult
 	return res, text, nil
 }
 
-// ListShuiyuanTopics lists latest topics, optionally filtered by category ID.
-func (c *Client) ListShuiyuanTopics(ctx context.Context, categoryID, pageNum int) (ShuiyuanListResult[ShuiyuanTopicSummary], string, error) {
-	if categoryID < 0 {
+type TopicsQuery struct {
+	Category int    `json:"category,omitempty" jsonschema:"水源分类编号，与 tag 互斥"`
+	Tag      string `json:"tag,omitempty" jsonschema:"来自 list_shuiyuan_tags 的标签名，与 category 互斥"`
+	Page     int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
+}
+
+func (c *Client) ListShuiyuanTopics(ctx context.Context, q TopicsQuery) (ShuiyuanListResult[ShuiyuanTopicSummary], string, error) {
+	if q.Category < 0 || q.Category != 0 && q.Tag != "" {
 		return ShuiyuanListResult[ShuiyuanTopicSummary]{}, "", core.NewFailure(core.ErrUsage)
 	}
-	page, err := shared.ValidatePage(pageNum)
+	if q.Tag != "" {
+		tag, err := shared.ValidateKeyword(q.Tag)
+		if err != nil || !validSegment(tag) {
+			return ShuiyuanListResult[ShuiyuanTopicSummary]{}, "", core.NewFailure(core.ErrUsage)
+		}
+		q.Tag = tag
+	}
+	page, err := shared.ValidatePage(q.Page)
 	if err != nil {
 		return ShuiyuanListResult[ShuiyuanTopicSummary]{}, "", err
 	}
@@ -324,14 +349,16 @@ func (c *Client) ListShuiyuanTopics(ctx context.Context, categoryID, pageNum int
 	}
 	out, err := core.WithCredential(ctx, c.Store, core.ServiceShuiyuan, core.ValidateShuiyuan, func(auth core.ShuiyuanCredential, _ string) (pair, error) {
 		path := "/latest.json"
-		if categoryID > 0 {
+		if q.Tag != "" {
+			path = "/tag/" + url.PathEscape(q.Tag) + ".json"
+		} else if q.Category > 0 {
 			cats, err := c.fetchShuiyuanCategories(ctx, auth)
 			if err != nil {
 				return pair{}, err
 			}
 			slug := ""
 			for _, cat := range cats {
-				if cat.ID == categoryID {
+				if cat.ID == q.Category {
 					slug = cat.Slug
 					break
 				}
@@ -339,7 +366,7 @@ func (c *Client) ListShuiyuanTopics(ctx context.Context, categoryID, pageNum int
 			if slug == "" || slug == "." || slug == ".." {
 				return pair{}, core.NewFailure(core.ErrNotFound)
 			}
-			path = fmt.Sprintf("/c/%s/%d.json", url.PathEscape(slug), categoryID)
+			path = fmt.Sprintf("/c/%s/%d.json", url.PathEscape(slug), q.Category)
 		}
 		body, err := c.shuiyuanGet(ctx, auth, fmt.Sprintf("%s?page=%d", path, page-1))
 		if err != nil {

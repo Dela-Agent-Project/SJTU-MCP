@@ -152,6 +152,18 @@ type ShareMaterial struct {
 	Mine         *bool  `json:"mine,omitempty"`
 	URL          string `json:"url"`
 }
+
+func materialURL(course, class, id int) string {
+	if course <= 0 || id <= 0 {
+		return ""
+	}
+	path := fmt.Sprintf("%s/course/%d", ShareOrigin, course)
+	if class > 0 {
+		path += fmt.Sprintf("/class/%d", class)
+	}
+	return fmt.Sprintf("%s/material/%d", path, id)
+}
+
 type ShareMaterials struct {
 	Course   int             `json:"course"`
 	Total    int             `json:"total"`
@@ -319,11 +331,7 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 				if result.Total <= (page-1)*size || result.Total > page*size {
 					continue
 				}
-				path := fmt.Sprintf("%s/course/%d", ShareOrigin, q.Course)
-				if group.ID > 0 {
-					path += fmt.Sprintf("/class/%d", group.ID)
-				}
-				item.URL = fmt.Sprintf("%s/material/%d", path, m.ID)
+				item.URL = materialURL(q.Course, group.ID, m.ID)
 				result.Items = append(result.Items, item)
 			}
 		}

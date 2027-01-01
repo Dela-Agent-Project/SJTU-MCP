@@ -16,17 +16,20 @@
 }
 
 .top.scrolled {
+  background: var(--header-bg);
+  backdrop-filter: saturate(140%) blur(10px);
+  -webkit-backdrop-filter: saturate(140%) blur(10px);
   border-bottom-color: var(--line);
   box-shadow: 0 1px 6px rgba(0, 0, 0, .04);
 }
 
 :root[data-theme="dark"] .top.scrolled {
-  box-shadow: 0 1px 6px rgba(0, 0, 0, .18);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .2);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .top.scrolled {
-    box-shadow: 0 1px 6px rgba(0, 0, 0, .18);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, .2);
   }
 }
 
@@ -34,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-left: 16px;
+  margin-left: 14px;
   flex: none;
   white-space: nowrap;
 }
@@ -52,7 +55,7 @@
 }
 
 .brand-name {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 650;
   letter-spacing: -.015em;
 }
@@ -65,21 +68,23 @@
   margin: 0 auto;
   display: inline-flex;
   align-items: center;
-  padding: 3px;
+  padding: 2.5px;
+  border-radius: var(--r-md);
+  background: var(--seg-track);
 }
 
 .seg > .thumb,
 .sub-tabs button.on {
-  background: color-mix(in srgb, var(--accent) 9%, var(--card));
+  background: color-mix(in srgb, var(--accent) 8%, var(--seg-thumb));
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 11%, transparent),
-    0 1px 2px rgba(0, 0, 0, .09),
-    0 2px 4px rgba(0, 0, 0, .06);
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 13%, transparent),
+    0 1px 2px rgba(0, 0, 0, .08),
+    0 2px 4px rgba(0, 0, 0, .05);
 }
 
 .seg > .thumb {
   position: absolute;
-  top: 3px;
+  top: 2.5px;
   left: 0;
   height: 26px;
   border-radius: 6.5px;
@@ -94,8 +99,12 @@
 .seg button {
   position: relative;
   z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   height: 26px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 6.5px;
   font-size: 12.5px;
   font-weight: 500;
@@ -104,9 +113,20 @@
   transition: color .15s ease, background-color .15s ease;
 }
 
+.seg button .nav-ic {
+  display: inline-flex;
+  align-items: center;
+  opacity: .72;
+  transition: opacity .15s ease;
+}
+
 .seg button:hover:not(.on) {
   color: var(--fg);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.seg button:hover .nav-ic,
+.seg button.on .nav-ic {
+  opacity: 1;
 }
 
 .seg button.on {
@@ -129,7 +149,7 @@
 .icon-btn {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,7 +186,7 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 8px max(18px, calc(50% - 340px)) 36px;
+  padding: 6px max(16px, calc(50% - 344px)) 32px;
   display: flex;
   flex-direction: column;
   animation: view-in .18s var(--ease);
@@ -181,8 +201,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 30px;
-  margin-bottom: 8px;
+  min-height: 28px;
+  margin-bottom: 7px;
   padding: 0 2px;
 }
 
@@ -202,28 +222,63 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 18px 2px 7px;
+  gap: 8px;
+  margin: 16px 2px 6px;
 }
 
 .section-head:first-child {
   margin-top: 2px;
 }
 
+.section-head-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.section-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--faint);
+  flex: none;
+}
+
 .section-head .label {
   font-size: 11.5px;
-  font-weight: 550;
+  font-weight: 600;
   color: var(--muted);
   letter-spacing: .01em;
 }
 
+.section-meta {
+  font-size: 11px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
 .after-note {
-  margin: 11px 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 3px 0;
   font-size: 11.5px;
   color: var(--muted);
   line-height: 1.5;
 }
 
+.after-note svg {
+  flex: none;
+  color: var(--faint);
+}
+
 /* Measure the space left after the OS buttons, including when they sit on the left. */
+@container (max-width: 580px) {
+  .seg button .nav-ic {
+    display: none;
+  }
+}
+
 @container (max-width: 500px) {
   .brand {
     margin-left: 10px;

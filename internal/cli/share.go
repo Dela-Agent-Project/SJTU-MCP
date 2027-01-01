@@ -12,8 +12,12 @@ import (
 
 var shareCommand = serviceCommand{
 	name:    "share",
-	summary: "查询传承交大资料、赞踩和评论，兑换或下载单份资料",
+	summary: "查询传承交大资料、评价和个人积分，兑换或下载单份资料",
 	help: `sjtu-mcp login share  在独立窗口使用 jAccount 登录传承交大
+  share points
+    查看本人积分余额。
+  share mine --kind purchases|uploads|point_logs [--page 页码] [--type materials|redeem|bonus|transfer] [--limit 条数]
+    已兑换和上传资料每页固定 6 条。仅积分流水支持 --type 和 --limit（1 至 50，默认 10）。
   share courses --query 课名或课号
     关键词会发往传承交大。课程编号与其他站点不同。
   share materials --course 课程编号 [--query 关键词] [--class 班级编号 | --unarchived] [--page 页码]
@@ -30,6 +34,35 @@ var shareCommand = serviceCommand{
 
 func runShare(ctx context.Context, client *share.Client, action string, rest []string, out io.Writer) error {
 	switch action {
+	case "points":
+		pf, err := parseQueryFlags(rest)
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetSharePoints(ctx, struct{}{})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "mine":
+		pf, err := parseQueryFlags(rest, "kind", "type", "page", "limit")
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := share.ShareMyRecordsQuery{Kind: pf.values["kind"], PointType: pf.values["type"], Page: optionalPage(page), Limit: optionalPage(limit)}
+		data, text, err := client.ListShareMyRecords(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
 	case "feedback", "purchase", "download":
 		pf, err := parseStrictFlags(rest, map[string]bool{
 			"id": true, "comment-id": action == "feedback", "page": action == "feedback",

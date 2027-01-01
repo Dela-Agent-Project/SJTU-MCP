@@ -27,18 +27,23 @@ func (c *Client) jcourseGet(ctx context.Context, key, relPath string, params url
 
 // CheckJCourse verifies a JCourse personal API key online.
 func (c *Client) CheckJCourse(ctx context.Context, key string) error {
+	_, err := c.currentUserID(ctx, key)
+	return err
+}
+
+func (c *Client) currentUserID(ctx context.Context, key string) (int, error) {
 	body, err := c.jcourseGet(ctx, key, "auth/me", nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var me struct {
 		ID       int    `json:"id"`
 		Username string `json:"username"`
 	}
 	if err := json.Unmarshal(body, &me); err != nil || me.ID <= 0 || me.Username == "" {
-		return core.NewFailure(core.ErrResponse)
+		return 0, core.NewFailure(core.ErrResponse)
 	}
-	return nil
+	return me.ID, nil
 }
 
 type rawJCourseTeacher struct {
@@ -199,13 +204,27 @@ func jcourseListPage[T any](
 	limitNum int,
 	filters url.Values,
 ) (JCourseListPage[T], error) {
-	page, err := shared.ValidatePage(pageNum)
+	params, err := pageParams(queryText, pageNum, limitNum, filters)
 	if err != nil {
 		return JCourseListPage[T]{}, err
 	}
+	return core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) (JCourseListPage[T], error) {
+		body, err := c.jcourseGet(ctx, key, relPath, params)
+		if err != nil {
+			return JCourseListPage[T]{}, err
+		}
+		return decodePage[T](body, params)
+	})
+}
+
+func pageParams(queryText string, pageNum, limitNum int, filters url.Values) (url.Values, error) {
+	page, err := shared.ValidatePage(pageNum)
+	if err != nil {
+		return nil, err
+	}
 	limit, err := shared.ValidateLimit(limitNum, 10, 50)
 	if err != nil {
-		return JCourseListPage[T]{}, err
+		return nil, err
 	}
 	params := url.Values{
 		"page":      {strconv.Itoa(page)},
@@ -214,7 +233,7 @@ func jcourseListPage[T any](
 	if queryText != "" {
 		kw, kwErr := shared.ValidateKeyword(queryText)
 		if kwErr != nil {
-			return JCourseListPage[T]{}, kwErr
+			return nil, kwErr
 		}
 		params.Set("q", kw)
 	}
@@ -225,40 +244,31 @@ func jcourseListPage[T any](
 			}
 			kw, kwErr := shared.ValidateKeyword(v)
 			if kwErr != nil {
-				return JCourseListPage[T]{}, kwErr
+				return nil, kwErr
 			}
 			params.Add(k, kw)
 		}
 	}
-	return core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) (JCourseListPage[T], error) {
-		body, err := c.jcourseGet(ctx, key, relPath, params)
-		if err != nil {
-			return JCourseListPage[T]{}, err
-		}
-		var env struct {
-			Items    json.RawMessage `json:"items"`
-			Total    *int            `json:"total"`
-			Page     *int            `json:"page"`
-			PageSize *int            `json:"page_size"`
-		}
-		if err := json.Unmarshal(body, &env); err != nil ||
-			env.Total == nil || *env.Total < 0 ||
-			env.Page == nil || *env.Page != page ||
-			env.PageSize == nil || *env.PageSize != limit ||
-			len(env.Items) == 0 || env.Items[0] != '[' {
-			return JCourseListPage[T]{}, core.NewFailure(core.ErrResponse)
-		}
-		var items []T
-		if err := json.Unmarshal(env.Items, &items); err != nil {
-			return JCourseListPage[T]{}, core.NewFailure(core.ErrResponse)
-		}
-		var nextPage *int
-		if (*env.Page)*(*env.PageSize) < *env.Total {
-			n := page + 1
-			nextPage = &n
-		}
-		return JCourseListPage[T]{Items: items, Total: *env.Total, NextPage: nextPage}, nil
-	})
+	return params, nil
+}
+
+func decodePage[T any](body []byte, params url.Values) (JCourseListPage[T], error) {
+	var env struct {
+		Items    []T  `json:"items"`
+		Total    *int `json:"total"`
+		Page     int  `json:"page"`
+		PageSize int  `json:"page_size"`
+	}
+	if json.Unmarshal(body, &env) != nil || env.Items == nil || env.Total == nil || *env.Total < 0 ||
+		strconv.Itoa(env.Page) != params.Get("page") || strconv.Itoa(env.PageSize) != params.Get("page_size") ||
+		len(env.Items) > env.PageSize || len(env.Items) > *env.Total {
+		return JCourseListPage[T]{}, core.NewFailure(core.ErrResponse)
+	}
+	out := JCourseListPage[T]{Items: env.Items, Total: *env.Total}
+	if env.Page*env.PageSize < out.Total {
+		out.NextPage = new(env.Page + 1)
+	}
+	return out, nil
 }
 
 type JCoursePersonalQuery struct {

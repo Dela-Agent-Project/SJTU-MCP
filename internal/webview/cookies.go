@@ -8,16 +8,16 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
-	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
 )
 
 const activityCookie = "IMPSA-Token"
+const wjCookie = "sjtu_token"
 
 // The site's cookie library percent-encodes values. Keep literal '+' signs
 // and reject parent-domain cookies even if the browser would send them.
-func activityToken(cookies []mygo.Cookie, now time.Time) string {
+func siteCookieToken(cookies []mygo.Cookie, now time.Time, name, origin string) string {
 	for _, c := range cookies {
-		if c.Name != activityCookie || "https://"+strings.TrimPrefix(c.Domain, ".") != activity.ActivityOrigin ||
+		if c.Name != name || "https://"+strings.TrimPrefix(c.Domain, ".") != origin ||
 			(!c.Expires.IsZero() && !c.Expires.After(now)) {
 			continue
 		}

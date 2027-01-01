@@ -109,8 +109,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != 7 {
-		t.Fatalf("expected 7 services in Meta, got %d", len(meta.Services))
+	if len(meta.Services) != len(core.ServiceIDs) {
+		t.Fatalf("expected %d services in Meta, got %d", len(core.ServiceIDs), len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -222,7 +222,7 @@ func TestDelaScopeChangeOnlyUpdatesSelectedClient(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -428,8 +428,8 @@ func TestAPICheckUpdate(t *testing.T) {
 func TestAPISearchDirectoryAndDoctor(t *testing.T) {
 	api := newTestAPI(t, nil, "")
 	all := api.SearchDirectory("")
-	if len(all) != 50 {
-		t.Fatalf("expected 50 directory entries, got %d", len(all))
+	if len(all) != 51 {
+		t.Fatalf("expected 51 directory entries, got %d", len(all))
 	}
 	hits := api.SearchDirectory("课表")
 	if len(hits) == 0 || hits[0].URL != "https://i.sjtu.edu.cn/" {
@@ -505,7 +505,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		t.Fatal("invalid login reached the network")
 		return nil, nil
 	}), "services")
-	for _, id := range []string{"teaching", "activity", "share"} {
+	for _, id := range []string{"teaching", "activity", "share", "wj"} {
 		if _, err := api.LoginToken(t.Context(), id, "manual"); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted manual GUI input: %v", id, err)
 		}
@@ -516,7 +516,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ id, role string }{
-		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"},
+		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"}, {"wj", "teacher"},
 	} {
 		if _, err := api.LoginJAccount(t.Context(), tc.id, tc.role); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted role %q: %v", tc.id, tc.role, err)
@@ -661,7 +661,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 7 && agentRows >= 14 && agentIconsOK {
+					if version != "" && serviceCards == len(core.ServiceIDs) && agentRows >= 14 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -682,7 +682,15 @@ func runLiveWebViewSmoke() error {
 					const onlyAccounts = () => args() === 'mcp --services ' + ids && snippet.dataset.scope === ids &&
 						document.querySelector('#agent-scope button.on[aria-pressed="true"]')?.dataset.scope === 'accounts' &&
 						document.querySelector('#scope-options').hidden && !copy.disabled;
-					if (!onlyAccounts() || !document.querySelector('#scope-note').textContent.includes('账号')) return false;
+					const scopeNote = () => document.querySelector('#scope-note').textContent;
+					if (!onlyAccounts() || !['账号','花积分','发布问卷'].every(text => scopeNote().includes(text))) return false;
+					const toggle = document.querySelector('#btn-toggle-snippet');
+					const expanded = () => document.querySelector('#code-snippet-wrap').classList.contains('open');
+					if (expanded() || toggle.getAttribute('aria-expanded') !== 'false') return false;
+					toggle.click();
+					if (!expanded() || toggle.getAttribute('aria-expanded') !== 'true') return false;
+					toggle.click();
+					if (expanded() || !onlyAccounts()) return false;
 					select('all');
 					if (args() !== 'mcp' || snippet.dataset.scope !== 'all') return false;
 					const trae = ['Trae CN', 'Trae'].map(name => document.querySelector('input[data-agent="' + name + '"]'));
@@ -698,6 +706,7 @@ func runLiveWebViewSmoke() error {
 					}
 					trae[0].click();
 					select('public');
+					if (scopeNote().includes('发布问卷') || scopeNote().includes('花积分')) return false;
 					if (args() !== 'mcp --services public' || snippet.dataset.scope !== 'public' || copy.disabled) return false;
 					// Both copy paths are stubbed. Never touch the user's clipboard.
 					const n = document.querySelectorAll('textarea').length;
@@ -769,12 +778,17 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
-				loginOK, err := win.Page().Eval(`['teaching','activity','share','canvas','jcourse'].every(id => {
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','canvas','jcourse'].every(id => {
 					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
 					toggle();
 					const editor = document.querySelector('[data-editor="' + id + '"]');
 					const button = editor.querySelector('[data-ed-action="login-jaccount"]');
 					const token = editor.querySelector('input[type="password"]');
+					const tools = editor.querySelector('.tool-list').closest('details');
+					if (!tools || tools.open) return false;
+					tools.querySelector('summary').click();
+					if (!tools.open || !tools.querySelector('[data-copy-tool]')) return false;
+					if (id === 'wj' && !editor.querySelector('.ed-callout.warn')?.textContent.includes('发布问卷')) return false;
 					const ok = ['canvas','jcourse'].includes(id)
 						? !!token && !button
 						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token &&
@@ -901,7 +915,8 @@ func runLiveWebViewSmoke() error {
 					return
 				}
 				for _, step := range []struct{ query, condition string }{
-					{"", `document.querySelectorAll('#directory-list .section-head').length===7 && document.querySelectorAll('#directory-list button').length===50`},
+					{"", `document.querySelectorAll('#directory-list .section-head').length===7 && document.querySelectorAll('#directory-list button').length===51`},
+					{"交大问卷", `document.querySelector('#directory-list button')?.dataset.openUrl==='https://wj.sjtu.edu.cn/questionnaire/list'`},
 					{"学生社区 传承", `document.querySelectorAll('#directory-list .section-head').length===1 && document.querySelector('#directory-list .label')?.textContent==='学生社区' && document.querySelectorAll('#directory-list button').length===1 && document.querySelector('#directory-list button')?.dataset.openUrl==='https://share.dyweb.sjtu.cn/'`},
 					{"查书 交大邮箱", `!!document.querySelector('#directory-list .empty-row')`},
 				} {
@@ -981,6 +996,8 @@ func runLiveWebViewSmoke() error {
 					capture("02-settings-dark-crimson.png", `document.documentElement.dataset.theme='dark'; document.querySelector('[data-set-tab="general"]')?.click(); document.querySelector('#view-settings').scrollTop = 0; setTimeout(() => document.querySelector('[data-pref-accent="crimson"]')?.click(), 40);`)
 					capture("02b-settings-dark-ack.png", `document.querySelector('#view-settings').scrollTop = 9999;`)
 					capture("03-settings-diagnostics.png", `document.documentElement.dataset.theme='light'; document.querySelector('#view-settings').scrollTop = 0; document.querySelector('[data-pref-accent="graphite"]')?.click(); document.querySelector('[data-set-tab="diagnostics"]')?.click();`)
+					capture("05-directory.png", `document.querySelector('#nav button[data-tab="directory"]')?.click();`)
+					capture("06-agents.png", `document.querySelector('#nav button[data-tab="agents"]')?.click();`)
 					capture("04-services-blue.png", `document.querySelector('#nav button[data-tab="services"]')?.click(); setTimeout(() => document.querySelector('[data-svc-row="canvas"]')?.click(), 60);`)
 				}
 			}()
@@ -999,7 +1016,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 7 || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != len(core.ServiceIDs) || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

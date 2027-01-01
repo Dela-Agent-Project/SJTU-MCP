@@ -128,25 +128,37 @@ func (c *Client) jcourseReviews(ctx context.Context, q JCourseReviewSearch, cour
 	} else if followed {
 		path = "review/followed"
 	}
+	filters, err := q.filters()
+	if err != nil {
+		return JCourseListPage[JCourseReview]{}, "", err
+	}
+	p, err := jcourseListPage[rawJCourseReview](ctx, c, path, q.Query, q.Page, q.Limit, filters)
+	if err != nil {
+		return JCourseListPage[JCourseReview]{}, "", err
+	}
+	return q.projectPage(p, course)
+}
+
+func (q JCourseReviewSearch) filters() (url.Values, error) {
 	switch q.OrderBy {
 	case "", "like_count", "created_at", "updated_at", "rating":
 	default:
-		return JCourseListPage[JCourseReview]{}, "", core.NewFailure(core.ErrUsage)
+		return nil, core.NewFailure(core.ErrUsage)
 	}
 	filters := url.Values{"semester": {q.Semester}, "order_by": {q.OrderBy}}
 	if q.Rating != nil {
 		if *q.Rating < 1 || *q.Rating > 5 {
-			return JCourseListPage[JCourseReview]{}, "", core.NewFailure(core.ErrUsage)
+			return nil, core.NewFailure(core.ErrUsage)
 		}
 		filters.Set("rating", strconv.Itoa(*q.Rating))
 	}
 	if q.Ascend {
 		filters.Set("ascend", "1")
 	}
-	p, err := jcourseListPage[rawJCourseReview](ctx, c, path, q.Query, q.Page, q.Limit, filters)
-	if err != nil {
-		return JCourseListPage[JCourseReview]{}, "", err
-	}
+	return filters, nil
+}
+
+func (q JCourseReviewSearch) projectPage(p JCourseListPage[rawJCourseReview], course int) (JCourseListPage[JCourseReview], string, error) {
 	out := JCourseListPage[JCourseReview]{Total: p.Total, NextPage: p.NextPage, Items: []JCourseReview{}}
 	for _, r := range p.Items {
 		item, ok := r.project(4000)

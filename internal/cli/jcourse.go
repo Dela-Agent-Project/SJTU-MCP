@@ -18,6 +18,8 @@ var jcourseCommand = serviceCommand{
 	help: `sjtu-mcp login jcourse  连接服务
   jcourse mine --kind enrolled|followed|ignored [--semester 学期] [--page 页码] [--limit 条数]
     查本人的社区选课记录、关注或忽略清单。仅 enrolled 支持指定学期
+  jcourse points [--page 页码] [--limit 条数]
+    查看本人选课社区积分余额和变动记录
   jcourse filters [--scope courses|teachers|reviews] [--course 课程编号] [--query 关键词]
     列出社区当前维护的筛选项和数量
     查询 reviews 时需提供课程编号，查看点评学期与各星级的条数
@@ -33,9 +35,11 @@ var jcourseCommand = serviceCommand{
     查各学期平均星级和点评条数，仅统计标明学期的点评
   jcourse reviews --course 课程编号
     查看单门课的点评
+  jcourse my-reviews
+    查询本人发布的历史点评
   jcourse feed [--followed]
     搜全站可见点评，加 --followed 只查本人关注课程。全站结果排除本人已忽略课程
-    reviews 和 feed 都支持 --query 关键词、--semester 学期、--rating 星级、--page 页码、--limit 条数
+    reviews、my-reviews 和 feed 都支持 --query 关键词、--semester 学期、--rating 星级、--page 页码、--limit 条数
     可用 --order-by created_at|updated_at|like_count|rating 排序，加 --ascend 改为升序
   jcourse review --id 点评编号
     按列表中的点评编号阅读单条长评，最多 12000 字
@@ -73,6 +77,24 @@ func runJCourse(ctx context.Context, client *jcourse.Client, action string, rest
 			q.Semester = &semester
 		}
 		data, text, err := client.MyJCourseCourses(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "points":
+		pf, err := parseQueryFlags(rest, "page", "limit")
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := client.MyPoints(ctx, jcourse.PointsQuery{Page: optionalPage(page), Limit: optionalPage(limit)})
 		if err != nil {
 			return err
 		}
@@ -193,7 +215,7 @@ func runJCourse(ctx context.Context, client *jcourse.Client, action string, rest
 			return err
 		}
 		return writeOut(out, pf.bools["json"], data, text)
-	case "reviews", "feed":
+	case "reviews", "feed", "my-reviews":
 		pf, err := parseStrictFlags(rest, map[string]bool{"course": action == "reviews", "query": true, "semester": true, "page": true, "limit": true, "order-by": true, "rating": true}, map[string]bool{"json": true, "ascend": true, "followed": action == "feed"})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
@@ -222,6 +244,8 @@ func runJCourse(ctx context.Context, client *jcourse.Client, action string, rest
 				return parseErr
 			}
 			data, text, err = client.ListJCourseReviews(ctx, jcourse.JCourseReviewsQuery{Course: course, JCourseReviewSearch: q})
+		} else if action == "my-reviews" {
+			data, text, err = client.MyReviews(ctx, q)
 		} else {
 			data, text, err = client.SearchJCourseReviews(ctx, jcourse.JCourseFeedQuery{FollowedOnly: pf.bools["followed"], JCourseReviewSearch: q})
 		}
