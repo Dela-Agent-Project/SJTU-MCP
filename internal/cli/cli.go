@@ -1088,12 +1088,18 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp login shuiyuan  连接服务
   shuiyuan categories
     列出水源社区分类
-  shuiyuan topics [--category <值>] [--page <值>]
-    查看最新主题
+  shuiyuan tags [--query <值>] [--page <值>] [--limit <值>]
+    列出水源社区公开标签及话题数
+  shuiyuan topics [--category <值> | --tag <值>] [--page <值>]
+    查看最新主题，可按分类编号或标签中文名单独筛选
   shuiyuan search --query <值> [--page <值>]
     搜索水源社区主题
   shuiyuan topic --topic <值> [--page <值>] [--limit <值>]
     分页读取主题楼层
+  shuiyuan bookmarks [--page <值>]
+    查看本人收藏的公开主题
+  shuiyuan notifications [--unread] [--limit <值>]
+    查看最近一页公开通知（不改变已读状态）
   --json  输出结构化数据`
 	case "mail":
 		return `sjtu-mcp login mail  连接服务
@@ -2163,8 +2169,27 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 
+	case "shuiyuan tags":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListShuiyuanTags(ctx, services.ShuiyuanTagsQuery{Query: pf.values["query"], Page: page, Limit: limit})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
 	case "shuiyuan topics":
-		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "page": true}, map[string]bool{"json": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"category": true, "tag": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -2176,7 +2201,37 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.ListShuiyuanTopics(ctx, cat, page)
+		data, text, err := svc.ListShuiyuanTopicsByFilter(ctx, cat, pf.values["tag"], page)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan bookmarks":
+		pf, err := parseStrictFlags(rest, map[string]bool{"page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListShuiyuanBookmarks(ctx, services.ShuiyuanBookmarksQuery{Page: page})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "shuiyuan notifications":
+		pf, err := parseStrictFlags(rest, map[string]bool{"limit": true}, map[string]bool{"json": true, "unread": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListShuiyuanNotifications(ctx, services.ShuiyuanNotificationsQuery{UnreadOnly: pf.bools["unread"], Limit: limit})
 		if err != nil {
 			return err
 		}

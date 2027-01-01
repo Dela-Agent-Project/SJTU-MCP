@@ -349,8 +349,9 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	// Shuiyuan tools
 	type emptyIn struct{}
 	type shuiyuanTopicsIn struct {
-		Category int `json:"category,omitempty" jsonschema:"水源分类编号"`
-		Page     int `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
+		Category int    `json:"category,omitempty" jsonschema:"水源分类编号，与 tag 互斥"`
+		Tag      string `json:"tag,omitempty" jsonschema:"水源标签中文原名（来自 list_shuiyuan_tags），与 category 互斥"`
+		Page     int    `json:"page,omitempty" jsonschema:"从 1 开始的页码"`
 	}
 	type shuiyuanSearchIn struct {
 		Query string `json:"query" jsonschema:"搜索关键词"`
@@ -376,13 +377,16 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_shuiyuan_tags", "水源 · 标签",
+		"列出水源社区的公开标签名称及话题数，支持在本机按关键词筛选。返回的中文标签名可直接传给 list_shuiyuan_topics 的 tag 参数。", svc.ListShuiyuanTags)
+
 	addTool(server, &mcp.Tool{
 		Name:        "list_shuiyuan_topics",
 		Title:       "水源 · 最新主题",
-		Description: "查看水源社区最新主题，可按分类编号筛选。",
+		Description: "查看水源社区最新主题，可按分类编号（category）或标签中文名（tag）单独筛选，两者互斥。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in shuiyuanTopicsIn) (*mcp.CallToolResult, any, error) {
-		data, text, err := svc.ListShuiyuanTopics(ctx, in.Category, in.Page)
+		data, text, err := svc.ListShuiyuanTopicsByFilter(ctx, in.Category, in.Tag, in.Page)
 		if err != nil {
 			res, _ := errResult(err)
 			return res, nil, nil
@@ -417,6 +421,11 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		}
 		return textResult(text), data, nil
 	})
+
+	addReadTool(server, "list_shuiyuan_bookmarks", "水源 · 本人收藏",
+		"仅在本人要求查看水源书签时调用，分页列出当前账号收藏的公开主题、备注与提醒时间，略去私信和已删除条目。", svc.ListShuiyuanBookmarks)
+	addReadTool(server, "list_shuiyuan_notifications", "水源 · 近期通知",
+		"仅在本人要求查看水源通知时调用，读取最近一页公开通知及未读状态，只读不标记已读，略去私信类通知。", svc.ListShuiyuanNotifications)
 
 	// SJTU Mail tools
 	addReadTool(server, "count_sjtu_mail", "交大邮箱 · 按条件计数",
