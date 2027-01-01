@@ -56,6 +56,36 @@ FunctionEnd
   done:
 !macroend
 
+; Downsample with GDI's HALFTONE filter. NSD_SetStretchedImage drops
+; individual pixels on smaller displays, which makes the tagline jagged.
+Function ShowHeader
+  System::Call 'user32::GetClientRect(p r0, @r1)'
+  System::Call '*$1(i, i, i .r1, i .r2)'
+  System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\sjtu-header.bmp", i 0, i 0, i 0, i ${LR_LOADFROMFILE}) p .r3'
+  System::Call 'gdi32::GetObjectW(p r3, i 24, @r8)'
+  System::Call '*$8(i, i .r8, i .r9)'
+  System::Call 'gdi32::CreateCompatibleDC(p 0) p .r4'
+  System::Call 'gdi32::SelectObject(p r4, p r3) p .r5'
+  System::Call 'gdi32::CreateCompatibleDC(p r4) p .r6'
+  System::Call 'gdi32::CreateCompatibleBitmap(p r4, i r1, i r2) p .r7'
+  StrCpy $HeaderImage $7
+  System::Call 'gdi32::SelectObject(p r6, p r7) p .r7'
+  System::Call 'gdi32::SetStretchBltMode(p r6, i 4)'
+  System::Call 'gdi32::SetBrushOrgEx(p r6, i 0, i 0, p 0)'
+  System::Call 'gdi32::StretchBlt(p r6, i 0, i 0, i r1, i r2, p r4, i 0, i 0, i r8, i r9, i 0xCC0020) i .r1'
+  System::Call 'gdi32::SelectObject(p r6, p r7)'
+  System::Call 'gdi32::SelectObject(p r4, p r5)'
+  System::Call 'gdi32::DeleteDC(p r6)'
+  System::Call 'gdi32::DeleteDC(p r4)'
+  System::Call 'gdi32::DeleteObject(p r3)'
+  ${If} $1 == 0
+    ${NSD_FreeImage} $HeaderImage
+    ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\sjtu-header.bmp" $HeaderImage
+  ${Else}
+    SendMessage $0 ${STM_SETIMAGE} ${IMAGE_BITMAP} $HeaderImage
+  ${EndIf}
+FunctionEnd
+
 ; Native keyboard-accessible controls. The bitmap contains only the static
 ; brand artwork and tagline. The full page covers the normal footer here.
 Function OneClickPage
@@ -80,7 +110,7 @@ Function OneClickPage
   File /oname=$PLUGINSDIR\sjtu-header.bmp "$%NSISCONFDIR%\header.bmp"
   ${NSD_CreateBitmap} 0 0 100% 48% ""
   Pop $0
-  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\sjtu-header.bmp" $HeaderImage
+  Call ShowHeader
 
   ${NSD_CreateButton} 37% 60% 26% 15% "一键安装"
   Pop $0
@@ -107,13 +137,13 @@ FunctionEnd
 
 Function StartInstall
   Pop $0
-  SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
+  ; Let the current control finish its callback before leaving the page.
+  System::Call 'user32::PostMessageW(p $HWNDPARENT, i ${WM_COMMAND}, p 1, p 0)'
 FunctionEnd
 
 Function SelectFolder
-  Pop $0
   StrCpy $ChooseFolder 1
-  SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
+  Call StartInstall
 FunctionEnd
 
 ; Abort in a PRE callback skips just this page, continuing to installation.

@@ -1,10 +1,12 @@
 """Exercise the real NSIS pages on a disposable GitHub Windows desktop."""
+import ctypes
 import os
 from pathlib import Path
 import subprocess
 import time
 
 from pywinauto import Application
+from pywinauto.win32structures import RECT
 
 if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GITHUB_ACTIONS") != "true":
     raise RuntimeError("Use a disposable GitHub-hosted Windows machine")
@@ -30,7 +32,12 @@ def control(**criteria):
 def capture(name):
     window.wait("visible", timeout=15)
     time.sleep(0.4)
-    window.capture_as_image().save(screens / (name + ".png"))
+    # The normal window rectangle includes invisible resize handles. Use
+    # the Desktop Window Manager's visible frame to capture just our app.
+    bounds = RECT()
+    if ctypes.windll.dwmapi.DwmGetWindowAttribute(window.handle, 9, ctypes.byref(bounds), ctypes.sizeof(bounds)):
+        bounds = window.rectangle()
+    window.capture_as_image(rect=bounds).save(screens / (name + ".png"))
     print(name, [item.window_text() for item in window.descendants()
                  if item.is_visible() and item.window_text()])
 
@@ -38,13 +45,13 @@ def capture(name):
 try:
     control(title="一键安装")
     capture("welcome")
-    control(title="更改安装位置").click()
+    control(title="更改安装位置").click_input()
     directory = control(control_id=1019)
     capture("directory")
     if Path(directory.window_text()) != default:
         raise RuntimeError("Directory page does not show the per-user default")
-    control(control_id=3).click()  # Back
-    control(title="一键安装").click()
+    control(control_id=3).click_input()  # Back
+    control(title="一键安装").click_input()
     control(title="创建桌面快捷方式")
     capture("finish")
     if not (default / "sjtu-mcp.exe").is_file():
@@ -52,7 +59,7 @@ try:
     # Do not launch the desktop app at the end of this installer-only test.
     launch = control(class_name="Button", title_re=".*SJTU-MCP.*")
     launch.uncheck()
-    control(control_id=1).click()  # Finish
+    control(control_id=1).click_input()  # Finish
     app.wait_for_process_exit(timeout=20)
     desktop = Path(os.environ["USERPROFILE"]) / "Desktop" / "SJTU-MCP.lnk"
     if not desktop.is_file():
