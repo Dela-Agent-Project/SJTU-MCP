@@ -18,6 +18,10 @@ function compare(a, b) {
   return 0;
 }
 
+export function catalogName(tag) {
+  return `sjtu-mcp-${tag}-tools.json`;
+}
+
 export function packages(tag) {
   const files = targets.map(target => {
     const name = `sjtu-mcp-${tag}-${target}`;
@@ -100,11 +104,29 @@ export async function retention(mode, env, request = fetch) {
       archive.set(version, release.assets);
     }
     const asset = archive.get(version).find(a => a.name === name && a.state === "uploaded");
-    if (!asset?.size || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw new Error(`Unarchived installer: ${name}`);
+    if (!asset?.size || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw new Error(`Unarchived asset: ${name}`);
     return asset;
   }
 
-  const keep = ["SHA256SUMS.txt", "latest.json"];
+  async function verifyArchive(version, name) {
+    const gh = await githubAsset(version, name);
+    if (files.get(name)?.size !== gh.size) throw new Error(`Missing or incomplete file: ${name}`);
+    const body = await file(name);
+    const hash = createHash("sha256").update(new Uint8Array(await body.arrayBuffer())).digest("hex");
+    if ("sha256:" + hash !== gh.digest) throw new Error(`Archive mismatch: ${name}`);
+    return gh;
+  }
+
+  const catalog = catalogName(tag);
+  const summary = latest.catalog;
+  if (summary?.file !== catalog || !Number.isSafeInteger(summary.services) || summary.services < 1 ||
+      !Number.isSafeInteger(summary.tools) || summary.tools < 1) throw new Error("Invalid catalog summary");
+  const archived = await verifyArchive(tag, catalog);
+  if (summary.size !== archived.size || "sha256:" + summary.sha256 !== archived.digest) {
+    throw new Error("Catalog summary does not match the archive");
+  }
+
+  const keep = ["SHA256SUMS.txt", "latest.json", catalog];
   for (const [i, { target, installer, update }] of packages(tag).entries()) {
     keep.push(installer);
     const asset = latest.assets[target];
@@ -126,14 +148,13 @@ export async function retention(mode, env, request = fetch) {
     const version = /^sjtu-mcp-(v[\d.]+)-/.exec(name)?.[1];
     if (!stable.test(version) || compare(version, tag) >= 0) continue;
     const pair = packages(version).find(p => name === p.installer || name === p.update);
-    if (!pair) continue;
-    // MyGo payloads are derived files. Check the corresponding standalone
-    // installer is archived on GitHub even if a previous cleanup was partial.
-    const gh = await githubAsset(version, pair.installer);
-    if (name === pair.installer) {
-      const body = await file(name);
-      const hash = createHash("sha256").update(new Uint8Array(await body.arrayBuffer())).digest("hex");
-      if (entry.size !== gh.size || "sha256:" + hash !== gh.digest) throw new Error(`Archive mismatch: ${name}`);
+    if (!pair && name !== catalogName(version)) continue;
+    if (name === pair?.update) {
+      // MyGo payloads are derived files. Check the corresponding standalone
+      // installer is archived on GitHub even if a previous cleanup was partial.
+      await githubAsset(version, pair.installer);
+    } else {
+      await verifyArchive(version, name);
     }
     keys.push(entry.key);
   }

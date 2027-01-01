@@ -52,7 +52,7 @@ jobs:
           node --check scripts/pack-npm.mjs
           node --check scripts/sjtu-mcp.cjs
           node --check scripts/mygo-updates.mjs
-          node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs
+          node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs scripts/release-catalog.test.mjs
           for f in internal/gui/web/src/*.js internal/gui/web/src/*/*.js; do
             node --check "$f"
           done
