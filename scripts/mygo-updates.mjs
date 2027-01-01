@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const app = "me.changyo.sjtumcp";
-const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
+export const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
 const digest = (bytes) => createHash("sha256").update(bytes).digest();
 const executable = (target) => target.startsWith("windows-") ? "sjtu-mcp.exe" : "sjtu-mcp";
 

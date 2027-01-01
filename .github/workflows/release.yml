@@ -13,22 +13,25 @@ on:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  R2_PREFIX: download/sjtumcp
+  R2_BUCKET: app-locker-release
 
 concurrency:
-  # All versions share the same latest.json.
+  # Serialize publication through the final cache drain and cleanup.
   group: release-sjtu-mcp
   cancel-in-progress: false
 
 jobs:
   release:
     name: Build, upload to R2, and publish release
+    outputs:
+      commit: ${{ steps.checked.outputs.commit }}
     permissions:
       actions: read
       contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      R2_PREFIX: download/sjtumcp
       PUBLIC_BASE_URL: https://sjtumcp.changyo.me
     steps:
       - name: Validate version tag
@@ -45,6 +48,7 @@ jobs:
           persist-credentials: false
 
       - name: Require successful main checks for the tagged commit
+        id: checked
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -66,6 +70,7 @@ jobs:
               *) echo "::error::Main checks did not pass ($result)"; exit 1 ;;
             esac
           done
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -93,7 +98,9 @@ jobs:
 
           const tag = process.env.TAG;
           const version = process.env.VERSION;
-          const base = `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
+          const base = tag.includes('-')
+            ? `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${tag}`
+            : `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
 
           const assets = {};
           const prefix = `sjtu-mcp-${tag}-`;
@@ -146,16 +153,18 @@ jobs:
           retention-days: 7
 
       - name: Install the R2 upload tool
+        if: ${{ !contains(env.TAG, '-') }}
         run: npm install --global wrangler@4.177.0
 
-      - name: Upload artifacts and manifest to Cloudflare R2
+      - name: Publish only the latest stable version to R2
+        if: ${{ !contains(env.TAG, '-') }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '70c8b3c50602125b730046fc0a60b0a6' }}
-          R2_BUCKET: app-locker-release
         run: |
           set -euo pipefail
           : "${CLOUDFLARE_API_TOKEN:?Missing CLOUDFLARE_API_TOKEN secret}"
+          node scripts/r2-retention.mjs preflight
           put_r2() {
             local file="$1"
             local content_type="$2"
@@ -177,17 +186,14 @@ jobs:
             put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
           done
           # Make every signed archive available before publishing any pointer.
-          # Keep the five user downloads separate from the update payloads.
-          if [[ "$TAG" != *-* ]]; then
-            for f in "$RUNNER_TEMP"/updates/*.tar.gz; do
-              put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
-            done
-            for f in "$RUNNER_TEMP"/updates/update-*.json; do
-              put_r2 "$f" "application/json; charset=utf-8" "public, max-age=60"
-            done
-            put_r2 "dist/SHA256SUMS.txt" "text/plain; charset=utf-8" "public, max-age=60"
-            put_r2 "dist/latest.json" "application/json; charset=utf-8" "public, max-age=60"
-          fi
+          for f in "$RUNNER_TEMP"/updates/*.tar.gz; do
+            put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
+          done
+          for f in "$RUNNER_TEMP"/updates/update-*.json; do
+            put_r2 "$f" "application/json; charset=utf-8" "public, max-age=60"
+          done
+          put_r2 "dist/SHA256SUMS.txt" "text/plain; charset=utf-8" "public, max-age=60"
+          put_r2 "dist/latest.json" "application/json; charset=utf-8" "public, max-age=60"
 
       - name: Publish GitHub Release
         env:
@@ -246,3 +252,29 @@ jobs:
           else
             npm publish "$package" --access public --tag "$channel" --provenance
           fi
+
+  retention:
+    name: Retain only current SJTU-MCP packages in R2
+    needs: [release, npm]
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Allow the previous 60-second manifests to expire
+        run: sleep 75
+      - name: Verify GitHub archives and prune older R2 packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '70c8b3c50602125b730046fc0a60b0a6' }}
+        run: node scripts/r2-retention.mjs prune
