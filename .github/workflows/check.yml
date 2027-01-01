@@ -61,17 +61,38 @@ jobs:
         run: go test -count=1 -vet=all ./...
       - name: Exercise signed MyGo installation and rejection with a disposable key
         run: node scripts/test-updates.mjs
+
+  # Only the Windows installer build is needed for the two installation tests.
+  # A failure in an unrelated platform must not hide their results.
+  build_installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Build the Windows installer with the release toolchain
-        if: runner.os == 'Linux'
+        id: build
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nsis
+          version=$(SJTU_MCP_HOME="$RUNNER_TEMP/cli-home" go run ./cmd/sjtu-mcp --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          export version
           node --input-type=module <<'NODE'
           import { buildWindows } from './scripts/mygo-updates.mjs';
-          buildWindows('1.2.3', process.env.RUNNER_TEMP + '/setup-check');
+          buildWindows(process.env.version, process.env.RUNNER_TEMP + '/setup-check');
           NODE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Linux'
         with:
           name: test-windows-installer
           path: ${{ runner.temp }}/setup-check/windows-amd64/*.exe
@@ -79,7 +100,9 @@ jobs:
           retention-days: 1
 
   installer:
-    needs: verify
+    needs: build_installer
+    env:
+      INSTALLER_VERSION: ${{ needs.build_installer.outputs.version }}
     strategy:
       fail-fast: false
       matrix:

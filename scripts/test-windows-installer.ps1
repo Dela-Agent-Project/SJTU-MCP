@@ -6,7 +6,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'A clean, disposable GitHub-hosted Windows runner is required'
 }
 
-$setup = Join-Path $env:RUNNER_TEMP 'setup-check\sjtu-mcp-setup-1.2.3-amd64.exe'
+$version = $env:INSTALLER_VERSION
+$setup = Join-Path $env:RUNNER_TEMP "setup-check\sjtu-mcp-setup-$version-amd64.exe"
 $raw = Join-Path $env:RUNNER_TEMP 'setup-check\sjtu-mcp.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\me.changyo.sjtumcp'
 $default = Join-Path $env:LOCALAPPDATA 'Programs\SJTU-MCP'
@@ -29,7 +30,7 @@ function Invoke-Setup([string]$Folder, [int]$Expected = 0) {
 function Assert-Installed([string]$Folder) {
     $entry = Get-ItemProperty -LiteralPath $key
     $exe = Join-Path $Folder 'sjtu-mcp.exe'
-    if ($entry.InstallLocation -ne $Folder -or $entry.DisplayVersion -ne '1.2.3' -or
+    if ($entry.InstallLocation -ne $Folder -or $entry.DisplayVersion -ne $version -or
         $entry.UninstallString -ne ('"' + $Folder + '\Uninstall.exe"')) { throw 'Incorrect Windows registration' }
     if (!(Test-Path -LiteralPath $menu)) { throw "Missing shortcut $menu" }
     # Read Unicode target paths through the Windows shell, including CJK.
@@ -39,8 +40,8 @@ function Assert-Installed([string]$Folder) {
     if (Test-Path -LiteralPath $desktop) { throw "Silent installation unexpectedly created $desktop" }
     $hash = (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant()
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $hash -or
-        (Get-Content -LiteralPath "$exe.version" -Raw) -cne "v1.2.3 $hash") { throw 'Mismatched update receipt' }
-    if ((& $exe --version) -ne '1.2.3' -or $LASTEXITCODE) { throw 'Installed CLI failed' }
+        (Get-Content -LiteralPath "$exe.version" -Raw) -cne "v$version $hash") { throw 'Mismatched update receipt' }
+    if ((& $exe --version) -ne $version -or $LASTEXITCODE) { throw 'Installed CLI failed' }
     foreach ($launcher in @($exe, $raw)) {
         $command = (& $launcher config --json | ConvertFrom-Json).mcpServers.sjtu.command
         if ($LASTEXITCODE -or $command -ne $exe) { throw "Agent uses $command instead of $exe" }
@@ -82,7 +83,7 @@ Test-Uninstall $custom
 if ((Get-Content -LiteralPath "$custom\keep.txt") -ne 'mine') { throw 'Uninstall removed an unrelated file' }
 
 Write-Host 'Single-file first, then Setup must adopt that exact copy'
-if ((& $raw --version) -ne '1.2.3' -or $LASTEXITCODE -or !(Test-Path -LiteralPath "$default\sjtu-mcp.exe")) {
+if ((& $raw --version) -ne $version -or $LASTEXITCODE -or !(Test-Path -LiteralPath "$default\sjtu-mcp.exe")) {
     throw 'Single-file install failed'
 }
 Invoke-Setup $custom

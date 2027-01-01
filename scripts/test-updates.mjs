@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -75,9 +75,14 @@ try {
   const hash = createHash("sha256").update(readFileSync(next)).digest("hex");
   const receipt = `v1.0.1 ${hash}`;
   function updated() {
-    if (!existsSync(installed)) return false;
-    const path = realpathSync(installed) + ".version";
-    return existsSync(path) && readFileSync(path, "utf8") === receipt;
+    try {
+      return readFileSync(realpathSync(installed) + ".version", "utf8") === receipt;
+    } catch (err) {
+      // The helper can move the old .app between resolving the symlink
+      // and opening the receipt. Only a missing path is safe to retry.
+      if (err.code === "ENOENT") return false;
+      throw err;
+    }
   }
   for (let i = 0; i < 100 && !updated(); i++) await delay(100);
   assert.ok(updated(), "receipt did not follow the executable");

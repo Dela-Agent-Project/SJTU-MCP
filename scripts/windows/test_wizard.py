@@ -14,7 +14,8 @@ if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or os.environ.get("GI
 root = Path(os.environ["RUNNER_TEMP"])
 screens = root / "installer-screens"
 screens.mkdir()
-setup = root / "setup-check" / "sjtu-mcp-setup-1.2.3-amd64.exe"
+version = os.environ["INSTALLER_VERSION"]
+setup = root / "setup-check" / f"sjtu-mcp-setup-{version}-amd64.exe"
 default = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "SJTU-MCP"
 if default.exists():
     raise RuntimeError("Expected a clean Windows user profile")
