@@ -15,8 +15,11 @@ func TestShareCommands(t *testing.T) {
 	}{
 		{"courses --query 微积分", true}, {"materials --course 33 --class 44 --page 3", true}, {"materials --course 33 --unarchived", true},
 		{"courses", false}, {"materials --course 1 --class 4 --unarchived", false}, {"courses --query 数学 --page 2", false}, {"materials --course 0", false},
-		{"download --id 1", true}, {"download --id 1 --points 2", false}, {"download --id 0", false},
-		{"purchase --id 1 --points 0", true}, {"purchase --id 1 --points 3", true}, {"purchase --id 1", false},
+		{"feedback --id 1", true}, {"feedback --id 1 --comment-id 8 --page 2 --json", true},
+		{"feedback --id 1 --comment-id 0", false}, {"feedback --id 0", false}, {"feedback --id 1 --page -1", false},
+		{"download --id 1", true}, {"download --id 1 --output ~/Downloads", true}, {"download --id 1 --points 2", false}, {"download --id 0", false},
+		{"purchase --id 1 --points 0", true}, {"purchase --id 1 --points 3", true}, {"purchase --id 1", true},
+		{"purchase --id 1 --output course", false}, {"feedback --id 1 --points 0", false},
 		{"purchase --id 1 --points -1", false}, {"purchase --id 1 --points 1 --yes", false},
 	} {
 		code, out, stderr := runTestCLI(t, c, strings.Fields("share "+tc.args)...)
