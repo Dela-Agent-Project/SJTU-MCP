@@ -7,6 +7,11 @@ import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
 const tokenEditors = {
+  activity: {
+    openURL: "https://activity.sjtu.edu.cn/",
+    linkText: "打开第二课堂",
+    hint: "仅粘贴本人登录第二课堂后的 IMPSA-Token 值，不含 Bearer 前缀。勿提供 jAccount 密码或 Cookie。",
+  },
   canvas: {
     openURL: "https://oc.sjtu.edu.cn/profile/settings",
     linkText: "打开 Canvas 账号设置",

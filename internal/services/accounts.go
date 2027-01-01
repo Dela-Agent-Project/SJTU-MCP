@@ -108,6 +108,8 @@ func (c *Client) checkToken(ctx context.Context, svc core.Service, token string)
 		return c.CheckCanvas(ctx, token)
 	case core.ServiceJCourse:
 		return c.CheckJCourse(ctx, token)
+	case core.ServiceActivity:
+		return c.checkActivity(ctx, token)
 	}
 	return core.NewFailure(core.ErrUsage)
 }

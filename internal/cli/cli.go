@@ -90,6 +90,7 @@ func HelpText() string {
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
+  activity           按类型、名额查活动和本人报名状态，仅在原页报名。
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -98,7 +99,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / activity / canvas / jcourse / shuiyuan / mail
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
@@ -348,7 +349,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
+	case "activity", "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -529,6 +530,8 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		_, _ = fmt.Fprintln(streams.Stderr, ch.URL)
 	} else if !useStdin {
 		switch target {
+		case core.ServiceActivity:
+			_, _ = fmt.Fprintln(streams.Stderr, "https://activity.sjtu.edu.cn/ 仅粘贴本人登录第二课堂后的 IMPSA-Token 值，不含 Bearer 前缀。勿提供 jAccount 密码或 Cookie。")
 		case core.ServiceCanvas:
 			_, _ = fmt.Fprintln(streams.Stderr, "仅供本人在本机使用。打开 https://oc.sjtu.edu.cn/profile/settings 获取自己的访问令牌。")
 		case core.ServiceJCourse:
@@ -784,6 +787,15 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "activity":
+		return `sjtu-mcp login activity  使用第二课堂站点令牌
+  activity types
+  activity list [--type 类型编号] [--page 页码] [--available] [--query 关键词]
+  activity list --hot [--type 类型编号] [--query 关键词]
+    默认类型 1。只在返回页中筛选名称、地点、主办方或主讲人。
+  activity detail --id 活动编号
+    查看本人报名状态。报名、取消和录取情况请在活动平台核对。
+  --json  输出结构化数据`
 	case "templates":
 		return `sjtu-mcp templates  交大模板与写作资料（无需登录）
   templates search [--category all|campus|undergraduate|graduate|community] [--query 关键词] [--page 页码]
@@ -1082,6 +1094,41 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "activity types", "activity list", "activity detail":
+		list := action == "list"
+		pf, err := parseStrictFlags(rest, map[string]bool{"type": list, "page": list, "query": list, "id": action == "detail"}, map[string]bool{"json": true, "available": list, "hot": list})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		switch action {
+		case "types":
+			data, text, err = svc.ListActivityTypes(ctx, struct{}{})
+		case "list":
+			q := services.ActivityListQuery{Query: pf.values["query"], Available: pf.bools["available"], Hot: pf.bools["hot"]}
+			for k, p := range map[string]**int{"page": &q.Page, "type": &q.Type} {
+				if v, ok := pf.values[k]; ok {
+					id, e := parsePosInt(v)
+					if e != nil {
+						return e
+					}
+					*p = &id
+				}
+			}
+			data, text, err = svc.ListActivities(ctx, q)
+		case "detail":
+			id, e := parsePosInt(pf.values["id"])
+			if e != nil {
+				return e
+			}
+			data, text, err = svc.GetActivity(ctx, services.ActivityQuery{ID: id})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
 	case "guides notes", "guides search", "hpc search", "graduate forms", "templates search":
 		pf, err := parseStrictFlags(rest, map[string]bool{"source": svcName == "guides" && action == "search", "topic": svcName == "hpc", "category": svcName == "graduate" || svcName == "templates" || action == "notes", "query": true, "page": true}, map[string]bool{"json": true})
 		if err != nil || len(pf.positionals) > 0 {

@@ -27,6 +27,7 @@ const (
 	ServiceJCourse  Service = "jcourse"
 	ServiceShuiyuan Service = "shuiyuan"
 	ServiceMail     Service = "mail"
+	ServiceActivity Service = "activity"
 )
 
 // ServiceIDs lists all supported services in display order.
@@ -36,6 +37,7 @@ var ServiceIDs = []Service{
 	ServiceJCourse,
 	ServiceShuiyuan,
 	ServiceMail,
+	ServiceActivity,
 }
 
 // ServiceNames maps service IDs to user-facing Chinese labels.
@@ -45,12 +47,13 @@ var ServiceNames = map[Service]string{
 	ServiceJCourse:  "选课社区",
 	ServiceShuiyuan: "水源社区",
 	ServiceMail:     "交大邮箱",
+	ServiceActivity: "第二课堂",
 }
 
 // UsesToken reports whether the service accepts a single site-specific token.
 func (svc Service) UsesToken() bool {
 	switch svc {
-	case ServiceCanvas, ServiceJCourse:
+	case ServiceCanvas, ServiceJCourse, ServiceActivity:
 		return true
 	}
 	return false
