@@ -87,8 +87,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != 5 {
-		t.Fatalf("expected 5 services in Meta, got %d", len(meta.Services))
+	if len(meta.Services) != 7 {
+		t.Fatalf("expected 7 services in Meta, got %d", len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -424,6 +424,23 @@ func TestAPIOpenExternalAllowlist(t *testing.T) {
 	}
 }
 
+func TestAPILoginMethodScope(t *testing.T) {
+	api := newTestAPI(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("invalid login reached the network")
+		return nil, nil
+	}), "services")
+	for _, id := range []string{"teaching", "activity", "share"} {
+		if _, err := api.LoginToken(t.Context(), id, "manual"); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted manual GUI input: %v", id, err)
+		}
+	}
+	for _, id := range []string{"canvas", "jcourse", "mail", "shuiyuan", "https://example.org/"} {
+		if _, err := api.LoginJAccount(t.Context(), id); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted as jAccount service: %v", id, err)
+		}
+	}
+}
+
 func TestAPITokenLoginAndLogout(t *testing.T) {
 	rt := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host == "oc.sjtu.edu.cn" && req.URL.Path == "/api/v1/users/self/profile" {
@@ -561,7 +578,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 5 && agentRows >= 14 && agentIconsOK {
+					if version != "" && serviceCards == 7 && agentRows >= 14 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -657,6 +674,22 @@ func runLiveWebViewSmoke() error {
 				})()`)
 				if err != nil || shortcutsOK != true {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
+					return
+				}
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','canvas','jcourse'].every(id => {
+					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
+					toggle();
+					const editor = document.querySelector('[data-editor="' + id + '"]');
+					const button = editor.querySelector('[data-ed-action="login-jaccount"]');
+					const token = editor.querySelector('input[type="password"]');
+					const ok = ['canvas','jcourse'].includes(id)
+						? !!token && !button
+						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token;
+					toggle();
+					return ok;
+				})`)
+				if err != nil || loginOK != true {
+					evalErr = fmt.Errorf("unexpected login controls: ok=%v, error=%v", loginOK, err)
 					return
 				}
 				toolsOK, err := win.Page().Eval(`(() => {
@@ -840,7 +873,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 5 || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 7 || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

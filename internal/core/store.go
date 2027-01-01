@@ -662,9 +662,9 @@ func (s *Store) SaveTeachingSession(ctx context.Context, jar *CookieJar) error {
 	return s.savePayload(ctx, ServiceTeaching, payload)
 }
 
-// SaveToken saves a validated Canvas or JCourse token.
+// SaveToken saves a validated site token.
 func (s *Store) SaveToken(ctx context.Context, svc Service, token string) error {
-	if svc != ServiceCanvas && svc != ServiceJCourse {
+	if !svc.UsesToken() {
 		return NewFailure(ErrUsage)
 	}
 	clean, err := ValidateToken(token)

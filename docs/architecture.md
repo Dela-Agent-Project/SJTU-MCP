@@ -30,8 +30,8 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 108 个工具并承载 stdio 传输 |
-| `internal/webview/` | 基于 MyGO 原生临时 WebView 的教务网登录、HTTPS 升级规则、HttpOnly Cookie 过滤与环境诊断 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 115 个工具并承载 stdio 传输 |
+| `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
 
@@ -63,18 +63,25 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 桌面页面加载后按本机偏好启动一次后台检查。`internal/gui/update.go` 通过 [MyGo Updater](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/updates.md) 检查并保留这次的更新对象。页面不能指定安装地址或路径。安装前重新取得安装目录的锁，核对版本记录。MyGo 校验并替换程序和对应的 `.version` 记录，保留上一版供首次启动失败时恢复。macOS 退出后由 MyGo 替换整个包。手动重启由用户触发，运行中的 MCP 进程不受打断。未配置更新的开发版和无法更新的安装仍可查 `latest.json` 并手动下载。
 
-### 2. 原生临时 WebView 完成教务网登录
+### 2. 在独立窗口中使用 jAccount 登录
 
-教学信息服务网没有对个人开放的 OAuth 接口，需要完整走完 jAccount 网页认证并取得包含 `HttpOnly` 在内的受限域 Cookie。过去依赖外部 Playwright / Chrome 既重又脆弱；改成 MyGO 后，登录直接在系统自带的原生 WebView 中完成：
+桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
 
-1. 通过 `mygo.NewEphemeralSession()` 创建完全隔离的临时会话，并标记页面为 `Untrusted`，既不读取用户日常浏览器 Cookie，也禁止外部网页接触任何桌面端 Go RPC 绑定。
-2. 借助 `mygo.CompileContentRules` 注册 `make-https` 规则，并辅以 `OnWillNavigate` 白名单拦截：只允许停留在 `i.sjtu.edu.cn` 与 `jaccount.sjtu.edu.cn`，且在教务网回调跳转 `http://i.sjtu.edu.cn/...` 时在发出明文请求前强制升级为 HTTPS。
-3. 认证成功落回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 的受限域会话 Cookie，立刻在线请求课表接口验证有效、加密落盘，并销毁窗口同时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
-4. 日常查询遇教务网 `901` 会话失效时，底层 `TeachingPost` 利用已存的 jAccount Cookie 静默执行一次单点登录续期并重放原请求；续期失败或发生跨域跳转即中止，不陷入循环。
+教务网通过 `make-https` 规则和 `OnWillNavigate` 把 `http://i.sjtu.edu.cn/` 回调升级为 HTTPS。返回教务网后，通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie，验证课表访问权限后加密保存。日常查询遇到 `901` 时，`TeachingPost` 会使用教务网会话中的 jAccount Cookie 尝试续期一次。
+
+第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
 
 **研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
 
-其他四项服务保持各自独立鉴权。Canvas 与选课社区走个人令牌在线校验。水源社区采用一次性 RSA-2048 OAEP（SHA-1）密钥协商且仅申请只读权限。交大邮箱通过强制 TLS 校验的只读 IMAP（`EXAMINE`）在线查询，不改变已读状态。
+第二课堂使用独立站点令牌，登录只拿 `profile` 的 ID 核验会话。服务端可能在 HTTP 200 中返回业务码 401。普通列表的总数在顶层，热门列表用 `activity_id`，详情拆成 `base_info` 和 `sign_up_info`。只发送固定站点的 GET 请求，不返回联系人、报名表或跳转报名链接。参考 [Dela 接口记录](https://github.com/Chang-Yo/Dela/wiki/Activity) 和 [思源极客的第二课堂实现](https://github.com/SJTU-Geek/sjtu-mcp-contrib/blob/main/scripts/sjtu_activity.py)。
+
+传承交大只向 `api-v2.share.dyweb.sjtu.cn` 发送独立的 `Auth` 头，登录校验用资料类型。课程搜索使用 `prompt/course`，资料按 `material` 的 `classes` 和 `unarchived` 展开。部分已归档资料的课程、班级编号与当前分组不同，筛选和链接沿用[传承交大课程页](https://share.dyweb.sjtu.cn/)的课程编号和外层班级编号。先过滤网站隐藏的资料，再去重、计数和分页，因此可见数量可能与搜索页标注不同。见 [Dela 的接口实测](https://github.com/Chang-Yo/Dela/wiki/Share) 和 [传承交大 MCP](https://github.com/Flagwill/SJTU_SHARE_MCP)。
+
+课程清单的 `has_purchased` 在兑换后仍可能为假。遇到这种情况，用最近 6 条兑换记录补全当前页的已兑换标记。其余条目的状态留空。兑换和下载都用 `material/get` 核实当前账号是否已拥有该资料，各自通过 [MCP 确认表单](https://modelcontextprotocol.io/specification/latest/client/elicitation) 或交互式终端确认。表单由客户端代为传递，需信任客户端。
+
+站点的 `material/purchase` 通过 GET 扣分。兑换前复核标价，使用独立 HTTP/1.1 连接提交一次，随后核对资料详情。下载工具只处理已拥有的资料，向 `material/download` 请求临时地址，再向 `s3.jcloud.sjtu.edu.cn` 发起不带登录信息的 HTTPS 请求。签名地址不会返回给客户端。
+
+其他服务保持各自独立鉴权。Canvas 与选课社区走个人令牌在线校验。水源社区采用一次性 RSA-2048 OAEP（SHA-1）密钥协商且仅申请只读权限。交大邮箱通过强制 TLS 校验的只读 IMAP（`EXAMINE`）在线查询，不改变已读状态。
 
 邮箱计数和查信共用 [IMAP SEARCH](https://www.rfc-editor.org/rfc/rfc9051#section-6.4.4) 条件。`flagged` 表示星标，`unread` 排除已读，所有条件同时生效，排除标记为已删除的信件。收件日期含起点、不含终点。条件会发往交大邮箱服务器，`query` 由服务器查邮件头与正文。`count_sjtu_mail` 只统计服务器返回的匹配编号，不请求信件摘要、正文或附件，只输出 `total`。
 
@@ -228,6 +235,6 @@ R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 18 个
 
 ## 刻意保持的边界
 
-- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，Canvas 课件上限 100 MiB，个人日历导出单文件上限 8 MiB。均先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
+- **下载范围**。邮件附件和培养方案单文件上限 50 MiB，Canvas 课件和传承交大资料上限 100 MiB，个人日历导出单文件上限 8 MiB。均先写临时文件，再用硬链接创建最终文件，避免覆盖同名文件。培养方案只接受当前查询页列出的附件，根据内容识别 PDF 或 DOCX，调用方不能指定下载网址或本地路径。
 - **请求去向**。本机直接向对应的学校站点或社区内容提供方发起请求。SJTU MCP 没有代用户查询校园数据的中转服务器。
 - **实时查询**。不在磁盘缓存课表、成绩或邮件正文。教务工具只返回所需字段。GPA 工具先读取学校的默认统计规则，收到统计成功的确认后再读取个人结果。

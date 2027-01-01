@@ -16,7 +16,7 @@ type ServiceState struct {
 	Message string           `json:"message"`
 }
 
-// StatusSummary aggregates live status across all five services.
+// StatusSummary aggregates live status across all account services.
 type StatusSummary struct {
 	State    string         `json:"state"`
 	Services []ServiceState `json:"services"`
@@ -28,14 +28,6 @@ func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceStat
 	switch svc {
 	case core.ServiceTeaching:
 		_, err = c.FetchTimetable(ctx, TimetableQuery{})
-	case core.ServiceCanvas:
-		_, err = core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(tok, _ string) (struct{}, error) {
-			return struct{}{}, c.CheckCanvas(ctx, tok)
-		})
-	case core.ServiceJCourse:
-		_, err = core.WithCredential(ctx, c.Store, core.ServiceJCourse, core.ValidateToken, func(key, _ string) (struct{}, error) {
-			return struct{}{}, c.CheckJCourse(ctx, key)
-		})
 	case core.ServiceShuiyuan:
 		_, err = core.WithCredential(ctx, c.Store, core.ServiceShuiyuan, core.ValidateShuiyuan, func(auth core.ShuiyuanCredential, _ string) (struct{}, error) {
 			return struct{}{}, c.CheckShuiyuan(ctx, auth)
@@ -45,7 +37,13 @@ func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceStat
 			return struct{}{}, c.CheckMail(ctx, cred)
 		})
 	default:
-		err = core.NewFailure(core.ErrUsage)
+		if !svc.UsesToken() {
+			err = core.NewFailure(core.ErrUsage)
+			break
+		}
+		_, err = core.WithCredential(ctx, c.Store, svc, core.ValidateToken, func(token, _ string) (struct{}, error) {
+			return struct{}{}, c.checkToken(ctx, svc, token)
+		})
 	}
 	if err == nil {
 		return ServiceState{ID: svc, State: "connected", Message: "已连接"}
@@ -57,7 +55,7 @@ func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceStat
 	return ServiceState{ID: svc, State: "unavailable", Code: f.Code, Message: "暂时无法验证。" + f.Message}
 }
 
-// CheckAllServices checks all five services concurrently and computes an aggregate state.
+// CheckAllServices checks all account services concurrently and computes an aggregate state.
 func (c *Client) CheckAllServices(ctx context.Context) StatusSummary {
 	results := make([]ServiceState, len(core.ServiceIDs))
 	var wg sync.WaitGroup
@@ -104,9 +102,23 @@ func FormatStatusLines(items []ServiceState) string {
 	return strings.Join(lines, "\n")
 }
 
-// LoginToken verifies a Canvas or JCourse token online before saving it.
+func (c *Client) checkToken(ctx context.Context, svc core.Service, token string) error {
+	switch svc {
+	case core.ServiceCanvas:
+		return c.CheckCanvas(ctx, token)
+	case core.ServiceJCourse:
+		return c.CheckJCourse(ctx, token)
+	case core.ServiceShare:
+		return c.checkShare(ctx, token)
+	case core.ServiceActivity:
+		return c.checkActivity(ctx, token)
+	}
+	return core.NewFailure(core.ErrUsage)
+}
+
+// LoginToken verifies a site-specific token online before saving it.
 func (c *Client) LoginToken(ctx context.Context, svc core.Service, token string) error {
-	if svc != core.ServiceCanvas && svc != core.ServiceJCourse {
+	if !svc.UsesToken() {
 		return core.NewFailure(core.ErrUsage)
 	}
 	if err := c.Store.CheckDirectory(); err != nil {
@@ -119,20 +131,11 @@ func (c *Client) LoginToken(ctx context.Context, svc core.Service, token string)
 	if err != nil {
 		return err
 	}
-	if svc == core.ServiceCanvas {
-		if err := c.CheckCanvas(ctx, clean); err != nil {
-			if core.IsFailureCode(err, core.ErrExpired) {
-				return core.NewFailure(core.ErrExpired, svc)
-			}
-			return err
+	if err := c.checkToken(ctx, svc, clean); err != nil {
+		if core.IsFailureCode(err, core.ErrExpired) {
+			return core.NewFailure(core.ErrExpired, svc)
 		}
-	} else {
-		if err := c.CheckJCourse(ctx, clean); err != nil {
-			if core.IsFailureCode(err, core.ErrExpired) {
-				return core.NewFailure(core.ErrExpired, svc)
-			}
-			return err
-		}
+		return err
 	}
 	return c.Store.SaveToken(ctx, svc, clean)
 }
