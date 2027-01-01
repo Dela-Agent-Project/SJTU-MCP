@@ -24,7 +24,7 @@ type IO struct {
 	Stdout        io.Writer
 	Stderr        io.Writer
 	IsTTY         func() bool
-	TeachingLogin func(ctx context.Context, svc *services.Client, onStep func(string, bool)) error
+	JAccountLogin func(ctx context.Context, svc *services.Client, target core.Service, onStep func(string, bool)) error
 }
 
 func (ioCfg *IO) defaults() IO {
@@ -32,7 +32,7 @@ func (ioCfg *IO) defaults() IO {
 		Stdin:         os.Stdin,
 		Stdout:        os.Stdout,
 		Stderr:        os.Stderr,
-		TeachingLogin: webview.LoginTeachingStandalone,
+		JAccountLogin: webview.LoginStandalone,
 	}
 	if ioCfg != nil {
 		if ioCfg.Stdin != nil {
@@ -47,8 +47,8 @@ func (ioCfg *IO) defaults() IO {
 		if ioCfg.IsTTY != nil {
 			out.IsTTY = ioCfg.IsTTY
 		}
-		if ioCfg.TeachingLogin != nil {
-			out.TeachingLogin = ioCfg.TeachingLogin
+		if ioCfg.JAccountLogin != nil {
+			out.JAccountLogin = ioCfg.JAccountLogin
 		}
 	}
 	if out.IsTTY == nil {
@@ -86,12 +86,12 @@ func HelpText() string {
   it                 查交大信息服务指南和常见问题（无需登录）
   hpc                检索交我算超算平台用户手册（无需登录）
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
-  login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
+  login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
-  share              搜索课程、班级资料和未归档资料，查看标价和本人兑换状态。
+  share              查询传承交大资料，分别确认单份资料的兑换和下载
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -492,24 +492,38 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 			return core.NewFailure(core.ErrUsage)
 		}
 	}
-	if target == core.ServiceTeaching {
-		if pf.bools["stdin"] {
-			return core.NewFailure(core.ErrUsage)
+	if pf.bools["help"] {
+		h := HelpText()
+		if target == core.ServiceActivity || target == core.ServiceShare {
+			h = serviceHelpText(string(target))
 		}
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	}
+	useStdin := pf.bools["stdin"]
+	if useStdin && target == core.ServiceTeaching {
+		return core.NewFailure(core.ErrUsage)
+	}
+	connected := func() error {
+		if target == core.ServiceTeaching {
+			return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected"}, "已连接教学信息服务网。\n试试 sjtu-mcp timetable --today")
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
+			fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+	}
+	if !useStdin && webview.SupportsJAccount(target) {
 		if !pf.bools["json"] {
 			_, _ = fmt.Fprintln(streams.Stderr, "正在打开系统原生 WebView 窗口。请仅在学校官方页面输入 jAccount 凭据。")
 		}
-		if err := streams.TeachingLogin(ctx, svc, func(step string, _ bool) {
+		if err := streams.JAccountLogin(ctx, svc, target, func(step string, _ bool) {
 			if !pf.bools["json"] {
 				_, _ = fmt.Fprintln(streams.Stderr, step)
 			}
 		}); err != nil {
 			return err
 		}
-		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected"}, "已连接教学信息服务网。\n试试 sjtu-mcp timetable --today")
+		return connected()
 	}
 
-	useStdin := pf.bools["stdin"]
 	isTTY := streams.IsTTY()
 	if isTTY == useStdin {
 		return core.NewFailure(core.ErrTerminal)
@@ -532,10 +546,6 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		_, _ = fmt.Fprintln(streams.Stderr, ch.URL)
 	} else if !useStdin {
 		switch target {
-		case core.ServiceActivity:
-			_, _ = fmt.Fprintln(streams.Stderr, "https://activity.sjtu.edu.cn/ 仅粘贴本人登录第二课堂后的 IMPSA-Token 值，不含 Bearer 前缀。勿提供 jAccount 密码或 Cookie。")
-		case core.ServiceShare:
-			_, _ = fmt.Fprintln(streams.Stderr, "https://share.dyweb.sjtu.cn/ 只输入本人登录传承交大后的站点 token 值，勿使用 jAccount 密码或其他站点的令牌。")
 		case core.ServiceCanvas:
 			_, _ = fmt.Fprintln(streams.Stderr, "仅供本人在本机使用。打开 https://oc.sjtu.edu.cn/profile/settings 获取自己的访问令牌。")
 		case core.ServiceJCourse:
@@ -600,8 +610,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	if err != nil {
 		return err
 	}
-	return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
-		fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+	return connected()
 }
 
 func readExactLines(r io.Reader, expected int) ([]string, error) {
@@ -793,14 +802,18 @@ func parsePosInt(v string) (int, error) {
 func serviceHelpText(svcName string) string {
 	switch svcName {
 	case "share":
-		return `sjtu-mcp login share  连接传承交大
+		return `sjtu-mcp login share  在独立窗口使用 jAccount 登录传承交大
   share courses --query 课名或课号
     关键词会发往传承交大。课程编号与其他站点不同。
   share materials --course 课程编号 [--query 关键词] [--class 班级编号 | --unarchived] [--page 页码]
-    按教师、资料名或类型在本机筛选，不兑换或下载资料。
+    查看资料编号、标价和本人兑换状态。
+  share purchase --id 资料编号 --points 清单标价
+    在交互式终端核对后兑换一份资料，积分通常不可退。免费也须指定 --points 0。
+  share download --id 资料编号
+    确认保存位置后下载已拥有的资料，不会自动兑换或扣分。
   --json  输出结构化数据`
 	case "activity":
-		return `sjtu-mcp login activity  使用第二课堂站点令牌
+		return `sjtu-mcp login activity  在独立窗口使用 jAccount 登录第二课堂
   activity types
   activity list [--type 类型编号] [--page 页码] [--available] [--query 关键词]
   activity list --hot [--type 类型编号] [--query 关键词]
@@ -1107,6 +1120,44 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "share purchase", "share download":
+		purchase := action == "purchase"
+		pf, err := parseStrictFlags(rest, map[string]bool{"id": true, "points": purchase}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) != 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		id, err := parsePosInt(pf.values["id"])
+		if err != nil {
+			return err
+		}
+		confirm := func(message string) error {
+			if !streams.IsTTY() {
+				return &core.Failure{Code: core.ErrTerminal, Message: "请在本机交互式终端确认本次操作。"}
+			}
+			if _, err := fmt.Fprint(streams.Stderr, message, "\n输入 YES 确认，其他输入取消。 "); err != nil {
+				return core.NewFailure(core.ErrInterrupted)
+			}
+			answer, err := bufio.NewReader(io.LimitReader(streams.Stdin, 32)).ReadString('\n')
+			if err != nil || strings.TrimSpace(answer) != "YES" {
+				return &core.Failure{Code: core.ErrCancelled, Message: "已取消本次操作，未兑换、未下载。"}
+			}
+			return nil
+		}
+		var data any
+		var text string
+		if purchase {
+			points, parseErr := strconv.Atoi(pf.values["points"])
+			if parseErr != nil || !digitsOnly.MatchString(pf.values["points"]) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			data, text, err = svc.PurchaseShareMaterial(ctx, services.SharePurchaseQuery{ID: id, ExpectedPoints: &points}, confirm)
+		} else {
+			data, text, err = svc.DownloadShareMaterial(ctx, services.ShareDownloadQuery{ID: id}, confirm)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "share courses", "share materials":
 		materials := action == "materials"
 		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "course": materials, "page": materials, "class": materials}, map[string]bool{"json": true, "unarchived": materials})

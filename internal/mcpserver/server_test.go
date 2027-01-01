@@ -87,16 +87,17 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 113 {
-		t.Fatalf("expected 113 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 115 {
+		t.Fatalf("expected 115 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
-		wantReadOnly := tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
+		purchase := tool.Name == "purchase_sjtu_share_material"
+		wantReadOnly := !purchase && tool.Name != "download_sjtu_share_material" && tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
 			t.Fatalf("tool %s readOnlyHint mismatch: %+v", tool.Name, tool.Annotations)
 		}
-		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint {
-			t.Fatalf("tool %s destructiveHint should be false", tool.Name)
+		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != purchase {
+			t.Fatalf("tool %s destructiveHint should be %v", tool.Name, purchase)
 		}
 	}
 
@@ -190,6 +191,10 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		{"search_sjtu_share_courses", map[string]any{"query": "高等数学"}, "login share"},
 		{"list_sjtu_share_materials", map[string]any{"course": 101}, "login share"},
 		{"list_sjtu_share_materials", map[string]any{"course": 1, "class": 2, "unarchived": true}, "参数无效"},
+		{"purchase_sjtu_share_material", map[string]any{"id": 1, "expectedPoints": 0}, "login share"},
+		{"purchase_sjtu_share_material", map[string]any{"id": 1, "expectedPoints": -1}, "参数无效"},
+		{"download_sjtu_share_material", map[string]any{"id": 1}, "login share"},
+		{"download_sjtu_share_material", map[string]any{"id": 0}, "参数无效"},
 		{"list_canvas_courses", map[string]any{}, "login canvas"},
 		{"get_canvas_syllabus", map[string]any{"course": 8}, "login canvas"},
 		{"list_canvas_assignment_groups", map[string]any{"course": 8}, "login canvas"},

@@ -11,7 +11,8 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
-const shareOrigin = "https://share.dyweb.sjtu.cn"
+// ShareOrigin is the website that completes jAccount login. The API is separate.
+const ShareOrigin = "https://share.dyweb.sjtu.cn"
 const shareAPI = "https://api-v2.share.dyweb.sjtu.cn/api/v1/"
 
 // Share uses its own Auth header. A redirect must never receive this token.
@@ -42,7 +43,11 @@ func (c *Client) shareGet(ctx context.Context, token, path string, params url.Va
 	case 429:
 		return core.NewFailure(core.ErrRateLimit)
 	}
-	if !env.Success || env.Code != 200 || string(env.Data) == "null" || json.Unmarshal(env.Data, dest) != nil {
+	if !env.Success || env.Code != 200 {
+		return core.NewFailure(core.ErrResponse)
+	}
+	// A successful purchase may return no data. Its caller rechecks ownership.
+	if dest != nil && (string(env.Data) == "null" || json.Unmarshal(env.Data, dest) != nil) {
 		return core.NewFailure(core.ErrResponse)
 	}
 	return nil
@@ -95,7 +100,7 @@ func (c *Client) SearchShareCourses(ctx context.Context, q ShareCourseQuery) (*S
 		}
 		result := &ShareCourses{Items: []ShareCourse{}, PossiblyTruncated: len(rows) >= 50}
 		for _, r := range rows[:min(len(rows), 50)] {
-			item := ShareCourse{ID: r.ID, Name: CleanField(r.Name), Code: CleanField(r.Code), ReportedCount: r.Count, Deprecated: r.Deprecated, URL: fmt.Sprintf("%s/course/%d", shareOrigin, r.ID)}
+			item := ShareCourse{ID: r.ID, Name: CleanField(r.Name), Code: CleanField(r.Code), ReportedCount: r.Count, Deprecated: r.Deprecated, URL: fmt.Sprintf("%s/course/%d", ShareOrigin, r.ID)}
 			if item.ID <= 0 || item.Name == "" || r.Count != nil && *r.Count < 0 {
 				return nil, core.NewFailure(core.ErrResponse)
 			}
@@ -157,10 +162,28 @@ type rawShareMaterial struct {
 	Type     struct {
 		Name string `json:"name"`
 	} `json:"material_type"`
-	Points    *int   `json:"points"`
-	Size      *int64 `json:"size"`
-	Purchased *bool  `json:"has_purchased"`
-	Mine      *bool  `json:"is_mine"`
+	Points    *int            `json:"points"`
+	Size      *int64          `json:"size"`
+	Purchased *bool           `json:"has_purchased"`
+	Mine      *bool           `json:"is_mine"`
+	Block     json.RawMessage `json:"block"`
+	Blocked   json.RawMessage `json:"blocked"`
+	IsBlocked json.RawMessage `json:"is_blocked"`
+}
+
+// Match the course page's first non-null flag. The live API uses 0 and 1.
+func (m *rawShareMaterial) hidden() bool {
+	for _, flag := range [...]json.RawMessage{m.Block, m.Blocked, m.IsBlocked} {
+		switch string(flag) {
+		case "", "null":
+			continue
+		case "0", "false":
+			return false
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 type shareGroup struct {
@@ -169,6 +192,41 @@ type shareGroup struct {
 		Name string `json:"name"`
 	} `json:"teacher"`
 	Materials []rawShareMaterial `json:"materials"`
+}
+
+// The course endpoint may return false even after a successful purchase.
+// Only report confirmed ownership. One recent history page covers new purchases
+// without fetching the details of every item on the course page.
+func (c *Client) markRecentSharePurchases(ctx context.Context, token string, items []ShareMaterial) {
+	needHistory := false
+	for i := range items {
+		if items[i].Purchased != nil && !*items[i].Purchased {
+			items[i].Purchased = nil
+			needHistory = true
+		}
+	}
+	if !needHistory {
+		return
+	}
+	var recent struct {
+		Records []struct {
+			MaterialID int `json:"material_id"`
+			Material   struct {
+				ID int `json:"id"`
+			} `json:"material"`
+		} `json:"records"`
+	}
+	if err := c.shareGet(ctx, token, "user/materials/purchase", url.Values{"page": {"1"}, "page_size": {"6"}}, &recent); err != nil {
+		return
+	}
+	for i := range items {
+		for _, r := range recent.Records {
+			if items[i].ID == r.MaterialID || items[i].ID == r.Material.ID {
+				items[i].Purchased = new(true)
+				break
+			}
+		}
+	}
 }
 
 func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) (*ShareMaterials, string, error) {
@@ -208,7 +266,16 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 			}
 			teacher := CleanField(group.Teacher.Name)
 			for _, m := range group.Materials {
-				if m.ID <= 0 || m.CourseID != 0 && m.CourseID != q.Course || m.ClassID != 0 && group.ID != 0 && group.ID != m.ClassID || m.Points != nil && *m.Points < 0 || m.Size != nil && *m.Size < 0 {
+				if m.hidden() {
+					continue
+				}
+				// The course page groups older uploads under its current classes.
+				// A row can retain different course/class IDs. Use the page and
+				// group for links and filters. Unarchived rows have no such group.
+				if group.ID == 0 && m.CourseID != 0 && m.CourseID != q.Course {
+					return nil, core.NewFailure(core.ErrResponse)
+				}
+				if m.ID <= 0 || m.CourseID < 0 || m.ClassID < 0 || m.Points != nil && *m.Points < 0 || m.Size != nil && *m.Size < 0 {
 					return nil, core.NewFailure(core.ErrResponse)
 				}
 				item := ShareMaterial{ID: m.ID, Name: CleanField(m.Name), Class: group.ID, Teacher: teacher, Type: CleanField(m.Type.Name), Points: m.Points, Bytes: m.Size, Purchased: m.Purchased, Mine: m.Mine}
@@ -223,7 +290,7 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 				if result.Total <= (page-1)*size || result.Total > page*size {
 					continue
 				}
-				path := fmt.Sprintf("%s/course/%d", shareOrigin, q.Course)
+				path := fmt.Sprintf("%s/course/%d", ShareOrigin, q.Course)
 				if group.ID > 0 {
 					path += fmt.Sprintf("/class/%d", group.ID)
 				}
@@ -234,6 +301,7 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 		if result.Total > page*size {
 			result.NextPage = new(page + 1)
 		}
+		c.markRecentSharePurchases(ctx, token, result.Items)
 		return result, nil
 	})
 	if err != nil {
@@ -255,5 +323,5 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 		}
 		return fmt.Sprintf("#%d %s  %s  %s  %s\n%s", item.ID, item.Name, item.Type, bucket, price, item.URL)
 	})
-	return out, fmt.Sprintf("传承交大 · 本次匹配 %d 份。仅列资料，兑换可能消耗积分，请在原页确认。\n%s", out.Total, text), nil
+	return out, fmt.Sprintf("传承交大 · 本次匹配 %d 份。兑换可能消耗积分，下载需单独确认。\n%s", out.Total, text), nil
 }

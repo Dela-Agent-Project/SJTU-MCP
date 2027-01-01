@@ -1,13 +1,32 @@
 package webview
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
+
+const activityCookie = "IMPSA-Token"
+
+// The site's cookie library percent-encodes values. Keep literal '+' signs
+// and reject parent-domain cookies even if the browser would send them.
+func activityToken(cookies []mygo.Cookie, now time.Time) string {
+	for _, c := range cookies {
+		if c.Name != activityCookie || "https://"+strings.TrimPrefix(c.Domain, ".") != services.ActivityOrigin ||
+			(!c.Expires.IsZero() && !c.Expires.After(now)) {
+			continue
+		}
+		if token, err := url.PathUnescape(c.Value); err == nil && token != "" {
+			return token
+		}
+	}
+	return ""
+}
 
 // FilterSchoolCookies converts MyGO WebView cookies into a scoped core.CookieJar,
 // retaining only non-expired cookies for i.sjtu.edu.cn, jaccount.sjtu.edu.cn, or .sjtu.edu.cn.

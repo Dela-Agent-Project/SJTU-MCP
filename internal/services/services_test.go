@@ -54,6 +54,41 @@ func (f *fakeRing) Delete(s, k string) error {
 	return nil
 }
 
+func TestSiteLoginKeepsPreviousCredentialOnFailureOrCancel(t *testing.T) {
+	for _, id := range []core.Service{core.ServiceActivity, core.ServiceShare} {
+		c := NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()})
+		if err := c.Store.SaveToken(t.Context(), id, "previous"); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		c.HTTP = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Header.Get("Auth") == "invalid" || r.Header.Get("Authorization") == "Bearer invalid" {
+				return jsonResp(401, `{}`), nil
+			}
+			// Simulate closing the login window during the online check.
+			cancel()
+			if id == core.ServiceActivity {
+				return jsonResp(200, `{"code":200,"data":{"id":1}}`), nil
+			}
+			return jsonResp(200, `{"code":200,"success":true,"data":[{"id":1}]}`), nil
+		})}
+		if err := c.LoginToken(ctx, id, "invalid"); !core.IsFailureCode(err, core.ErrExpired) {
+			t.Fatalf("%s: expected rejection, got %v", id, err)
+		}
+		err := c.LoginToken(ctx, id, "replacement")
+		cancel()
+		if err == nil {
+			t.Fatalf("%s: login completed after cancellation", id)
+		}
+		kept, err := core.WithCredential(t.Context(), c.Store, id, core.ValidateToken, func(value, _ string) (bool, error) {
+			return value == "previous", nil
+		})
+		if err != nil || !kept {
+			t.Fatalf("%s: previous credential lost, err=%v", id, err)
+		}
+	}
+}
+
 func TestDirectorySearchNFKC(t *testing.T) {
 	for _, q := range []string{"作业", " CaNvAs ", "Ｃａｎｖａｓ 作业"} {
 		res := SearchDirectory(q)

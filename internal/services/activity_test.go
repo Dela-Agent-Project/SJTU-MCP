@@ -55,7 +55,7 @@ func TestSecondClassroomWorkflow(t *testing.T) {
 		t.Fatal(types, txt, err)
 	}
 	page, msg, err := c.ListActivities(ctx, ActivityListQuery{Type: new(3), Page: new(2), Available: true, Query: "东上"})
-	if err != nil || len(page.Items) != 1 || *page.SourceTotal != 48 || *page.NextPage != 3 || page.Items[0].URL != activitySite+"/activity/detail/NyAg" || page.Items[0].SignedUp != nil || !strings.Contains(msg, "方式未明") {
+	if err != nil || len(page.Items) != 1 || *page.SourceTotal != 48 || *page.NextPage != 3 || page.Items[0].URL != ActivityOrigin+"/activity/detail/NyAg" || page.Items[0].SignedUp != nil || !strings.Contains(msg, "方式未明") {
 		t.Fatal(page, msg, err)
 	}
 	hot, _, err := c.ListActivities(ctx, ActivityListQuery{Hot: true})

@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 115 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -30,8 +30,8 @@ SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
-| **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 第二课堂站点令牌 |
-| **传承交大** `share` | 搜索课程、查看往年资料清单、积分标价和本人兑换状态 | 传承交大站点令牌 |
+| **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
+| **传承交大** `share` | 搜索课程、查看往年资料和标价、用积分兑换单份资料、下载已拥有的资料 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 <details>
@@ -125,7 +125,7 @@ SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 <details>
 <summary>第二课堂的活动、名额和报名状态</summary>
 
-在本机运行 `sjtu-mcp login activity`，或在桌面端「第二课堂」里输入本人[活动平台](https://activity.sjtu.edu.cn/)的站点令牌。可在本人登录的浏览器开发者工具中核对本站存储的 `IMPSA-Token`，只输入值。令牌相当于登录凭据，勿发给助手或放进命令参数。过期后需重新登录。
+在桌面端「第二课堂」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login activity`。[活动平台](https://activity.sjtu.edu.cn/)会在独立窗口中引导你完成学校认证。验证通过后窗口自动关闭，运行 `sjtu-mcp activity types` 可以查看活动类型。
 
 先用 `list_sjtu_activity_types` 查类型，再把编号作为 `type` 传给 `list_sjtu_activities`。默认只查类型 1。用 `available=true` 筛出平台显示可报名且有名额的活动，或单独用 `hot=true` 查热门。关键词只在本机筛选当前页。按活动编号用 `get_sjtu_activity` 查本人是否已报名，报名和录取请在原页核对。
 
@@ -134,9 +134,13 @@ SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 <details>
 <summary>传承交大的往年资料</summary>
 
-在本机运行 `sjtu-mcp login share`，或在桌面端「传承交大」里输入本人[传承交大](https://share.dyweb.sjtu.cn/)的站点令牌。登录后可在该站浏览器开发者工具的本地存储里核对 `token`。只在本机登录框输入值，勿发送给助手。
+在桌面端「传承交大」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login share`。在[传承交大](https://share.dyweb.sjtu.cn/)页面选择「使用 jAccount 登录」，按提示完成认证。验证通过后窗口自动关闭，运行 `sjtu-mcp share courses --query 高等数学` 可以搜索课程。
 
-用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。同学上传的资料可能过时。请在原站核对版权和积分，工具不兑换、不下载。
+用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。
+
+选中一份资料后，用 `purchase_sjtu_share_material` 传入资料编号 `id` 和标价 `expectedPoints`。确认时会显示名称、积分和后续下载目录。积分通常无法退回。已拥有的资料可直接用 `download_sjtu_share_material` 传入 `id`，核对完整保存路径后下载。即使清单缺少“已兑换”标记，下载工具也会核对资料详情。下载不会自动兑换。
+
+这两个工具分别通过客户端弹出确认表单。只连接可信的客户端，因为客户端可以代答。客户端不支持确认表单时，可在交互式终端运行下方的命令。
 
 </details>
 
@@ -238,7 +242,7 @@ SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大也支持登录后查询。学生社区内容请与学校通知对照。
 
-工具支持查询、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
+工具支持查询、传承交大单份资料兑换、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
 
 ---
 
@@ -323,7 +327,7 @@ sjtu-mcp config                       # 打印指向本机安装路径的 MCP JS
 sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与原生 WebView 状态
 
 # 登录、状态与退出
-sjtu-mcp login [服务]                  # 默认教务网，可选 canvas / jcourse / shuiyuan / mail
+sjtu-mcp login [服务]                  # 默认教务网，可选 activity / share / canvas / jcourse / shuiyuan / mail
 sjtu-mcp status [服务]                 # 在线检查各服务连接状态（支持 --json）
 sjtu-mcp logout [服务]                 # 清除单项或全部本机凭据（水源远端撤销加 --revoke）
 
@@ -444,12 +448,14 @@ sjtu-mcp activity list --type 1 --available
 sjtu-mcp activity detail --id 123
 sjtu-mcp share courses --query 高等数学
 sjtu-mcp share materials --course 123 --query 试卷
+sjtu-mcp share purchase --id 资料编号 --points 清单标价   # 确认后可能扣分
+sjtu-mcp share download --id 资料编号                    # 下载已拥有的资料
 sjtu-mcp mail count --unread --flagged  # 只返回同时未读和星标的邮件数量
 sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果；非教务网服务在脚本场景下可通过 `login <服务> --stdin` 从标准输入读入凭据。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
 
 ---
 
@@ -459,6 +465,7 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
+- **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。文件明文放在 `~/.sjtu-mcp/downloads/`，程序不会自动打开或解压。请核对上传来源和使用权限。
 - **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
@@ -478,8 +485,8 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 113 个 stdio 工具
-├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 115 个 stdio 工具
+├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
 ```

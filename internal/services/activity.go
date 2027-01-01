@@ -13,12 +13,13 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
-const activitySite = "https://activity.sjtu.edu.cn"
+// ActivityOrigin serves both the official login page and the activity API.
+const ActivityOrigin = "https://activity.sjtu.edu.cn"
 
 // The API reports authentication failures inside HTTP 200, with data="".
 // Decode only the fields needed by this call, after checking the business code.
 func (c *Client) activityGet(ctx context.Context, token, path string, params url.Values, dest any) (*int, error) {
-	u, _ := url.Parse(activitySite + "/api/v1/" + path)
+	u, _ := url.Parse(ActivityOrigin + "/api/v1/" + path)
 	u.RawQuery = params.Encode()
 	client := core.NewManualHTTPClient()
 	client.Transport = c.httpClient().Transport
@@ -186,7 +187,7 @@ func (r activityRecord) project() (Activity, error) {
 	// The web app pads decimal ids with spaces before encoding them.
 	id := strconv.Itoa(a.ID)
 	id += strings.Repeat(" ", (3-len(id)%3)%3)
-	a.URL = activitySite + "/activity/detail/" + base64.StdEncoding.EncodeToString([]byte(id))
+	a.URL = ActivityOrigin + "/activity/detail/" + base64.StdEncoding.EncodeToString([]byte(id))
 	return a, nil
 }
 

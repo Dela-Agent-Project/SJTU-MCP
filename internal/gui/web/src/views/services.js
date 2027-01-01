@@ -6,17 +6,13 @@ import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
+const jAccountAccess = {
+  teaching: "本人的本科或研究生课表、成绩和排名",
+  activity: "活动安排和本人的报名状态",
+  share: "课程资料清单和本人的兑换状态，也能发起积分兑换和下载。请只接入可信客户端，逐次核对积分与保存位置",
+};
+
 const tokenEditors = {
-  share: {
-    openURL: "https://share.dyweb.sjtu.cn/",
-    linkText: "打开传承交大",
-    hint: "只输入本人登录传承交大后的站点 token 值，勿使用 jAccount 密码或其他站点的令牌。",
-  },
-  activity: {
-    openURL: "https://activity.sjtu.edu.cn/",
-    linkText: "打开第二课堂",
-    hint: "仅粘贴本人登录第二课堂后的 IMPSA-Token 值，不含 Bearer 前缀。勿提供 jAccount 密码或 Cookie。",
-  },
   canvas: {
     openURL: "https://oc.sjtu.edu.cn/profile/settings",
     linkText: "打开 Canvas 账号设置",
@@ -105,10 +101,10 @@ export function mountServices({ onJumpAgents }) {
   $("#public-services-list", host).addEventListener("click", handleListClick);
 
   api.onLoginProgress((ev) => {
-    if (!ev?.message) return;
-    state.serviceMsg.teaching = { tone: "info", text: ev.message };
-    if (state.openService === "teaching") {
-      const box = $('.editor[data-editor="teaching"] .ed-msg');
+    if (!ev?.message || ev.service !== state.busyService || !Object.hasOwn(jAccountAccess, ev.service)) return;
+    state.serviceMsg[ev.service] = { tone: "info", text: ev.message };
+    if (state.openService === ev.service) {
+      const box = $(`.editor[data-editor="${ev.service}"] .ed-msg`);
       if (box) {
         box.textContent = ev.message;
         box.className = "ed-msg info";
@@ -306,15 +302,16 @@ function renderEditor(svc, st, isPublic) {
     `;
   }
 
-  if (svc.id === "teaching") {
+  if (Object.hasOwn(jAccountAccess, svc.id)) {
+    const instructions = svc.id === "share" ? "在传承交大页面点击「使用 jAccount 登录」。" : "在独立窗口完成 jAccount 登录。";
     return `
-      <div class="editor" data-editor="teaching">
-        <p class="ed-note">在独立窗口完成学校登录，验证后清空临时窗口数据。已接入的 AI 助手可查询本人的本科或研究生课表、成绩和排名，查询结果可能发给模型服务商。</p>
+      <div class="editor" data-editor="${esc(svc.id)}">
+        <p class="ed-note">${instructions}验证通过后，登录凭据会加密保存在本机，临时窗口数据会清空。已接入的 AI 助手可查询${jAccountAccess[svc.id]}，查询结果可能发给模型服务商。</p>
         ${msgHTML}
         <div class="ed-bar">
-          ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching">返回</button>' : "<span></span>"}
+          ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>返回</button>` : "<span></span>"}
           <div class="ed-bar-right">
-            <button type="button" class="pill-btn primary" data-ed-action="login-teaching" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "打开交大登录窗口"}</button>
+            <button type="button" class="pill-btn primary" data-ed-action="login-jaccount" data-id="${esc(svc.id)}" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "使用 jAccount 登录"}</button>
           </div>
         </div>
         ${tools}
@@ -473,8 +470,8 @@ function handleListClick(e) {
       delete state.serviceMsg[id];
       renderServices();
       revealEditor();
-    } else if (edAction === "login-teaching") {
-      void runTeachingLogin();
+    } else if (edAction === "login-jaccount") {
+      void runJAccountLogin(id);
     } else if (edAction === "ask-logout") {
       armConfirm(id, "logout");
     } else if (edAction === "ask-revoke") {
@@ -522,20 +519,20 @@ function handleListSubmit(e) {
   else if (form.hasAttribute("data-mail-form")) void runMailLogin();
 }
 
-async function runTeachingLogin() {
-  if (state.busyService) return;
-  state.busyService = "teaching";
-  state.serviceMsg.teaching = { tone: "info", text: "正在打开学校独立登录窗口…" };
+async function runJAccountLogin(id) {
+  if (state.busyService || !Object.hasOwn(jAccountAccess, id)) return;
+  state.busyService = id;
+  state.serviceMsg[id] = { tone: "info", text: "正在打开独立登录窗口…" };
   renderServices();
   try {
-    const res = await api.loginTeaching();
-    state.serviceStates.teaching = res;
-    delete state.serviceMsg.teaching;
+    const res = await api.loginJAccount(id);
+    state.serviceStates[id] = res;
+    delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
-    showStatus("教学信息服务网已连接", "ok");
+    showStatus(`${state.meta.services.find((s) => s.id === id)?.name || id}已连接`, "ok");
   } catch (err) {
-    state.serviceMsg.teaching = { tone: "err", text: errText(err) };
+    state.serviceMsg[id] = { tone: "err", text: errText(err) };
   } finally {
     state.busyService = null;
     renderServices();

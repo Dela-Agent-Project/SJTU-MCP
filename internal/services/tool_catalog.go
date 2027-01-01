@@ -414,10 +414,12 @@ func AccountServices() []ServiceMeta {
 		},
 		{
 			ID: core.ServiceShare, Group: "账号服务", Name: core.ServiceNames[core.ServiceShare],
-			Tags: "课程 · 往年资料 · 积分标价", Summary: "搜索课程、班级资料和未归档资料，查看标价和本人兑换状态。",
+			Tags: "课程 · 往年资料 · 积分兑换 · 下载", Summary: "查询资料、标价和本人兑换状态，分别确认单份资料的兑换和下载。",
 			Tools: []ToolMeta{
 				{Name: "search_sjtu_share_courses", Description: "按实际课名或课号检索课程，最多 50 项。"},
 				{Name: "list_sjtu_share_materials", Description: "在本机按教师、资料名、类型和班级筛选；可只看未归档。"},
+				{Name: "purchase_sjtu_share_material", Description: "核对资料和标价后单独确认兑换，可能扣除积分。"},
+				{Name: "download_sjtu_share_material", Description: "确认保存位置后下载一份已拥有的资料，不会自动兑换。"},
 			},
 		},
 	}

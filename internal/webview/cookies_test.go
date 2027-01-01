@@ -1,12 +1,16 @@
 package webview
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
 func TestFilterSchoolCookiesScopeAndExpiry(t *testing.T) {
@@ -53,13 +57,85 @@ func TestFilterSchoolCookiesScopeAndExpiry(t *testing.T) {
 }
 
 func TestIsAllowedSchoolNav(t *testing.T) {
-	if ok, up := isAllowedSchoolNav("https://jaccount.sjtu.edu.cn/jaccount/jalogin"); !ok || up != "" {
-		t.Fatalf("jaccount https should be allowed: ok=%v up=%q", ok, up)
+	sites := map[core.Service]string{
+		core.ServiceTeaching: core.LoginURL,
+		core.ServiceActivity: services.ActivityOrigin + "/auth",
+		core.ServiceShare:    services.ShareOrigin + "/auth/jaccount/callback",
 	}
-	if ok, up := isAllowedSchoolNav("http://i.sjtu.edu.cn/portal?ticket=abc"); ok || up != "https://i.sjtu.edu.cn/portal?ticket=abc" {
+	for target := range sites {
+		for site, raw := range sites {
+			if ok, up := isAllowedSchoolNav(target, raw); ok != (target == site) || up != "" {
+				t.Fatalf("%s navigating to %s: ok=%v up=%q", target, site, ok, up)
+			}
+		}
+		if ok, up := isAllowedSchoolNav(target, core.JAccountOrigin+"/jaccount/jalogin"); !ok || up != "" {
+			t.Fatalf("%s rejected jAccount", target)
+		}
+		for _, raw := range []string{
+			"https://evil.example/phish", "https://user@jaccount.sjtu.edu.cn/",
+			"https://activity.sjtu.edu.cn.evil.example/", "https://share.dyweb.sjtu.cn:8000/",
+			"https://api-v2.share.dyweb.sjtu.cn/", "http://activity.sjtu.edu.cn/auth",
+			"http://share.dyweb.sjtu.cn/", "javascript:void(0)", "file:///foo",
+		} {
+			if ok, up := isAllowedSchoolNav(target, raw); ok || up != "" {
+				t.Fatalf("%s allowed %s", target, raw)
+			}
+		}
+		if ok, up := isAllowedSchoolNav(target, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || (up != "") != (target == core.ServiceTeaching) {
+			t.Fatalf("%s unexpected upgrade: ok=%v up=%q", target, ok, up)
+		}
+	}
+	if ok, up := isAllowedSchoolNav(core.ServiceTeaching, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || up != "https://i.sjtu.edu.cn/portal?ticket=abc" {
 		t.Fatalf("http i.sjtu.edu.cn should upgrade to https: ok=%v up=%q", ok, up)
 	}
-	if ok, up := isAllowedSchoolNav("https://evil.example/phish"); ok || up != "" {
-		t.Fatalf("foreign origin must be blocked: ok=%v up=%q", ok, up)
+	if ok, _ := isAllowedSchoolNav(core.ServiceCanvas, core.JAccountOrigin); ok {
+		t.Fatal("unsupported login target accepted")
+	}
+}
+
+func TestSharePopupScope(t *testing.T) {
+	req := mygo.WindowOpenRequest{URL: core.JAccountOrigin + "/oauth2/authorize", UserInitiated: true}
+	if !allowSharePopup(services.ShareOrigin+"/", req) || allowSharePopup(services.ActivityOrigin, req) {
+		t.Fatal("only SHARE should open its jAccount child")
+	}
+	req.UserInitiated = false
+	if allowSharePopup(services.ShareOrigin, req) {
+		t.Fatal("scripted popup allowed")
+	}
+	req.UserInitiated = true
+	req.URL = "https://jaccount.sjtu.edu.cn.example.org/"
+	if allowSharePopup(services.ShareOrigin, req) {
+		t.Fatal("unrelated popup allowed")
+	}
+}
+
+func TestActivityTokenScope(t *testing.T) {
+	now := time.Now()
+	cookies := []mygo.Cookie{
+		{Name: activityCookie, Domain: ".sjtu.edu.cn", Value: "parent"},
+		{Name: activityCookie, Domain: "jaccount.sjtu.edu.cn", Value: "sso"},
+		{Name: activityCookie, Domain: "activity.sjtu.edu.cn", Value: "expired", Expires: now.Add(-time.Second)},
+		{Name: "other", Domain: "activity.sjtu.edu.cn", Value: "other"},
+		{Name: activityCookie, Domain: "activity.sjtu.edu.cn", Value: "%bad%"},
+	}
+	if activityToken(cookies, now) != "" {
+		t.Fatal("accepted an unrelated or stale cookie")
+	}
+	cookies = append(cookies, mygo.Cookie{Name: "IMPSA-Token", Domain: "activity.sjtu.edu.cn", Value: "a+b%2Fc%3D"})
+	if activityToken(cookies, now) != "a+b/c=" {
+		t.Fatal("failed to decode the site's cookie")
+	}
+}
+
+func TestSiteLoginStopsBeforeReadingStorage(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := waitForSiteToken(ctx, core.ServiceShare, nil, nil); !core.IsFailureCode(err, core.ErrCancelled) {
+		t.Fatal(err)
+	}
+	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stop()
+	if _, err := waitForSiteToken(expired, core.ServiceActivity, nil, nil); !core.IsFailureCode(err, core.ErrTimeout) {
+		t.Fatal(err)
 	}
 }

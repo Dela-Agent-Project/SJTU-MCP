@@ -24,6 +24,43 @@ func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string
 	return code, out.String(), errBuf.String()
 }
 
+func TestJAccountLoginCLI(t *testing.T) {
+	for _, tc := range []struct {
+		args   []string
+		target core.Service
+	}{
+		{[]string{"login"}, core.ServiceTeaching},
+		{[]string{"login", "activity"}, core.ServiceActivity},
+		{[]string{"login", "share"}, core.ServiceShare},
+	} {
+		var stdout, stderr bytes.Buffer
+		var called core.Service
+		streams := &IO{
+			Stdout: &stdout, Stderr: &stderr,
+			IsTTY: func() bool { t.Fatal("jAccount must not prompt for a token"); return false },
+			JAccountLogin: func(_ context.Context, _ *services.Client, target core.Service, step func(string, bool)) error {
+				called = target
+				step("waiting", false)
+				return nil
+			},
+		}
+		c := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+		code := Run(t.Context(), c, append(tc.args, "--json"), streams)
+		var res struct{ State, Service string }
+		if code != 0 || called != tc.target || stderr.Len() > 0 || json.Unmarshal(stdout.Bytes(), &res) != nil || res.State != "connected" {
+			t.Fatalf("%v: code=%d service=%s out=%s err=%s", tc.args, code, called, &stdout, &stderr)
+		}
+		if tc.target != core.ServiceTeaching && res.Service != string(tc.target) {
+			t.Fatalf("wrong service in login result: %v", res)
+		}
+		called = ""
+		stdout.Reset()
+		if code := Run(t.Context(), c, append(tc.args, "--help"), streams); code != 0 || called != "" || !strings.Contains(stdout.String(), "jAccount") {
+			t.Fatalf("help should explain login without opening a window: %v", tc.args)
+		}
+	}
+}
+
 func TestAcademicCalendarCLI(t *testing.T) {
 	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 	for _, year := range []string{"2025-2026", "2026-2027"} {
