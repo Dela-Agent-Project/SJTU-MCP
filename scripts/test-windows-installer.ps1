@@ -31,8 +31,12 @@ function Assert-Installed([string]$Folder) {
     $exe = Join-Path $Folder 'sjtu-mcp.exe'
     if ($entry.InstallLocation -ne $Folder -or $entry.DisplayVersion -ne '1.2.3' -or
         $entry.UninstallString -ne ('"' + $Folder + '\Uninstall.exe"')) { throw 'Incorrect Windows registration' }
-    if ((New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath -ne $exe -or
-        (Test-Path -LiteralPath $desktop)) { throw 'Incorrect shortcuts for a silent install' }
+    if (!(Test-Path -LiteralPath $menu)) { throw "Missing shortcut $menu" }
+    # Read Unicode target paths through the Windows shell, including CJK.
+    $programs = (New-Object -ComObject Shell.Application).Namespace((Split-Path $menu))
+    $shortcut = $programs.ParseName((Split-Path $menu -Leaf)).GetLink
+    if ($shortcut.Path -ne $exe) { throw "Shortcut opens '$($shortcut.Path)' instead of '$exe'" }
+    if (Test-Path -LiteralPath $desktop) { throw "Silent installation unexpectedly created $desktop" }
     $hash = (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant()
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $hash -or
         (Get-Content -LiteralPath "$exe.version" -Raw) -cne "v1.2.3 $hash") { throw 'Mismatched update receipt' }

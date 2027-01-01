@@ -218,7 +218,7 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 首次使用可参考[官网图文教程](https://sjtumcp.changyo.me/guide/)。
 
-1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 推荐双击 `-setup.exe`，选择安装目录，点击「安装」，完成后可选启动程序和创建桌面快捷方式。macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
+1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 推荐双击以 `-setup.exe` 结尾的安装包，点击「一键安装」。想自选目录时，先点「更改安装位置」。完成后可选启动程序和创建桌面快捷方式。macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
 2. 在「校园服务」中展开需要的服务，按提示登录。
 3. 在「接入 Agent」中选择工具范围，勾选客户端，点击「写入配置」，重启客户端。WorkBuddy 还需要在 MCP 设置中手动启用 `sjtu`。
 
@@ -461,4 +461,4 @@ go run ./cmd/sjtu-mcp doctor          # 直接运行 CLI 子命令
 
 Windows 的 `cmd/sjtu-mcp/icon_windows_amd64.syso` 同时包含图标和 [启动清单](internal/gui/app.manifest)。只修改清单时，运行 `go generate -run go-winres ./internal/gui` 并提交更新后的资源文件。日常编译直接使用仓库中的资源。
 
-Windows 安装包由 [MyGo](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/distribution.md#the-installer) 和 NSIS 生成。配置见 [mygo.json](mygo.json)，安装及卸载步骤见 [windows-installer.nsh](scripts/windows-installer.nsh)。
+Windows 安装包由 [MyGo](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/distribution.md#the-installer) 和 NSIS 生成。[构建脚本](scripts/mygo-updates.mjs) 通过 `NSISCONFDIR` 加载 [首页配置](scripts/windows/nsisconf.nsh)。安装和卸载步骤见 [windows-installer.nsh](scripts/windows-installer.nsh)。首屏和完成页的背景由 [artwork.html](scripts/windows/artwork.html) 中的 `header` 和 `aside` 分别渲染成 24 位 BMP，文字标志采用官网同款 [Archivo 700](scripts/windows/OFL.txt)。更改后请同步更新两个位图。

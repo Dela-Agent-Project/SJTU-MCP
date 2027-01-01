@@ -36,8 +36,12 @@ export function buildWindows(version, workspace) {
   const mygo = execFileSync("go", ["list", "-m", "-f", "{{.Version}}", "github.com/egoist/mygo"], { encoding: "utf8" }).trim();
   // Keep the console subsystem for terminal exit codes and stdio. Our
   // existing manifest suppresses the extra console on desktop launches.
-  const env = { ...process.env, CGO_ENABLED: "0", MYGO_LDFLAGS:
-    `-H=windows -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}` };
+  const env = {
+    ...process.env,
+    CGO_ENABLED: "0",
+    NSISCONFDIR: resolve("scripts/windows"),
+    MYGO_LDFLAGS: `-H=windows -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}`,
+  };
   delete env.MYGO_UPDATER_PRIVATE_KEY;
   execFileSync("go", ["run", `github.com/egoist/mygo/cmd/mygo@${mygo}`, "build",
     "-platform", "windows/amd64", "-version", version, "-o", resolve(workspace)], { env, stdio: "inherit" });

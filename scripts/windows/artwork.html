@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>SJTU-MCP · Windows installer artwork</title>
+<style>
+  @font-face {
+    font-family: Archivo;
+    font-weight: 700;
+    src: url("archivo-sjtu-mcp-700.woff2") format("woff2");
+  }
+  body {
+    margin: 0;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    color: #fff;
+  }
+  header, aside {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle, rgb(255 255 255 / 15%) 1.5px, transparent 2.5px) center / 36px 36px,
+      radial-gradient(ellipse 67% 145% at 8% -15%, #70bcffb3, transparent 79%),
+      radial-gradient(ellipse 54% 132% at 94% 129%, #538eff99, transparent 80%),
+      linear-gradient(122deg, #2563eb, #194ac8 55%, #193fae);
+  }
+  header {
+    width: 1600px;
+    height: 472px;
+    gap: 40px;
+  }
+  h1 {
+    font: 700 138px/1 Archivo, sans-serif;
+    letter-spacing: -.038em;
+    margin: 0;
+  }
+  h1::before, aside::before {
+    content: "";
+    display: inline-block;
+    width: 1cap;
+    height: 1cap;
+    margin-inline-end: .16cap;
+    mask: url("../../internal/gui/wheel-white.svg") center / 119% no-repeat;
+    background: currentColor;
+  }
+  p {
+    margin: 0;
+    font-size: 50px;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+  }
+  aside {
+    width: 480px;
+    height: 940px;
+    background-size: 36px 36px, 180% 100%, 180% 100%, cover;
+  }
+  aside::before {
+    width: 200px;
+    height: 200px;
+    margin: 0;
+  }
+</style>
+<header>
+  <h1>SJTU-MCP</h1>
+  <p>Connect SJTU capabilities to your own agents.</p>
+</header>
+<aside></aside>
+</html>

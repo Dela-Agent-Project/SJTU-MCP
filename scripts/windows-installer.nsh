@@ -5,9 +5,16 @@
 ${StrStr}
 Var ExistingFolder
 
-; MUI's directory page disables Install when .onVerifyInstDir aborts.
-; Explain why in the existing header. Silent installs skip the page entirely.
-!macro verifyFolder
+Var InitialFolder
+Var ChooseFolder
+Var WelcomePage
+Var HeaderImage
+Var InstallFont
+Var LinkFont
+
+; The same validation is used for one click, the directory page and /S.
+; Return the explanatory text in $2 and set the error flag on rejection.
+Function CheckFolder
   StrCpy $2 "请选择不含分号或百分号的目录，以便在终端使用 SJTU-MCP。"
   ${StrStr} $0 "$INSTDIR" ";"
   StrCmp $0 "" 0 invalid
@@ -23,19 +30,12 @@ Var ExistingFolder
   ${DirState} "$INSTDIR" $0
   StrCmp $0 1 invalid
   StrCpy $2 "仅为当前用户安装，并添加到开始菜单。"
-  Goto ok
-  invalid:
-  IfSilent +3
-  GetDlgItem $1 $HWNDPARENT 1038
-  SendMessage $1 ${WM_SETTEXT} 0 "STR:$2"
-  SetErrorLevel 3
-  Abort
   ok:
-  IfSilent +3
-  GetDlgItem $1 $HWNDPARENT 1038
-  SendMessage $1 ${WM_SETTEXT} 0 "STR:$2"
-  SetErrorLevel 0
-!macroend
+  ClearErrors
+  Return
+  invalid:
+  SetErrors
+FunctionEnd
 
 !macro customInit
   ReadRegStr $ExistingFolder HKCU "${SJTU_KEY}" "InstallLocation"
@@ -47,13 +47,93 @@ Var ExistingFolder
   reuse:
   StrCpy $INSTDIR $ExistingFolder
   check:
+  StrCpy $InitialFolder $INSTDIR
   IfSilent 0 done
-  !insertmacro verifyFolder
+  Call CheckFolder
+  IfErrors 0 done
+  SetErrorLevel 3
+  Abort
   done:
 !macroend
 
+; Native keyboard-accessible controls. The bitmap contains only the static
+; brand artwork and tagline. The full page covers the normal footer here.
+Function OneClickPage
+  StrCpy $ChooseFolder 0
+  StrCpy $INSTDIR $InitialFolder
+  nsDialogs::Create 1044
+  Pop $WelcomePage
+  ${If} $WelcomePage == error
+    StrCpy $ChooseFolder 1
+    Abort
+  ${EndIf}
+  Call muiPageLoadFullWindow
+  ShowWindow $mui.Line.FullWindow ${SW_HIDE}
+  ShowWindow $mui.Button.Next ${SW_HIDE}
+  ShowWindow $mui.Button.Back ${SW_HIDE}
+  ShowWindow $mui.Button.Cancel ${SW_HIDE}
+  System::Call 'user32::GetClientRect(p $HWNDPARENT, @r0)'
+  System::Call '*$0(i, i, i .r1, i .r2)'
+  System::Call 'user32::SetWindowPos(p $WelcomePage, p 0, i 0, i 0, i r1, i r2, i 0x14)'
+  SetCtlColors $WelcomePage 18181B FFFFFF
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\sjtu-header.bmp "$%NSISCONFDIR%\header.bmp"
+  ${NSD_CreateBitmap} 0 0 100% 48% ""
+  Pop $0
+  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\sjtu-header.bmp" $HeaderImage
+
+  ${NSD_CreateButton} 37% 60% 26% 15% "一键安装"
+  Pop $0
+  CreateFont $InstallFont "Microsoft YaHei UI" 14 500
+  SendMessage $0 ${WM_SETFONT} $InstallFont 1
+  ${NSD_OnClick} $0 StartInstall
+  ${NSD_CreateLink} 42% 80% 24% 9% "更改安装位置"
+  Pop $1
+  CreateFont $LinkFont "Microsoft YaHei UI" 10 400 /UNDERLINE
+  SendMessage $1 ${WM_SETFONT} $LinkFont 1
+  SetCtlColors $1 3F3F46 FFFFFF
+  ${NSD_OnClick} $1 SelectFolder
+  ${NSD_SetFocus} $0
+  nsDialogs::Show
+
+  Call muiPageUnloadFullWindow
+  ShowWindow $mui.Button.Back ${SW_SHOW}
+  ShowWindow $mui.Button.Next ${SW_SHOW}
+  ShowWindow $mui.Button.Cancel ${SW_SHOW}
+  ${NSD_FreeImage} $HeaderImage
+  System::Call 'gdi32::DeleteObject(p $InstallFont)'
+  System::Call 'gdi32::DeleteObject(p $LinkFont)'
+FunctionEnd
+
+Function StartInstall
+  Pop $0
+  SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
+FunctionEnd
+
+Function SelectFolder
+  Pop $0
+  StrCpy $ChooseFolder 1
+  SendMessage $HWNDPARENT ${WM_COMMAND} 1 0
+FunctionEnd
+
+; Abort in a PRE callback skips just this page, continuing to installation.
+; If the default folder is unsafe the user must choose a different one.
+Function BeforeDirectory
+  StrCmp $ChooseFolder 1 show
+  Call CheckFolder
+  IfErrors show
+  Abort
+  show:
+FunctionEnd
+
 Function .onVerifyInstDir
-  !insertmacro verifyFolder
+  Call CheckFolder
+  IfErrors invalid
+  SendMessage $mui.Header.SubText ${WM_SETTEXT} 0 "STR:$2"
+  Return
+  invalid:
+  SendMessage $mui.Header.SubText ${WM_SETTEXT} 0 "STR:$2"
+  Abort
 FunctionEnd
 
 !macro customInstall

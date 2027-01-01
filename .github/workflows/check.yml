@@ -90,6 +90,19 @@ jobs:
         with:
           name: test-windows-installer
           path: ${{ runner.temp }}/setup-check
+      - name: Check the welcome screen, directory choice and one-click install
+        env:
+          PYTHONUTF8: 1
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 Pillow==13.0.0
+          python scripts/windows/test_wizard.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: installer-screens
+          path: ${{ runner.temp }}/installer-screens/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Install, reinstall, reuse the CLI and uninstall on a clean Windows machine
         shell: pwsh
         run: ./scripts/test-windows-installer.ps1

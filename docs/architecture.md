@@ -53,7 +53,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 
 Windows 版保留控制台程序的启动方式，让终端能等待命令执行结束并读取退出状态。Windows 11 24H2 和 Windows Server 2025 起，内嵌的 [控制台分配策略](https://learn.microsoft.com/windows/console/console-allocation-policy) 会阻止双击程序时自动创建终端。更早的系统会忽略这项设置，桌面入口会立即释放只属于自己的控制台，启动时可能短暂闪现。已有终端、命令行和 MCP 管道不受影响。
 
-Windows 正式版用 MyGo 原生安装向导安装到当前用户选择的文件夹，默认位置是 `%LOCALAPPDATA%\Programs\SJTU-MCP`。MyGo 在系统卸载记录中保存 `InstallLocation`。单文件版和 npm 启动时读取同一位置，先使用单文件或 npm 时，向导也会沿用默认目录。安装时写入程序摘要，向导、桌面端、命令行和 Agent 共用一个程序路径。卸载只清理已知的程序文件、快捷方式和程序添加的 PATH 项，保留用户另放的文件和 `~/.sjtu-mcp/` 下的个人数据。
+Windows 正式版通过 MyGo 原生安装向导安装。NSIS 加载项目目录中的 `nsisconf.nsh`，先显示「一键安装」。点击它跳过目录页，点「更改安装位置」才进入原生目录页。两条路径与静默安装都要检查目标目录。默认位置是 `%LOCALAPPDATA%\Programs\SJTU-MCP`。MyGo 在系统卸载记录中保存 `InstallLocation`。单文件版和 npm 启动时读取同一位置，先使用单文件或 npm 时，向导也会沿用默认目录。安装时写入程序摘要，向导、桌面端、命令行和 Agent 共用一个程序路径。卸载只清理已知的程序文件、快捷方式和程序添加的 PATH 项，保留用户另放的文件和 `~/.sjtu-mcp/` 下的个人数据。
 
 macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`，更新当前 Shell 的启动文件。所有平台指定 `SJTU_MCP_HOME` 时都只安装到其 `bin/` 子目录，跳过 PATH 设置。
 
