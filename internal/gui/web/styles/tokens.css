@@ -1,35 +1,57 @@
-/* Design tokens: quiet neutral surfaces, light/dark themes, and accent palettes. */
+/* Design tokens: quiet neutral surfaces, light/dark themes, spacing/radius scale, and accent palettes. */
 :root {
   color-scheme: light dark;
 
-  --bg: #f4f4f6;
+  --bg: #f4f5f7;
+  --header-bg: rgba(244, 245, 247, .86);
   --card: #ffffff;
-  --card-2: #f9f9fb;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, .03);
-  --pill: #f1f1f4;
-  --pill-hover: #e7e7ec;
-  --seg-track: rgba(0, 0, 0, .048);
+  --card-2: #f8f9fb;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+  --pill: #f0f1f5;
+  --pill-hover: #e5e7ee;
+  --seg-track: rgba(15, 23, 42, .052);
   --seg-thumb: #ffffff;
-  --seg-edge: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 .5px rgba(0, 0, 0, .05);
+  --seg-edge: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 .5px rgba(15, 23, 42, .05);
 
-  --line: #e3e3e8;
-  --line-2: #ececf0;
-  --line-strong: #d4d4dc;
+  --line: #e2e4ea;
+  --line-2: #eceef2;
+  --line-strong: #d1d5df;
 
-  --fg: #1c1c21;
-  --fg-2: #4b4b53;
-  --muted: #68686f;
-  --faint: #8e8e96;
-  --ctl-fg: #63636b;
+  --fg: #18191f;
+  --fg-2: #464852;
+  --muted: #656873;
+  --faint: #8b8e99;
+  --ctl-fg: #5e616c;
 
   --accent: var(--ink);
   --primary-bg: var(--sw);
   --primary-fg: var(--on-sw);
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, var(--card));
+  --accent-bd: color-mix(in srgb, var(--accent) 20%, transparent);
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 34%, transparent);
 
-  --green: #189a58;
+  --green: #168f52;
+  --green-soft: color-mix(in srgb, var(--green) 9%, var(--card));
+  --green-bd: color-mix(in srgb, var(--green) 24%, transparent);
   --amber: #b45309;
+  --amber-soft: color-mix(in srgb, var(--amber) 8%, var(--card));
+  --amber-bd: color-mix(in srgb, var(--amber) 24%, transparent);
   --red: #c13232;
+  --red-soft: color-mix(in srgb, var(--red) 8%, var(--card));
+  --red-bd: color-mix(in srgb, var(--red) 24%, transparent);
+
+  --kbd-bg: var(--card);
+  --kbd-shadow: 0 1px 0 var(--line-strong);
+
+  --r-xs: 5px;
+  --r-sm: 7px;
+  --r-md: 9px;
+  --r-lg: 11px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
 
   --ease: cubic-bezier(.2, .8, .2, 1);
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
@@ -38,63 +60,86 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1a1a1e;
-    --card: #232327;
-    --card-2: #1f1f23;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, .22);
-    --pill: #2d2d33;
-    --pill-hover: #36363d;
-    --seg-track: rgba(255, 255, 255, .06);
+    --bg: #18181c;
+    --header-bg: rgba(24, 24, 28, .86);
+    --card: #212227;
+    --card-2: #1d1e23;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, .24);
+    --pill: #2b2c33;
+    --pill-hover: #35363f;
+    --seg-track: rgba(255, 255, 255, .065);
     --seg-thumb: rgba(255, 255, 255, .14);
-    --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .09), 0 1px 2px rgba(0, 0, 0, .28);
+    --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .1), 0 1px 2px rgba(0, 0, 0, .3);
 
-    --line: #333339;
-    --line-2: #2c2c32;
-    --line-strong: #44444c;
+    --line: #32333b;
+    --line-2: #2a2b32;
+    --line-strong: #434550;
 
-    --fg: #ededf1;
-    --fg-2: #b9b9c1;
-    --muted: #9c9ca6;
-    --faint: #787882;
-    --ctl-fg: #a1a1aa;
+    --fg: #eef0f4;
+    --fg-2: #babcc6;
+    --muted: #989ba6;
+    --faint: #747782;
+    --ctl-fg: #a1a4b0;
 
     --accent: color-mix(in srgb, var(--sw) 62%, white);
     --primary-bg: var(--accent);
     --primary-fg: #121524;
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--card));
+    --accent-bd: color-mix(in srgb, var(--accent) 26%, transparent);
     --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent);
 
     --green: #6fd99b;
+    --green-soft: color-mix(in srgb, var(--green) 11%, var(--card));
+    --green-bd: color-mix(in srgb, var(--green) 26%, transparent);
     --amber: #f2b544;
+    --amber-soft: color-mix(in srgb, var(--amber) 11%, var(--card));
+    --amber-bd: color-mix(in srgb, var(--amber) 26%, transparent);
     --red: #f28b82;
+    --red-soft: color-mix(in srgb, var(--red) 11%, var(--card));
+    --red-bd: color-mix(in srgb, var(--red) 28%, transparent);
+
+    --kbd-bg: var(--pill);
+    --kbd-shadow: 0 1px 0 rgba(0, 0, 0, .45);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1a1a1e;
-  --card: #232327;
-  --card-2: #1f1f23;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, .22);
-  --pill: #2d2d33;
-  --pill-hover: #36363d;
-  --seg-track: rgba(255, 255, 255, .06);
+  --bg: #18181c;
+  --header-bg: rgba(24, 24, 28, .86);
+  --card: #212227;
+  --card-2: #1d1e23;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, .24);
+  --pill: #2b2c33;
+  --pill-hover: #35363f;
+  --seg-track: rgba(255, 255, 255, .065);
   --seg-thumb: rgba(255, 255, 255, .14);
-  --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .09), 0 1px 2px rgba(0, 0, 0, .28);
-  --line: #333339;
-  --line-2: #2c2c32;
-  --line-strong: #44444c;
-  --fg: #ededf1;
-  --fg-2: #b9b9c1;
-  --muted: #9c9ca6;
-  --faint: #787882;
-  --ctl-fg: #a1a1aa;
+  --seg-edge: inset 0 .5px 0 rgba(255, 255, 255, .1), 0 1px 2px rgba(0, 0, 0, .3);
+  --line: #32333b;
+  --line-2: #2a2b32;
+  --line-strong: #434550;
+  --fg: #eef0f4;
+  --fg-2: #babcc6;
+  --muted: #989ba6;
+  --faint: #747782;
+  --ctl-fg: #a1a4b0;
   --accent: color-mix(in srgb, var(--sw) 62%, white);
   --primary-bg: var(--accent);
   --primary-fg: #121524;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--card));
+  --accent-bd: color-mix(in srgb, var(--accent) 26%, transparent);
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent);
   --green: #6fd99b;
+  --green-soft: color-mix(in srgb, var(--green) 11%, var(--card));
+  --green-bd: color-mix(in srgb, var(--green) 26%, transparent);
   --amber: #f2b544;
+  --amber-soft: color-mix(in srgb, var(--amber) 11%, var(--card));
+  --amber-bd: color-mix(in srgb, var(--amber) 26%, transparent);
   --red: #f28b82;
+  --red-soft: color-mix(in srgb, var(--red) 11%, var(--card));
+  --red-bd: color-mix(in srgb, var(--red) 28%, transparent);
+  --kbd-bg: var(--pill);
+  --kbd-shadow: 0 1px 0 rgba(0, 0, 0, .45);
 }
 
 :root[data-theme="light"] {

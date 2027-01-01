@@ -3,10 +3,10 @@ import { $, $$, esc } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 
 const TABS = [
-  { id: "services", label: "校园服务" },
-  { id: "agents", label: "接入 Agent" },
-  { id: "directory", label: "校园网址" },
-  { id: "settings", label: "设置" },
+  { id: "services", label: "校园服务", icon: ICONS.navServices },
+  { id: "agents", label: "接入 Agent", icon: ICONS.navAgents },
+  { id: "directory", label: "校园网址", icon: ICONS.navDirectory },
+  { id: "settings", label: "设置", icon: ICONS.navSettings },
 ];
 
 let navObserver = null;
@@ -23,15 +23,15 @@ export function mountHeader({ onTab, onRefresh, onToggleTheme }) {
       <span class="thumb" id="nav-thumb" aria-hidden="true"></span>
       ${TABS.map(
         (t, i) =>
-          `<button type="button" role="tab" data-tab="${t.id}" class="${i === 0 ? "on" : ""}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${t.label}</button>`
+          `<button type="button" role="tab" data-tab="${t.id}" class="${i === 0 ? "on" : ""}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span class="nav-ic" aria-hidden="true">${t.icon}</span><span>${t.label}</span></button>`
       ).join("")}
     </nav>
 
     <div class="top-actions">
-      <button type="button" class="icon-btn" id="btn-refresh" title="刷新当前页面" aria-label="刷新">
+      <button type="button" class="icon-btn" id="btn-refresh" title="刷新当前页面" aria-label="刷新当前页面">
         ${ICONS.refresh}
       </button>
-      <button type="button" class="icon-btn" id="btn-theme" title="切换浅色 / 深色" aria-label="切换主题">
+      <button type="button" class="icon-btn" id="btn-theme" title="切换浅色 / 深色主题" aria-label="切换浅色 / 深色主题">
         ${ICONS.sun}${ICONS.moon}
       </button>
     </div>

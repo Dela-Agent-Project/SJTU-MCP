@@ -7,6 +7,16 @@ import { showStatus } from "../components/status.js";
 
 let searchRevision = 0;
 
+function categoryIcon(category) {
+  if (/教学|教务|选课|学习|课程/.test(category)) return ICONS.jwc;
+  if (/图书|学术|科研|论文/.test(category)) return ICONS.library;
+  if (/生活|校园|后勤|出行/.test(category)) return ICONS.map;
+  if (/网络|信息|计算|软件|IT/i.test(category)) return ICONS.it;
+  if (/社区|交流|学生/.test(category)) return ICONS.shuiyuan;
+  if (/办事|综合|管理|行政|服务/.test(category)) return ICONS.gates;
+  return ICONS.globe;
+}
+
 export function mountDirectory() {
   const host = $("#view-directory");
   host.innerHTML = `
@@ -15,7 +25,8 @@ export function mountDirectory() {
       <input id="directory-search" class="search-input" type="search" aria-label="搜索校园网址" placeholder="搜分类、站名或用途，如 图书馆 查书" autocomplete="off" spellcheck="false" />
       <span class="search-meta">
         <span class="dir-count" id="directory-count" aria-live="polite"></span>
-        <button type="button" class="search-clear" id="btn-clear-search" hidden aria-label="清空">✕</button>
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <button type="button" class="search-clear" id="btn-clear-search" hidden aria-label="清空" title="清空搜索">${ICONS.close}</button>
       </span>
     </div>
     <div id="directory-list"></div>
@@ -69,15 +80,26 @@ function renderDirectory() {
     groups.get(item.category).push(item);
   }
   list.innerHTML = [...groups].map(([category, items]) => `
-    <div class="section-head"><span class="label">${esc(category)}</span></div>
-    <div class="list">
-      ${items.map((item) => `
-        <button type="button" class="row interactive dir-row" data-open-url="${esc(item.url)}">
-          <span class="name">${esc(item.name)}</span>
-          <span class="dir-url">${esc(item.url.replace(/^https:\/\//, "").replace(/\/$/, ""))}</span>
-          <span class="dir-open" aria-hidden="true"><span>打开</span>${ICONS.externalArrow}</span>
+    <div class="section-head">
+      <span class="section-head-lead">
+        <span class="section-ic" aria-hidden="true">${categoryIcon(category)}</span>
+        <span class="label">${esc(category)}</span>
+      </span>
+      <span class="section-meta">${items.length}</span>
+    </div>
+    <div class="list dir-grid">
+      ${items.map((item) => {
+        const displayUrl = item.url.replace(/^https:\/\//, "").replace(/\/$/, "");
+        return `
+        <button type="button" class="row interactive dir-row" data-open-url="${esc(item.url)}" title="${esc(item.name)} · ${esc(item.url)}">
+          <span class="dir-main">
+            <span class="name">${esc(item.name)}</span>
+            <span class="dir-url">${esc(displayUrl)}</span>
+          </span>
+          <span class="dir-open" aria-hidden="true">${ICONS.externalArrow}</span>
         </button>
-      `).join("")}
+      `;
+      }).join("")}
     </div>
   `).join("");
 }

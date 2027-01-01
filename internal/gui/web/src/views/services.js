@@ -66,7 +66,8 @@ export function mountServices({ onJumpAgents }) {
       <input id="tool-search" class="search-input" type="search" aria-label="搜索 MCP 工具" placeholder="搜工具名、分类或用途，如 Canvas 截止" autocomplete="off" spellcheck="false" maxlength="200" disabled />
       <span class="search-meta">
         <span class="dir-count" id="tool-count" role="status"></span>
-        <button type="button" class="search-clear" id="btn-clear-tools" hidden aria-label="清空工具搜索">✕</button>
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <button type="button" class="search-clear" id="btn-clear-tools" hidden aria-label="清空工具搜索" title="清空工具搜索">${ICONS.close}</button>
       </span>
     </div>
     <div id="tool-search-results" hidden></div>
@@ -74,11 +75,11 @@ export function mountServices({ onJumpAgents }) {
       <div class="row-head">
         <span id="services-summary" class="head-note">正在检查连接状态…</span>
         <div class="head-actions">
-          <button type="button" class="text-btn" id="btn-jump-agents">接入 Agent ›</button>
+          <button type="button" class="text-btn" id="btn-jump-agents" title="配置 AI 客户端接入"><span>接入 Agent</span>${ICONS.arrowRight}</button>
         </div>
       </div>
       <div class="list" id="services-list" aria-live="polite"></div>
-      <p class="after-note">凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</p>
+      <p class="after-note">${ICONS.shield}<span>凭据按服务独立加密保存在本机，直连学校接口，不经第三方中转。</span></p>
       <div id="public-services-list"></div>
     </div>
   `;
@@ -207,7 +208,10 @@ export function renderServices() {
     publicGroups.get(svc.group).push(svc);
   }
   $("#public-services-list").innerHTML = [...publicGroups].map(([name, items]) => `
-    <div class="section-head"><span class="label">${esc(name)} · 无需登录</span></div>
+    <div class="section-head">
+      <span class="label">${esc(name)}</span>
+      <span class="section-meta">无需登录 · ${items.length}</span>
+    </div>
     <div class="list">${renderRows(items, true)}</div>
   `).join("");
   $("#services-summary").textContent = state.loadingServices
@@ -326,16 +330,24 @@ function renderEditor(svc, st, isPublic, role) {
   if (Object.hasOwn(jAccountAccess, svc.id)) {
     const instructions = svc.id === "share" ? "在传承交大页面点击「使用 jAccount 登录」。" : "在独立窗口完成 jAccount 登录。";
     const access = role ? jAccountAccess.teaching[role] : jAccountAccess[svc.id];
+    const isWarn = svc.id === "share";
     const rolePicker = role ? `
       <div class="teaching-role">
-        <span class="ed-note">登录身份</span>
+        <span class="field-label">登录身份</span>
         <div class="choice-seg" role="group" aria-label="登录身份">
           ${Object.entries(teachingRoles).map(([id, name]) => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${name}</button>`).join("")}
         </div>
       </div>` : "<span></span>";
     return `
       <div class="editor" data-editor="${esc(svc.id)}">
-        <p class="ed-note">${instructions}验证通过后，登录凭据会加密保存在本机，临时窗口数据会清空。${connected ? "新登录会替换当前连接。" : ""}已接入的 AI 助手可查询${access}。查询结果可能发给模型服务商。</p>
+        <div class="ed-note ed-callout${isWarn ? " warn" : ""}">
+          ${isWarn ? ICONS.alert : ICONS.shield}
+          <div class="ed-callout-body">已接入的 AI 助手可查询${access}。查询结果可能发给模型服务商。</div>
+        </div>
+        <details class="ed-details">
+          <summary>${ICONS.chev}<span>登录与本地凭据说明</span></summary>
+          <div class="ed-details-body">${instructions}验证通过后，登录凭据会加密保存在本机，临时窗口数据会清空。${connected ? "新登录会替换当前连接。" : ""}</div>
+        </details>
         ${msgHTML}
         <div class="ed-bar${role ? " teaching-login" : ""}">
           ${rolePicker}
@@ -356,13 +368,13 @@ function renderEditor(svc, st, isPublic, role) {
     return `
       <form class="editor" data-editor="${esc(svc.id)}" data-token-form="${esc(svc.id)}">
         <div class="ed-row">
-          <span class="ed-note" style="flex:1">${hint}</span>
-          <button type="button" class="pill-btn external" data-open-url="${esc(openURL)}">${ICONS.globe}${linkText}</button>
+          <span class="ed-note">${hint}</span>
+          <button type="button" class="pill-btn external" data-open-url="${esc(openURL)}" title="在默认浏览器${linkText}">${ICONS.externalArrow}<span>${linkText}</span></button>
         </div>
         <div class="ed-row">
           <div class="pass-wrap">
             <input class="ed-input" id="in-token-${esc(svc.id)}" type="password" value="${esc(draftVal)}" placeholder="粘贴访问令牌" autocomplete="off" spellcheck="false" />
-            <button type="button" class="pass-eye" data-toggle-pass="in-token-${esc(svc.id)}" aria-label="显示或隐藏" aria-pressed="false">${ICONS.eye}</button>
+            <button type="button" class="pass-eye" data-toggle-pass="in-token-${esc(svc.id)}" aria-label="显示或隐藏令牌" title="显示或隐藏令牌" aria-pressed="false">${ICONS.eye}</button>
           </div>
           <button type="submit" class="pill-btn primary" ${busy ? "disabled" : ""}>${busy ? "验证中…" : "验证并连接"}</button>
           ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="${esc(svc.id)}">取消</button>` : ""}
@@ -381,10 +393,10 @@ function renderEditor(svc, st, isPublic, role) {
             <input type="checkbox" id="in-sy-tos" ${state.shuiyuanAgreed ? "checked" : ""} />
             <span>已阅读水源社区服务条款，了解非官方客户端使用限制</span>
           </label>
-          <button type="button" class="pill-btn external" data-open-url="https://shuiyuan.sjtu.edu.cn/tos">${ICONS.globe}查看条款</button>
+          <button type="button" class="pill-btn external" data-open-url="https://shuiyuan.sjtu.edu.cn/tos" title="在默认浏览器查看水源服务条款">${ICONS.externalArrow}<span>查看条款</span></button>
         </div>
         <div class="ed-row">
-          <button type="button" class="pill-btn external" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""}>${ICONS.globe}打开水源授权页</button>
+          <button type="button" class="pill-btn external" id="btn-sy-start" ${!state.shuiyuanAgreed || busy ? "disabled" : ""} title="在默认浏览器打开水源授权页">${ICONS.externalArrow}<span>打开水源授权页</span></button>
           <span class="ed-note">点击「授权」后，复制页面返回的密文粘贴到下方。</span>
         </div>
         <textarea class="ed-textarea" id="in-sy-cipher" placeholder="粘贴水源授权页返回的密文" spellcheck="false">${esc(drafts.shuiyuan || "")}</textarea>
@@ -402,12 +414,19 @@ function renderEditor(svc, st, isPublic, role) {
 
   return `
     <form class="editor" data-editor="mail" data-mail-form>
-      <p class="ed-note">通过 TLS 只读 IMAP（<code>imap.sjtu.edu.cn:993</code>）查询，不改变已读状态。若已启用客户端专用密码，请填写专用密码。</p>
+      <div class="ed-note ed-callout">
+        ${ICONS.shield}
+        <div class="ed-callout-body">通过 TLS 只读 IMAP 查询，不改变邮件已读状态，凭据仅加密存于本机。</div>
+      </div>
+      <details class="ed-details">
+        <summary>${ICONS.chev}<span>服务器与客户端专用密码说明</span></summary>
+        <div class="ed-details-body">直连 <code>imap.sjtu.edu.cn:993</code>。若邮箱已启用客户端专用密码，请在下方密码栏填写专用密码。</div>
+      </details>
       <div class="ed-grid">
         <input class="ed-input" id="in-mail-addr" type="email" value="${esc(drafts.mailAddr || "")}" placeholder="yourname@sjtu.edu.cn" autocomplete="username" spellcheck="false" />
         <div class="pass-wrap">
-          <input class="ed-input" id="in-mail-pass" type="password" value="${esc(drafts.mailPass || "")}" placeholder="邮箱密码" autocomplete="current-password" />
-          <button type="button" class="pass-eye" data-toggle-pass="in-mail-pass" aria-label="显示或隐藏" aria-pressed="false">${ICONS.eye}</button>
+          <input class="ed-input" id="in-mail-pass" type="password" value="${esc(drafts.mailPass || "")}" placeholder="邮箱密码或客户端专用密码" autocomplete="current-password" />
+          <button type="button" class="pass-eye" data-toggle-pass="in-mail-pass" aria-label="显示或隐藏密码" title="显示或隐藏密码" aria-pressed="false">${ICONS.eye}</button>
         </div>
       </div>
       ${msgHTML}
