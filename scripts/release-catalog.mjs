@@ -20,12 +20,15 @@ export function buildCatalog(version, { services, total }) {
   });
   if (!total || names.size !== total) throw new Error("Incomplete tool catalog");
   const data = JSON.stringify({ version, services: entries, total }) + "\n";
+  // The site checks this limit before reading the object into memory.
+  const size = Buffer.byteLength(data);
+  if (size > 2 * 1024 * 1024) throw new Error("Tool catalog exceeds the website limit of 2 MiB");
   return {
     data,
     info: {
       file: catalogName("v" + version),
       sha256: createHash("sha256").update(data).digest("hex"),
-      size: Buffer.byteLength(data),
+      size,
       services: ids.size,
       tools: names.size,
     },

@@ -38,6 +38,8 @@ test("only publish catalog fields and stop on partial or ambiguous CLI output", 
   const { data } = buildCatalog("1.4.0", listing);
   assert.ok(!data.includes("private"));
   assert.deepEqual(JSON.parse(data).services[0].tools[0].roles, ["teacher"]);
+  const oversized = { ...tool, description: "课".repeat(700000) };
+  assert.throws(() => buildCatalog("1.4.0", { total: 1, services: [{ ...service, tools: [oversized] }] }), /2 MiB/);
   assert.throws(() => buildCatalog("1.4.0", { ...listing, total: 2 }), /Incomplete/);
   assert.throws(() => buildCatalog("1.4.0", { total: 0, services: [] }), /Incomplete/);
   assert.throws(() => buildCatalog("1.4.0", { total: 2, services: [service, service] }), /service/);
