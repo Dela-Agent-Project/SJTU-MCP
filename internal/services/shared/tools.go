@@ -7,6 +7,7 @@ type ToolMeta struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
 	StudentOnly bool     `json:"studentOnly,omitempty"`
+	NoLogin     bool     `json:"noLogin,omitempty"` // An offline tool within an account service.
 	Roles       []string `json:"roles,omitempty"`
 }
 

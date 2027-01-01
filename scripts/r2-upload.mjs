@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { packages, retention } from "./r2-retention.mjs";
+import { catalogName, packages, retention } from "./r2-retention.mjs";
 
 const run = promisify(execFile);
 const immutable = "public, max-age=31536000, immutable";
@@ -18,16 +18,16 @@ async function put(dir, name, type, cache) {
 export async function upload(tag, updates, send = put) {
   const files = packages(tag);
   const archives = files.flatMap(({ installer, update }) => {
-    const items = [["dist", installer]];
-    if (update) items.push([updates, update]);
+    const items = [["dist", installer, installer.endsWith(".exe") ? "application/octet-stream" : "application/gzip"]];
+    if (update) items.push([updates, update, "application/gzip"]);
     return items;
   });
+  archives.push(["dist", catalogName(tag), json]);
 
   // Exhaust each batch, including on error, before advancing to any manifest.
   for (let i = 0; i < archives.length; i += 3) {
     const batch = archives.slice(i, i + 3);
-    const results = await Promise.allSettled(batch.map(([dir, name]) =>
-      send(dir, name, name.endsWith(".exe") ? "application/octet-stream" : "application/gzip", immutable)));
+    const results = await Promise.allSettled(batch.map(([dir, name, type]) => send(dir, name, type, immutable)));
     const failed = results.find(result => result.status === "rejected");
     if (failed) throw failed.reason;
   }

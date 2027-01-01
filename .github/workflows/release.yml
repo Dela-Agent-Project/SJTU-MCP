@@ -140,7 +140,6 @@ jobs:
           writeFileSync('dist/SHA256SUMS.txt', sums.join(''));
           writeFileSync('dist/latest.json', JSON.stringify(manifest, null, 2) + '\n');
           NODE
-          cat dist/latest.json
 
       - name: Pack and run the npm CLI from the release binaries
         run: |
@@ -153,6 +152,7 @@ jobs:
             echo "::error::npm CLI returned $actual instead of $VERSION"
             exit 1
           fi
+          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/sjtu-mcp" tools --json | node scripts/release-catalog.mjs
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

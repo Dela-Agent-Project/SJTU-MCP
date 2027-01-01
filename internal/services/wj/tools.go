@@ -19,7 +19,7 @@ func Meta() shared.ServiceMeta {
 			{Name: "create_sjtu_questionnaire_draft", Description: "直接新建一份线上草稿，回读题目和填写设置，不发布。"},
 			{Name: "review_sjtu_questionnaire", Description: "获取本人未发布、无答卷的基础问卷审核稿和版本。"},
 			{Name: "publish_sjtu_questionnaire", Description: "发布本人问卷并返回填写链接，可限定发布版本。"},
-			{Name: "preview_sjtu_questionnaire_draft", Description: "本地检查填空、单选、多选题和显示条件，生成审核稿，不登录、不上传。"},
+			{Name: "preview_sjtu_questionnaire_draft", NoLogin: true, Description: "本地检查填空、单选、多选题和显示条件，生成审核稿，不登录、不上传。"},
 		},
 	}
 }
