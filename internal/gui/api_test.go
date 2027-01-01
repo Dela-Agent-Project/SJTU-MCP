@@ -295,8 +295,13 @@ func TestServiceToolsMatchMCP(t *testing.T) {
 				t.Errorf("%s: unknown, duplicate, or undescribed tool %q", service.ID, tool.Name)
 			}
 			if service.ID == core.ServiceTeaching {
-				if !slices.Contains(tool.Roles, core.RoleStudent) || tool.StudentOnly == slices.Contains(tool.Roles, core.RoleTeacher) ||
-					!strings.Contains(registered[tool.Name], services.TeachingRoleLabel(tool.Roles)) {
+				for i, role := range tool.Roles {
+					if !core.ValidTeachingRole(role) || slices.Contains(tool.Roles[:i], role) {
+						t.Errorf("invalid or repeated role for %s: %v", tool.Name, tool.Roles)
+					}
+				}
+				if len(tool.Roles) == 0 || tool.StudentOnly == slices.Contains(tool.Roles, core.RoleTeacher) ||
+					!strings.Contains(registered[tool.Name], core.TeachingRoleLabel(tool.Roles)) {
 					t.Errorf("inconsistent teaching roles for %s: %v", tool.Name, tool.Roles)
 				}
 			} else if len(tool.Roles) != 0 {

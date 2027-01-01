@@ -1,0 +1,287 @@
+package cli
+
+import (
+	"context"
+	"io"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/canvas"
+)
+
+var canvasCommand = serviceCommand{
+	name:    "canvas",
+	summary: "查课程、作业、测验安排、章节、公告和文件",
+	help: `sjtu-mcp login canvas  连接服务
+  canvas courses [--query <值>] [--page <值>] [--limit <值>]
+    列出本人可见的 Canvas 课程
+  canvas syllabus --course 编号
+    查看大纲文字，图片和附件请看原页
+  canvas groups --course 编号
+    查看作业分组与舍弃规则，仅当课程明确启用加权时列出权重
+  canvas summary [--course 编号]
+    按状态统计作业总数和从上海今天起 7 天到期数，包含未设截止的作业，不列名称和分数
+  canvas deadlines [--start YYYY-MM-DD] [--days 天数] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
+    逐课查作业截止时间，默认从上海今天起 7 天，可选 1 至 90 天。留意跳过的课程编号
+    用 --export-ics 明文保存匹配的全部截止时间，含已提交作业。导出时不支持 --page 或 --limit
+  canvas missing [--submittable] [--course 编号] [--query 关键词] [--page 页码] [--limit 条数]
+    查 Canvas 标记的缺交作业，加 --submittable 只查仍允许提交的项目
+  canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
+    查询课程作业与提交状态
+  canvas assignment --course 编号 --assignment 作业编号
+    查看可读作业的提交方式、日期、要求、评分标准和说明中的文件编号，不读提交内容
+  canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
+  canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看经典测验安排和尝试次数设置，不进入答题，不查询试题
+  canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
+    查询课程公告
+  canvas recent [--days 天数] [--query 课程名或标题] [--page 页码] [--limit 条数]
+    查当前学生身份有效的课程最近发布的公告标题。默认含今天的 7 个上海自然日，可选 1 至 30 天
+  canvas discussions --course 编号 [--unread] [--query 标题关键词] [--page 页码] [--limit 条数]
+    查看讨论列表，加 --unread 只列未读主题或有未读回复的讨论。不打开单个主题
+  canvas folders --course 编号 [--folder 父目录编号] [--query 路径关键词] [--page 页码] [--limit 条数]
+    浏览指定课程的文件夹，指定父目录时只列直接子目录
+  canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
+    查课程文件链接，指定目录时只列直接包含的文件
+  canvas download --course 编号 --file 文件编号 [--assignment 作业编号] --confirm-save
+    课件编号来自 files。下载作业说明中的附件时，使用 assignment 返回的文件编号并加 --assignment 复核链接。
+    文件将明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
+    支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
+  canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查看教师编排的章节。没有章节的课可以单独查 files 和 pages
+  canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
+    查章节内的文件、作业、讨论、页面和已知的完成状态
+  canvas events --course 编号 [--start 日期] [--days 天数] [--query 关键词] [--page 页码] [--limit 条数]
+    按上海日期查课程日历事件，默认从今天起 7 天，不含作业
+  canvas pages --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
+    按标题查课程页面及其短名 slug
+  canvas page --course 编号 --slug 页面短名 --confirm-view
+    确认后阅读正文（最多 12000 字），Canvas 可能记为已查看并更新章节进度
+  --json  输出结构化数据`,
+	run: bindCommand((*services.Client).Canvas, runCanvas),
+}
+
+func runCanvas(ctx context.Context, client *canvas.Client, action string, rest []string, out io.Writer) error {
+	switch action {
+	case "courses":
+		pf, page, err := parseListFlags(rest, "limit")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := client.ListCanvasCourses(ctx, canvas.CanvasListQuery{Query: pf.values["query"], Page: page, Limit: limit})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "assignment":
+		pf, err := parseQueryFlags(rest, "course", "assignment")
+		if err != nil {
+			return err
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		id, err := parsePosInt(pf.values["assignment"])
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetCanvasAssignmentRequirements(ctx, canvas.CanvasRequirementsQuery{Course: course, Assignment: id})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "summary":
+		pf, err := parseQueryFlags(rest, "course")
+		if err != nil {
+			return err
+		}
+		var q canvas.CanvasSummaryQuery
+		if value, ok := pf.values["course"]; ok {
+			course, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Course = &course
+		}
+		data, text, err := client.GetCanvasAssignmentSummary(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "syllabus", "groups":
+		pf, err := parseQueryFlags(rest, "course")
+		if err != nil {
+			return err
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		q := canvas.CanvasOutlineQuery{Course: course}
+		var data any
+		var text string
+		if action == "syllabus" {
+			data, text, err = client.CanvasSyllabus(ctx, q)
+		} else {
+			data, text, err = client.CanvasAssignmentGroups(ctx, q)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "download":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true, "assignment": true}, map[string]bool{"json": true, "confirm-save": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		file, err := parsePosInt(pf.values["file"])
+		if err != nil {
+			return err
+		}
+		q := canvas.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]}
+		if value, ok := pf.values["assignment"]; ok {
+			id, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Assignment = &id
+		}
+		data, text, err := client.DownloadCanvasFile(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "page":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "slug": true}, map[string]bool{"json": true, "confirm-view": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		data, text, err := client.ReadCanvasPage(ctx, canvas.CanvasReadPageQuery{Course: course, Slug: pf.values["slug"], ConfirmView: pf.bools["confirm-view"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "assignments", "grades", "announcements", "recent", "discussions", "folders", "files", "deadlines", "missing", "modules", "items", "pages", "quizzes", "events":
+		values := map[string]bool{"course": action != "recent", "query": true, "page": true, "limit": true, "days": action == "recent" || action == "deadlines" || action == "events"}
+		if action == "files" || action == "folders" {
+			values["folder"] = true
+		}
+		if action == "items" {
+			values["module"] = true
+		}
+		if action == "deadlines" || action == "events" {
+			values["start"] = true
+		}
+		pf, err := parseStrictFlags(rest, values, map[string]bool{"json": true, "unread": action == "discussions", "submittable": action == "missing", "export-ics": action == "deadlines"})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := intFlag(pf.values, "course")
+		if err != nil || course == 0 && action != "deadlines" && action != "missing" && action != "recent" {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := canvas.CanvasListQuery{Course: course, Query: pf.values["query"], Page: page, Limit: limit}
+		var data any
+		var text string
+		switch action {
+		case "assignments":
+			data, text, err = client.ListCanvasAssignments(ctx, q)
+		case "grades":
+			data, text, err = client.ListCanvasAssignmentGrades(ctx, canvas.CanvasCourseQuery(q))
+		case "announcements":
+			data, text, err = client.ListCanvasAnnouncements(ctx, q)
+		case "recent":
+			recent := canvas.CanvasRecentQuery{Query: q.Query, Page: page, Limit: limit}
+			if raw, ok := pf.values["days"]; ok {
+				days, err := parsePosInt(raw)
+				if err != nil {
+					return err
+				}
+				recent.Days = &days
+			}
+			data, text, err = client.ListCanvasRecentAnnouncements(ctx, recent)
+		case "discussions":
+			data, text, err = client.ListCanvasDiscussions(ctx, canvas.CanvasDiscussionsQuery{CanvasCourseQuery: canvas.CanvasCourseQuery(q), UnreadOnly: pf.bools["unread"]})
+		case "files", "folders":
+			folder, parseErr := intFlag(pf.values, "folder")
+			if parseErr != nil {
+				return parseErr
+			}
+			filter := canvas.CanvasFolderQuery{CanvasCourseQuery: canvas.CanvasCourseQuery(q)}
+			if folder > 0 {
+				filter.Folder = &folder
+			}
+			if action == "files" {
+				data, text, err = client.ListCanvasFiles(ctx, filter)
+			} else {
+				data, text, err = client.ListCanvasFolders(ctx, filter)
+			}
+		case "events":
+			days, e := intFlag(pf.values, "days")
+			if e != nil {
+				return e
+			}
+			data, text, err = client.ListCanvasEvents(ctx, canvas.CanvasEventsQuery{CanvasCourseQuery: canvas.CanvasCourseQuery(q), Start: pf.values["start"], Days: days})
+		case "quizzes":
+			data, text, err = client.ListCanvasQuizzes(ctx, canvas.CanvasCourseQuery(q))
+		case "modules":
+			data, text, err = client.ListCanvasModules(ctx, canvas.CanvasCourseQuery(q))
+		case "items":
+			module, parseErr := parsePosInt(pf.values["module"])
+			if parseErr != nil {
+				return parseErr
+			}
+			data, text, err = client.ListCanvasModuleItems(ctx, canvas.CanvasModuleItemsQuery{CanvasCourseQuery: canvas.CanvasCourseQuery(q), Module: module})
+		case "pages":
+			data, text, err = client.ListCanvasPages(ctx, canvas.CanvasCourseQuery(q))
+		case "deadlines":
+			days, errDays := intFlag(pf.values, "days")
+			if errDays != nil {
+				return errDays
+			}
+			if pf.bools["export-ics"] {
+				if page != 0 || limit != 0 {
+					return core.NewFailure(core.ErrUsage)
+				}
+				for _, value := range pf.values {
+					if value == "" {
+						return core.NewFailure(core.ErrUsage)
+					}
+				}
+				data, text, err = client.ExportCanvasCalendar(ctx, canvas.CanvasCalendarQuery{Course: course, Query: q.Query, Start: pf.values["start"], Days: days, ConfirmSave: true})
+			} else {
+				data, text, err = client.ListCanvasDeadlines(ctx, canvas.CanvasDeadlinesQuery{CanvasListQuery: q, Start: pf.values["start"], Days: days})
+			}
+		case "missing":
+			data, text, err = client.ListCanvasMissing(ctx, canvas.CanvasMissingQuery{CanvasListQuery: q, Submittable: pf.bools["submittable"]})
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	default:
+		return core.NewFailure(core.ErrUsage)
+	}
+}

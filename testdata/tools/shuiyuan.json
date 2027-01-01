@@ -1,0 +1,93 @@
+{
+  "public": false,
+  "tools": [
+    {
+      "name": "list_shuiyuan_categories",
+      "title": "水源 · 分类",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "列出有权访问的水源社区分类和编号。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_shuiyuan_topics",
+      "title": "水源 · 最新主题",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查看水源社区最新主题，可按分类编号筛选。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "description": "水源分类编号",
+            "type": "integer"
+          },
+          "page": {
+            "description": "从 1 开始的页码",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_shuiyuan_topics",
+      "title": "水源 · 搜索",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "搜索水源社区的主题和相关摘要。用结果 id 读取楼层。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "从 1 开始的页码",
+            "type": "integer"
+          },
+          "query": {
+            "description": "搜索关键词",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_shuiyuan_topic",
+      "title": "水源 · 阅读主题",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按主题编号分页读取正文和回复，默认每页 10 楼。只查看社区主题。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "每页楼层数，最多 20",
+            "type": "integer"
+          },
+          "page": {
+            "description": "从 1 开始的页码",
+            "type": "integer"
+          },
+          "topic": {
+            "description": "水源主题编号",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

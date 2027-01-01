@@ -1,0 +1,57 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "search_sjtu_services",
+      "title": "交大校园服务入口查询",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "description": "在本地按分类、站名或用途查交大网站和学生社区网址。只返回入口与分类，个人课表、作业或成绩请用对应查询工具。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "分类、站名或用途，如 图书馆 查书、第二课堂、学生社区。空格分词，留空列出全部入口。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "services": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "url"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "services"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

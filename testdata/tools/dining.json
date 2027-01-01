@@ -1,0 +1,97 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "list_sjtu_canteens",
+      "title": "校园餐饮 · 餐厅目录",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按校区或名称查交大生活就餐指数覆盖的餐厅。餐厅可能同名，按校区选 id 后用 get_sjtu_dining_index 查看餐次和分区指数。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "校区名，例如闵行、徐汇、张江。省略列出所有校区。",
+            "type": "string"
+          },
+          "query": {
+            "description": "在本地按餐厅名查找，如二餐、哈乐。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_sjtu_dining_index",
+      "title": "校园餐饮 · 就餐指数",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按餐厅编号查看各楼层分区、供餐餐次和带时间戳的就餐指数。仅显示当前供餐时段 10 分钟内的统计，缺失不等于零。不能据此推算空座数。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "list_sjtu_canteens 返回的餐厅 id，注意同名餐厅所在的校区。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "compare_sjtu_dining_indices",
+      "title": "校园餐饮 · 多餐厅对比",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "用 list_sjtu_canteens 的 2 至 4 个不同编号比较各餐厅分区的就餐指数。按输入顺序展示，核对餐次和统计时间，缺失不等于零。读取失败的餐厅在 unavailable 中单列。不能推算空座数。至少两家有当前指数时列出指数最低的分区（含并列）。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "从 list_sjtu_canteens 选取 2 至 4 个不同的餐厅编号，按输入顺序展示。注意核对校区。",
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "search_sjtu_dining_guide",
+      "title": "校园餐饮 · 楼层与档口",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按校区、食堂、面馆等关键词查校方后勤就餐指南，按餐厅保留楼层、档口和常规时段。留意发布日期，实际营业和假期安排需再核实。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "后勤指南的校区名，如闵行或徐汇。留空查所有已列校区。",
+            "type": "string"
+          },
+          "query": {
+            "description": "本机按餐厅名、档口或供餐时段的原文筛选。空格分隔的词需出现在同一餐厅，可用独立的楼层词限定一层，如 二餐 二楼 陈香贵。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

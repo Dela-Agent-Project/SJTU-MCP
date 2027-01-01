@@ -1,0 +1,30 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "list_sjtu_recent_notices",
+      "title": "校园资讯 · 近期通知汇总",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "合并学校通告、教务处、研究生院与后勤中心的公开站内通知首页。默认查含上海今天的近 7 天，按发布日期排序。关键词仅在本机筛选标题。只覆盖首页，unavailableSources 非空时须说明未查到的来源。请核对原文执行日期，不能由空结果断定没有通知。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "含上海今天在内的最近 1 至 90 天，默认 7 天。各栏目只读首页。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "query": {
+            "description": "本机按标题筛选关键词，例如 寒假，关键词不会发给各网站。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

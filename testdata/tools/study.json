@@ -1,0 +1,31 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "list_sjtu_study_rooms",
+      "title": "自习教室 · 楼栋与教室",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查交大电子地图数据源列出的自习教室和上报人数，buildings 给出筛选前各楼教室数。checkedAt 是查询时间，来源未注明统计时间，不能推断可用空座、开门状态或未来安排。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "building": {
+            "description": "按教学楼全名筛选，如上院或东上院。省略可查看全部楼名。",
+            "type": "string"
+          },
+          "page": {
+            "description": "从 1 开始，每页 20 间。",
+            "type": "integer"
+          },
+          "query": {
+            "description": "在教室名称中查找关键词，如 202。仅在本地筛选。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "list_sjtu_gates",
+      "title": "校门通行 · 开放安排",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按校区、门名或地址查关闭标记、行人和非机动车时段、机动车时段和限行说明。closed 为 false 仍须核对时段和进出方向，不能据此判定实时通行或个人入校资格。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "按校区全名筛选，如闵行、徐汇、七宝、张江、北校区。",
+            "type": "string"
+          },
+          "query": {
+            "description": "在本机按门名、别名或地址筛选，如南大门、校医院、东川路。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -10,7 +10,8 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
-	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 )
 
 func TestFilterSchoolCookiesScopeAndExpiry(t *testing.T) {
@@ -74,8 +75,8 @@ func TestTeachingLoginPageIsNotALanding(t *testing.T) {
 func TestIsAllowedSchoolNav(t *testing.T) {
 	sites := map[core.Service]string{
 		core.ServiceTeaching: core.LoginURL,
-		core.ServiceActivity: services.ActivityOrigin + "/auth",
-		core.ServiceShare:    services.ShareOrigin + "/auth/jaccount/callback",
+		core.ServiceActivity: activity.ActivityOrigin + "/auth",
+		core.ServiceShare:    share.ShareOrigin + "/auth/jaccount/callback",
 	}
 	for target := range sites {
 		origin := loginOrigin(target, "")
@@ -141,16 +142,16 @@ func TestGraduateLoginScope(t *testing.T) {
 
 func TestSharePopupScope(t *testing.T) {
 	req := mygo.WindowOpenRequest{URL: core.JAccountOrigin + "/oauth2/authorize", UserInitiated: true}
-	if !allowSharePopup(services.ShareOrigin+"/", req) || allowSharePopup(services.ActivityOrigin, req) {
+	if !allowSharePopup(share.ShareOrigin+"/", req) || allowSharePopup(activity.ActivityOrigin, req) {
 		t.Fatal("only SHARE should open its jAccount child")
 	}
 	req.UserInitiated = false
-	if allowSharePopup(services.ShareOrigin, req) {
+	if allowSharePopup(share.ShareOrigin, req) {
 		t.Fatal("scripted popup allowed")
 	}
 	req.UserInitiated = true
 	req.URL = "https://jaccount.sjtu.edu.cn.example.org/"
-	if allowSharePopup(services.ShareOrigin, req) {
+	if allowSharePopup(share.ShareOrigin, req) {
 		t.Fatal("unrelated popup allowed")
 	}
 }

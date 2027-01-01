@@ -1,0 +1,59 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "search_sjtu_places",
+      "title": "校园地图 · 地点搜索",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "通过交大电子地图查指定校区的地点与设施，如教学楼、食堂、校门。只发送公开地点关键词。同名地点可能属于不同类别，选好后用 get_sjtu_place 查详情。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "campus": {
+            "description": "闵行（默认）、徐汇、黄浦、长宁或张江。",
+            "type": "string"
+          },
+          "category": {
+            "description": "在结果中按类别筛选，如教学楼、停车场。",
+            "type": "string"
+          },
+          "page": {
+            "description": "从 1 开始，每页 20 项。",
+            "type": "integer"
+          },
+          "query": {
+            "description": "发给交大电子地图的地点或设施关键词，如陈瑞球、食堂、校门。只填写公开地点名。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_sjtu_place",
+      "title": "校园地图 · 地点详情",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "用 search_sjtu_places 返回的 id 查看地址、地图标注的常规时段或简介。sections 只列地图单独标注的部分餐厅。实时开放与拥挤情况请另行核对。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "search_sjtu_places 返回的地点编号。请先核对同名记录的类别。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "public": true,
+  "tools": [
+    {
+      "name": "search_sjtu_logistics_notices",
+      "title": "智慧后勤 · 通知公告",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "向后勤中心发送标题关键词查校园巴士、通勤班车、假期服务等通知。日期只筛选当前页的发布日期。只返回公开通知的标题、日期、编号和原文入口，具体执行时间请打开原文。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "description": "本机筛选当前页的发布日期上限，不含当天。填写 YYYY-MM-DD。",
+            "type": "string"
+          },
+          "page": {
+            "description": "原站页码，从 1 开始，每页最多 10 条。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "query": {
+            "description": "标题关键词发送给后勤中心，如 巴士、班车、寒假。留空浏览最近通知。",
+            "type": "string"
+          },
+          "since": {
+            "description": "本机筛选当前页的发布日期下限，包含当天。填写 YYYY-MM-DD 或 today。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ]
+}

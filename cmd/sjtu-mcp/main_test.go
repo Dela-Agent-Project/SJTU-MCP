@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,49 @@ func buildTestBinary(t *testing.T) string {
 		t.Fatalf("go build failed: %v\n%s", err, string(combined))
 	}
 	return out
+}
+
+// Use the checked-in contracts instead of the runtime catalog. Reclassifying
+// an account tool as public must not change our expected result.
+func expectedTools(t *testing.T) (all, public, selected, accounts map[string]bool) {
+	t.Helper()
+	all, public, selected, accounts = map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	files, err := filepath.Glob(filepath.Join("..", "..", "testdata", "tools", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("finding tool contracts: %v", err)
+	}
+	for _, file := range files {
+		id := strings.TrimSuffix(filepath.Base(file), ".json")
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var service struct {
+			Public bool `json:"public"`
+			Tools  []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		}
+		if err := json.Unmarshal(data, &service); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if !service.Public {
+			accounts[id] = true
+		}
+		for _, tool := range service.Tools {
+			if tool.Name == "" || all[tool.Name] {
+				t.Fatalf("%s: empty or duplicate tool %q", file, tool.Name)
+			}
+			all[tool.Name] = true
+			if service.Public {
+				public[tool.Name] = true
+			}
+			if id == "directory" || id == "jwc" {
+				selected[tool.Name] = true
+			}
+		}
+	}
+	return
 }
 
 func TestBinaryCLIAndStdioMCP(t *testing.T) {
@@ -133,19 +177,28 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	if err := json.Unmarshal([]byte(statusOut), &statusPayload); err != nil {
 		t.Fatalf("invalid status JSON: %v\n%s", err, statusOut)
 	}
-	if statusPayload.State != "signed_out" || len(statusPayload.Services) != 7 {
+	all, publicTools, selected, accounts := expectedTools(t)
+	if statusPayload.State != "signed_out" || len(statusPayload.Services) != len(accounts) {
 		t.Fatalf("unexpected status payload: %+v", statusPayload)
+	}
+
+	for _, svc := range statusPayload.Services {
+		if !accounts[svc.ID] || svc.State != "signed_out" {
+			t.Fatalf("unexpected account service %+v", svc)
+		}
+		delete(accounts, svc.ID)
 	}
 
 	// 6. Real OS-pipe stdio MCP test: both explicit `mcp` subcommand and zero-arg piped invocation.
 	for _, tc := range []struct {
 		name string
 		args []string
+		want map[string]bool
 	}{
-		{name: "explicit-mcp", args: spec.Args},
-		{name: "no-arg-piped", args: nil},
-		{name: "public-only", args: public.Args},
-		{name: "selected", args: []string{"mcp", "--services=directory,jwc"}},
+		{name: "explicit-mcp", args: spec.Args, want: all},
+		{name: "no-arg-piped", args: nil, want: all},
+		{name: "public-only", args: public.Args, want: publicTools},
+		{name: "selected", args: []string{"mcp", "--services=directory,jwc"}, want: selected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -162,48 +215,38 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 			}
 			defer func() { _ = session.Close() }()
 
-			tools, err := session.ListTools(ctx, nil)
-			if err != nil {
-				t.Fatalf("ListTools failed: %v", err)
+			got := map[string]bool{}
+			for tool, err := range session.Tools(ctx, nil) {
+				if err != nil {
+					t.Fatalf("ListTools: %v", err)
+				}
+				if got[tool.Name] {
+					t.Fatalf("duplicate registration: %s", tool.Name)
+				}
+				got[tool.Name] = true
 			}
-			if tc.name == "public-only" || tc.name == "selected" {
-				want := 6
-				if tc.name == "public-only" {
-					want = 52
-				}
-				if len(tools.Tools) != want {
-					t.Fatalf("expected %d selected tools, got %d", want, len(tools.Tools))
-				}
-				// Keep this expectation independent of the service catalog. Moving
-				// an account tool into a public group must break the test.
-				hidden := strings.Fields(`
-					get_sjtu_timetable list_sjtu_free_periods export_sjtu_timetable_calendar
-					exam_schedule export_sjtu_exam_calendar grades grade_details gpa study_progress
-					training_plan program_plans download_plan course_equivalences offerings syllabi syllabus teaching_progress
-					list_canvas_events list_canvas_courses get_canvas_syllabus list_canvas_assignment_groups list_canvas_deadlines get_canvas_assignment_summary
-					export_canvas_deadline_calendar list_canvas_missing_assignments list_canvas_assignments get_canvas_assignment_requirements
-					list_canvas_assignment_grades list_canvas_quizzes list_canvas_announcements
-					list_canvas_recent_announcements list_canvas_discussions list_canvas_folders list_canvas_files
-					list_canvas_modules list_canvas_module_items list_canvas_pages read_canvas_page download_canvas_file
-					list_my_jcourse_courses list_jcourse_filters search_jcourse_courses get_jcourse_course
-					list_jcourse_hot_courses get_jcourse_review_trend list_jcourse_reviews search_jcourse_reviews
-					get_jcourse_review search_jcourse_teachers list_shuiyuan_categories list_shuiyuan_topics
-					search_shuiyuan_topics read_shuiyuan_topic list_sjtu_mail_folders count_sjtu_mail
-					search_sjtu_mail read_sjtu_mail download_sjtu_mail_attachment
-					search_sjtu_share_courses list_sjtu_share_materials get_sjtu_share_material_feedback purchase_sjtu_share_material download_sjtu_share_material
-					list_sjtu_activity_types list_sjtu_activities get_sjtu_activity
-				`)
-				if tc.name == "selected" {
-					hidden = append(hidden, "list_sjtu_news", "list_sjtu_recent_notices")
-				}
-				for _, name := range hidden {
-					res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
-					if err == nil || !strings.Contains(err.Error(), "unknown tool") {
-						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
+			if !maps.Equal(got, tc.want) {
+				for name := range got {
+					if !tc.want[name] {
+						t.Errorf("unexpected tool %s", name)
 					}
 				}
-			} else if len(tools.Tools) != 118 {
-				t.Fatalf("expected 118 MCP tools, got %d", len(tools.Tools))
+				for name := range tc.want {
+					if !got[name] {
+						t.Errorf("missing tool %s", name)
+					}
+				}
+				t.FailNow()
+			}
+			// Also try excluded tools directly by name, even if they are absent from tools/list.
+			for name := range all {
+				if tc.want[name] {
+					continue
+				}
+				res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{}})
+				if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+					t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
+				}
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)

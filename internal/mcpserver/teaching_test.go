@@ -15,6 +15,7 @@ import (
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/teaching"
 )
 
 // The SDK, stored session, request building, and result projection are real.
@@ -93,7 +94,7 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 	}
 	for name, input := range inputs {
 		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
-		roles := services.TeachingToolRoles(name)
+		roles := teaching.TeachingToolRoles(name)
 		if !slices.Contains(roles, core.RoleStudent) || slices.Contains(roles, core.RoleTeacher) || err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "教师") {
 			t.Fatalf("student-only %s: %+v %v", name, res, err)
 		}
@@ -111,7 +112,7 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 		{"list_sjtu_free_periods", map[string]any{"date": "2026-09-14"}, `"scheduled":1`},
 		{"export_sjtu_timetable_calendar", map[string]any{"semester": "2026-2027-1", "week": "all", "confirmSave": true}, `"events":2`},
 	} {
-		if !slices.Equal(services.TeachingToolRoles(tc.name), []string{core.RoleStudent, core.RoleGraduate, core.RoleTeacher}) {
+		if !slices.Equal(teaching.TeachingToolRoles(tc.name), []string{core.RoleStudent, core.RoleGraduate, core.RoleTeacher}) {
 			t.Fatalf("teacher timetable unavailable: %s", tc.name)
 		}
 		tc.input["graduate"] = true
@@ -172,7 +173,7 @@ func TestGraduateToolsUseSavedIdentity(t *testing.T) {
 	} {
 		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 		if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "研究生") ||
-			slices.Contains(services.TeachingToolRoles(name), core.RoleGraduate) {
+			slices.Contains(teaching.TeachingToolRoles(name), core.RoleGraduate) {
 			t.Errorf("%s: %+v %v", name, res, err)
 		}
 	}
@@ -346,4 +347,23 @@ func TestTeachingToolsViaMCP(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTeachingToolErrors(t *testing.T) {
+	checkToolErrors(t, []toolErrorCase{
+		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"get_sjtu_timetable", map[string]any{"graduate": true, "date": "today"}, "login"},
+		{"list_sjtu_free_periods", map[string]any{"graduate": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"graduate": true, "week": "all", "confirmSave": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"week": "all", "confirmSave": false}, "明文"},
+		{"export_sjtu_exam_calendar", map[string]any{"confirmSave": false}, "明文"},
+		{"export_sjtu_exam_calendar", map[string]any{"semester": "", "confirmSave": true}, "参数无效"},
+		{"export_sjtu_exam_calendar", map[string]any{"semester": "2026-2027-1", "confirmSave": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"week": 2, "confirmSave": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"week": 2, "semester": "", "confirmSave": true}, "参数无效"},
+		{"list_sjtu_free_periods", map[string]any{"date": "tomorrow"}, "login"},
+		{"grades", map[string]any{}, "login"},
+		{"study_progress", map[string]any{}, "login"},
+		{"download_plan", map[string]any{"cohort": "2024", "programId": "plan"}, "login"},
+	})
 }
