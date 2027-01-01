@@ -184,7 +184,9 @@ function updateScope() {
     config.mcpServers.sjtu.args.push("--services", scope);
     snippet = JSON.stringify(config, null, 2);
   }
-  $("#scope-note").textContent = note;
+  $("#scope-note").textContent = snippet
+    ? note + "写入会更新勾选客户端中本程序的工具范围，重启客户端后生效。"
+    : note;
   // Some Trae versions share a 40-tool limit across all MCP servers.
   $("#trae-scope-note").textContent = tools > 40
     ? "Trae 可能只加载部分工具。建议用「自选」缩小范围。"

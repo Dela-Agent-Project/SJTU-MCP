@@ -309,10 +309,10 @@ func (a *API) ImportAgents(names []string, scope string) ([]ImportOutcome, error
 		if spec.Command != "" {
 			res = agents.ImportServer(t, spec)
 		}
-		isOK := res == "已导入" || res == "已存在"
+		isOK := res == "已导入" || res == "已更新" || res == "已存在"
 		notice := ""
 		if res == "同名，已保留" {
-			notice = "新范围未生效。请在客户端手动核对 sjtu 的启动参数。"
+			notice = "新范围未生效。已保留自定义配置，请核对 sjtu 的程序路径和启动参数。"
 		} else if res == "程序路径含空格，未写入" {
 			notice = "请在 Trae 终端运行 sjtu-mcp --version。若能显示版本，可在「设置 → MCP」手动添加，将 command 改为 sjtu-mcp。"
 		} else if isOK && t.Name == "WorkBuddy" {

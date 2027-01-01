@@ -290,15 +290,15 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.1.3 --version       # 查看指定版本
-npx -y sjtu-mcp@1.1.3 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.2.1 --version       # 查看指定版本
+npx -y sjtu-mcp@1.2.1 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
 
 支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、Trae CN、Trae、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。
 
-「写入配置」默认使用本机安装路径，保留已有的同名配置。手动接入其他客户端时，运行 `sjtu-mcp config` 获取 JSON 配置。
+「写入配置」默认使用本机安装路径。手动接入其他客户端时，运行 `sjtu-mcp config` 获取 JSON 配置。
 
 **Trae CN 和 Trae 国际版**可分别勾选。首次接入建议点「自选」，先试校历和校园巴士。写入后，在对应 IDE 的「设置 → MCP」中确认 `sjtu` 已启用。两版各用一份用户配置，项目里的 `.trae/mcp.json` 保持原样。[部分版本会限制可用工具数量](https://forum.trae.cn/t/topic/65)，如果工具不全，请缩小范围并核对已有的 `sjtu` 配置。
 
@@ -308,7 +308,7 @@ npx -y sjtu-mcp@1.1.3 mcp             # 供 Agent 启动 MCP 服务
 
 桌面端「接入 Agent」默认选中「仅账号」，导入所有需要登录的服务。尚未登录的服务也会写入配置，登录后即可使用。选「仅公开」可以免登录查校历、图书馆和食堂，选「全部」可以同时使用两类服务。选「自选」可逐个勾选服务。工具数量和手动配置 JSON 会随选择更新。
 
-若显示「同名，已保留」，原配置仍然有效。请在客户端核对 `sjtu` 的启动参数，按下方预览手动修改并重启。仅改变桌面端的选择不会撤回旧配置已经提供的工具。
+切换工具范围后，请核对勾选的客户端，再点「写入配置」。已有的 `sjtu` 如果使用同一个程序和标准启动参数，会显示「已更新」。重启客户端后新范围生效。若显示「同名，已保留」，原配置仍然有效，请在客户端核对程序路径和自定义参数。只切换界面选项不会修改客户端配置。
 
 命令行先用 `tools` 确认工具范围，再用相同的 `--services` 生成配置。`config` 只打印内容。把需要的启动参数填入客户端实际使用的配置并重启客户端，才能改变它可以调用的工具。
 

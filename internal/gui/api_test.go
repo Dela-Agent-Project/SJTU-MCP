@@ -171,11 +171,52 @@ func TestInstalledAgentCommand(t *testing.T) {
 		}
 	}
 	results, err = api.ImportAgents([]string{"WorkBuddy"}, "public")
+	if err != nil || len(results) != 1 || !results[0].OK || results[0].Result != "已更新" || !strings.Contains(results[0].Notice, "手动启用") {
+		t.Fatal(results, err)
+	}
+	var saved struct {
+		Servers map[string]core.ServerSpec `json:"mcpServers"`
+	}
+	data, err := os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &saved) != nil || saved.Servers["sjtu"].Command != meta.Command ||
+		!slices.Equal(saved.Servers["sjtu"].Args, []string{"mcp", "--services", "public"}) {
+		t.Fatalf("updated config: %s %v", data, err)
+	}
+	raw = []byte(`{"mcpServers":{"sjtu":{"command":"other","args":["mcp"]}}}`)
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	results, err = api.ImportAgents([]string{"WorkBuddy"}, "public")
 	if err != nil || len(results) != 1 || results[0].OK || !strings.Contains(results[0].Notice, "新范围未生效") {
 		t.Fatal(results, err)
 	}
 	if saved, err := os.ReadFile(file); err != nil || string(saved) != string(raw) {
 		t.Fatal("overwrote conflicting server configuration", err)
+	}
+}
+
+func TestDelaScopeChangeOnlyUpdatesSelectedClient(t *testing.T) {
+	api := newTestAPI(t, nil, "agents")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("WORKBUDDY_CONFIG_DIR", home)
+	if results, err := api.ImportAgents([]string{"Dela", "WorkBuddy"}, "share"); err != nil || len(results) != 2 || !results[0].OK || !results[1].OK {
+		t.Fatal(results, err)
+	}
+	results, err := api.ImportAgents([]string{"Dela"}, "guides")
+	if err != nil || len(results) != 1 || !results[0].OK || results[0].Result != "已更新" || results[0].Notice != "" {
+		t.Fatal(results, err)
+	}
+	for file, want := range map[string]string{filepath.Join(home, ".dela", "mcp.json"): "guides", filepath.Join(home, "mcp.json"): "share"} {
+		var cfg struct {
+			Servers map[string]core.ServerSpec `json:"mcpServers"`
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil || json.Unmarshal(raw, &cfg) != nil || cfg.Servers["sjtu"].Command != api.Meta().Command ||
+			!slices.Equal(cfg.Servers["sjtu"].Args, []string{"mcp", "--services", want}) {
+			t.Fatalf("expected scope %s: %s %v", want, raw, err)
+		}
 	}
 }
 
