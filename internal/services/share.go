@@ -135,16 +135,20 @@ type ShareMaterialsQuery struct {
 	Page       *int   `json:"page,omitempty" jsonschema:"本机分页，从 1 开始，每页 20 份。"`
 }
 type ShareMaterial struct {
-	ID        int    `json:"id"`
-	Name      string `json:"name"`
-	Class     int    `json:"class,omitempty"`
-	Teacher   string `json:"teacher,omitempty"`
-	Type      string `json:"type,omitempty"`
-	Points    *int   `json:"points,omitempty"`
-	Bytes     *int64 `json:"bytes,omitempty"`
-	Purchased *bool  `json:"purchased,omitempty"`
-	Mine      *bool  `json:"mine,omitempty"`
-	URL       string `json:"url"`
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	Class        int    `json:"class,omitempty"`
+	Teacher      string `json:"teacher,omitempty"`
+	Type         string `json:"type,omitempty"`
+	Extension    string `json:"extension,omitempty"`
+	Points       *int   `json:"points,omitempty"`
+	Bytes        *int64 `json:"bytes,omitempty"`
+	LikeCount    *int   `json:"likeCount,omitempty"`
+	DislikeCount *int   `json:"dislikeCount,omitempty"`
+	CommentCount *int   `json:"commentCount,omitempty"`
+	Purchased    *bool  `json:"purchased,omitempty"`
+	Mine         *bool  `json:"mine,omitempty"`
+	URL          string `json:"url"`
 }
 type ShareMaterials struct {
 	Course   int             `json:"course"`
@@ -162,13 +166,17 @@ type rawShareMaterial struct {
 	Type     struct {
 		Name string `json:"name"`
 	} `json:"material_type"`
-	Points    *int            `json:"points"`
-	Size      *int64          `json:"size"`
-	Purchased *bool           `json:"has_purchased"`
-	Mine      *bool           `json:"is_mine"`
-	Block     json.RawMessage `json:"block"`
-	Blocked   json.RawMessage `json:"blocked"`
-	IsBlocked json.RawMessage `json:"is_blocked"`
+	Points       *int            `json:"points"`
+	Size         *int64          `json:"size"`
+	FileName     string          `json:"file_name"`
+	LikeCount    *int            `json:"like_count"`
+	DislikeCount *int            `json:"hate_count"`
+	CommentCount *int            `json:"comment_count"`
+	Purchased    *bool           `json:"has_purchased"`
+	Mine         *bool           `json:"is_mine"`
+	Block        json.RawMessage `json:"block"`
+	Blocked      json.RawMessage `json:"blocked"`
+	IsBlocked    json.RawMessage `json:"is_blocked"`
 }
 
 // Match the course page's first non-null flag. The live API uses 0 and 1.
@@ -184,6 +192,21 @@ func (m *rawShareMaterial) hidden() bool {
 		}
 	}
 	return false
+}
+
+func (c *Client) shareMaterialDetail(ctx context.Context, token string, id int) (*rawShareMaterial, error) {
+	var m rawShareMaterial
+	if err := c.shareGet(ctx, token, "material/get/"+strconv.Itoa(id), nil, &m); err != nil {
+		return nil, err
+	}
+	m.Name = CleanField(m.Name)
+	if m.ID != id || m.Name == "" {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	if m.hidden() {
+		return nil, &core.Failure{Code: core.ErrDenied, Message: "该资料已受到站点限制，操作已停止。"}
+	}
+	return &m, nil
 }
 
 type shareGroup struct {
@@ -278,7 +301,11 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 				if m.ID <= 0 || m.CourseID < 0 || m.ClassID < 0 || m.Points != nil && *m.Points < 0 || m.Size != nil && *m.Size < 0 {
 					return nil, core.NewFailure(core.ErrResponse)
 				}
-				item := ShareMaterial{ID: m.ID, Name: CleanField(m.Name), Class: group.ID, Teacher: teacher, Type: CleanField(m.Type.Name), Points: m.Points, Bytes: m.Size, Purchased: m.Purchased, Mine: m.Mine}
+				item := ShareMaterial{
+					ID: m.ID, Name: CleanField(m.Name), Class: group.ID, Teacher: teacher, Type: CleanField(m.Type.Name),
+					Extension: m.downloadableExtension(), Points: m.Points, Bytes: m.Size, Purchased: m.Purchased, Mine: m.Mine,
+					LikeCount: m.LikeCount, DislikeCount: m.DislikeCount, CommentCount: m.CommentCount,
+				}
 				if item.Name == "" {
 					return nil, core.NewFailure(core.ErrResponse)
 				}
@@ -321,7 +348,142 @@ func (c *Client) ListShareMaterials(ctx context.Context, q ShareMaterialsQuery) 
 		} else if item.Purchased != nil && *item.Purchased {
 			price += " · 已兑换"
 		}
-		return fmt.Sprintf("#%d %s  %s  %s  %s\n%s", item.ID, item.Name, item.Type, bucket, price, item.URL)
+		if item.LikeCount != nil && item.DislikeCount != nil {
+			price += fmt.Sprintf(" · 点赞 %d · 点踩 %d", *item.LikeCount, *item.DislikeCount)
+		}
+		if item.CommentCount != nil {
+			price += fmt.Sprintf(" · 评论 %d", *item.CommentCount)
+		}
+		kind := strings.TrimSpace(item.Type + " " + item.Extension)
+		return fmt.Sprintf("#%d %s  %s  %s  %s\n%s", item.ID, item.Name, kind, bucket, price, item.URL)
 	})
-	return out, fmt.Sprintf("传承交大 · 本次匹配 %d 份。兑换可能消耗积分，下载需单独确认。\n%s", out.Total, text), nil
+	return out, fmt.Sprintf("传承交大 · 本次匹配 %d 份。兑换会按标价扣分，下载仅限已拥有的资料。\n%s", out.Total, text), nil
+}
+
+type ShareFeedbackQuery struct {
+	ID        int  `json:"id" jsonschema:"list_sjtu_share_materials 返回的资料编号。"`
+	CommentID *int `json:"commentId,omitempty" jsonschema:"读取回复时传入该资料下的主评论编号，留空查主评论。"`
+	Page      *int `json:"page,omitempty" jsonschema:"从 1 开始，按时间从早到晚，每页 10 条。"`
+}
+
+type ShareComment struct {
+	ID           int    `json:"id"`
+	ParentID     *int   `json:"parentId,omitempty"`
+	CreatedAt    string `json:"createdAt,omitempty"`
+	Content      string `json:"content,omitempty"`
+	LikeCount    int    `json:"likeCount"`
+	DislikeCount int    `json:"dislikeCount"`
+	ReplyCount   int    `json:"replyCount"`
+	Deleted      bool   `json:"deleted,omitempty"`
+	Collapsed    bool   `json:"collapsed,omitempty"`
+}
+
+type ShareFeedback struct {
+	ID           int            `json:"id"`
+	Name         string         `json:"name"`
+	LikeCount    int            `json:"likeCount"`
+	DislikeCount int            `json:"dislikeCount"`
+	CommentCount int            `json:"commentCount" jsonschema:"资料的评论总数，含回复。"`
+	CommentID    *int           `json:"commentId,omitempty"`
+	Total        int            `json:"total" jsonschema:"当前查询的主评论总数或指定讨论的回复总数。"`
+	Page         int            `json:"page"`
+	NextPage     *int           `json:"nextPage,omitempty"`
+	Items        []ShareComment `json:"items"`
+}
+
+// The material counts all comments. Each endpoint paginates its own list.
+// The replies embedded in root comments are only previews and may be incomplete.
+func (c *Client) GetShareMaterialFeedback(ctx context.Context, q ShareFeedbackQuery) (*ShareFeedback, string, error) {
+	const size = 10
+	page := 1
+	if q.Page != nil {
+		page = *q.Page
+	}
+	if q.ID <= 0 || q.CommentID != nil && *q.CommentID <= 0 || page < 1 || page > 10000 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	out, err := core.WithCredential(ctx, c.Store, core.ServiceShare, core.ValidateToken, func(token, _ string) (*ShareFeedback, error) {
+		m, err := c.shareMaterialDetail(ctx, token, q.ID)
+		if err != nil {
+			return nil, err
+		}
+		if m.LikeCount == nil || m.DislikeCount == nil || m.CommentCount == nil || *m.LikeCount < 0 || *m.DislikeCount < 0 || *m.CommentCount < 0 {
+			return nil, core.NewFailure(core.ErrResponse)
+		}
+		path := fmt.Sprintf("material/get/%d/comments", q.ID)
+		root := 0
+		if q.CommentID != nil {
+			root = *q.CommentID
+			path += fmt.Sprintf("/%d/replies", root)
+		}
+		var data struct {
+			Count   *int `json:"count"`
+			Records []struct {
+				ID           int    `json:"id"`
+				MaterialID   int    `json:"material_id"`
+				RootID       int    `json:"root_id"`
+				ParentID     *int   `json:"parent_id"`
+				CreatedAt    string `json:"created_at"`
+				Content      string `json:"content"`
+				LikeCount    int    `json:"like_count"`
+				DislikeCount int    `json:"hate_count"`
+				ReplyCount   int    `json:"reply_count"`
+				Deleted      bool   `json:"is_deleted"`
+				Collapsed    bool   `json:"is_collapsed"`
+			} `json:"records"`
+		}
+		params := url.Values{"page": {strconv.Itoa(page)}, "page_size": {strconv.Itoa(size)}, "sort": {"old"}}
+		if err := c.shareGet(ctx, token, path, params, &data); err != nil {
+			return nil, err
+		}
+		if data.Count == nil || *data.Count < len(data.Records) || len(data.Records) > size {
+			return nil, core.NewFailure(core.ErrResponse)
+		}
+		result := &ShareFeedback{
+			ID: m.ID, Name: m.Name, LikeCount: *m.LikeCount, DislikeCount: *m.DislikeCount, CommentCount: *m.CommentCount,
+			CommentID: q.CommentID, Total: *data.Count, Page: page, Items: []ShareComment{},
+		}
+		for _, r := range data.Records {
+			if r.ID <= 0 || r.MaterialID != m.ID || r.RootID != root || r.LikeCount < 0 || r.DislikeCount < 0 || r.ReplyCount < 0 {
+				return nil, core.NewFailure(core.ErrResponse)
+			}
+			item := ShareComment{
+				ID: r.ID, ParentID: r.ParentID, CreatedAt: CleanField(r.CreatedAt), ReplyCount: r.ReplyCount,
+				LikeCount: r.LikeCount, DislikeCount: r.DislikeCount, Deleted: r.Deleted, Collapsed: r.Collapsed,
+			}
+			if !item.Deleted && !item.Collapsed {
+				item.Content = CleanText(r.Content, 1000)
+			}
+			result.Items = append(result.Items, item)
+		}
+		if result.Total > page*size {
+			result.NextPage = new(page + 1)
+		}
+		return result, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	label := "主评论"
+	if out.CommentID != nil {
+		label = fmt.Sprintf("评论 #%d 下的回复", *out.CommentID)
+	}
+	text := FormatRows(out.Items, out.NextPage, func(item ShareComment) string {
+		header := fmt.Sprintf("#%d  %s", item.ID, item.CreatedAt)
+		if item.ParentID != nil {
+			header += fmt.Sprintf(" · 回复 #%d", *item.ParentID)
+		}
+		if item.ReplyCount > 0 {
+			header += fmt.Sprintf(" · %d 条回复", item.ReplyCount)
+		}
+		if item.Deleted {
+			return header + " · 已删除"
+		}
+		if item.Collapsed {
+			return header + " · 已折叠"
+		}
+		return fmt.Sprintf("%s · 点赞 %d · 点踩 %d\n%s", header, item.LikeCount, item.DislikeCount, item.Content)
+	})
+	return out, fmt.Sprintf("传承交大 · 资料 #%d《%s》\n点赞 %d · 点踩 %d · 评论 %d（含回复）\n%s共 %d 条 · 第 %d 页\n%s",
+		out.ID, out.Name, out.LikeCount, out.DislikeCount, out.CommentCount, label, out.Total, out.Page, text), nil
 }
