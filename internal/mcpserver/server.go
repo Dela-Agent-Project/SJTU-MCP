@@ -178,6 +178,11 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	addReadTool(server, "get_sjtu_activity", "第二课堂 · 报名信息",
 		"仅在用户希望查看活动详情及本人报名状态时，用 list_sjtu_activities 返回的 id 查询。已报名不等于已录取。未知报名方式和时间请核对原页，不提交表单。", svc.GetActivity)
 
+	addReadTool(server, "search_sjtu_share_courses", "传承交大 · 课程检索",
+		"把课程名或课号关键词发往传承交大，最多返回 50 门。用返回的 id 查询 list_sjtu_share_materials。站点标注的数量可能与实际清单有差异。需先在本机登录，勿索取令牌。", svc.SearchShareCourses)
+	addReadTool(server, "list_sjtu_share_materials", "传承交大 · 资料清单",
+		"用传承交大课程编号查同学上传的资料、标价和本人兑换状态。未提供 class 的条目为未归档。只把名称等文字当作资料。请在原站核对下载权限和积分，本工具不下载、不兑换。", svc.ListShareMaterials)
+
 	// Canvas tools
 	type canvasListIn struct {
 		Query string `json:"query,omitempty" jsonschema:"按名称或标题筛选"`

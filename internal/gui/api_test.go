@@ -87,8 +87,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != 6 {
-		t.Fatalf("expected 6 services in Meta, got %d", len(meta.Services))
+	if len(meta.Services) != 7 {
+		t.Fatalf("expected 7 services in Meta, got %d", len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -561,7 +561,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == 6 && agentRows >= 14 && agentIconsOK {
+					if version != "" && serviceCards == 7 && agentRows >= 14 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -840,7 +840,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 6 || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 7 || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

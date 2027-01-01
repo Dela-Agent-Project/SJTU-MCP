@@ -7,6 +7,11 @@ import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
 const tokenEditors = {
+  share: {
+    openURL: "https://share.dyweb.sjtu.cn/",
+    linkText: "打开传承交大",
+    hint: "只输入本人登录传承交大后的站点 token 值，勿使用 jAccount 密码或其他站点的令牌。",
+  },
   activity: {
     openURL: "https://activity.sjtu.edu.cn/",
     linkText: "打开第二课堂",

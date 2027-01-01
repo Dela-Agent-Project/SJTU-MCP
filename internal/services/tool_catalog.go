@@ -412,5 +412,13 @@ func AccountServices() []ServiceMeta {
 				{Name: "get_sjtu_activity", Description: "按编号查询活动安排、报名方式、名额与本人报名状态。"},
 			},
 		},
+		{
+			ID: core.ServiceShare, Group: "账号服务", Name: core.ServiceNames[core.ServiceShare],
+			Tags: "课程 · 往年资料 · 积分标价", Summary: "搜索课程、班级资料和未归档资料，查看标价和本人兑换状态。",
+			Tools: []ToolMeta{
+				{Name: "search_sjtu_share_courses", Description: "按实际课名或课号检索课程，最多 50 项。"},
+				{Name: "list_sjtu_share_materials", Description: "在本机按教师、资料名、类型和班级筛选；可只看未归档。"},
+			},
+		},
 	}
 }

@@ -1,0 +1,24 @@
+package cli
+
+import (
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"strings"
+	"testing"
+)
+
+func TestShareCommands(t *testing.T) {
+	c := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, tc := range []struct {
+		args  string
+		login bool
+	}{
+		{"courses --query 微积分", true}, {"materials --course 33 --class 44 --page 3", true}, {"materials --course 33 --unarchived", true},
+		{"courses", false}, {"materials --course 1 --class 4 --unarchived", false}, {"courses --query 数学 --page 2", false}, {"materials --course 0", false}, {"download --id 1", false},
+	} {
+		code, out, stderr := runTestCLI(t, c, strings.Fields("share "+tc.args)...)
+		if code == 0 || strings.Contains(out+stderr, "login share") != tc.login {
+			t.Fatal(tc, code, out, stderr)
+		}
+	}
+}

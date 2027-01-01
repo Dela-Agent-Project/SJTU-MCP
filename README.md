@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 111 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 113 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -31,6 +31,7 @@ SJTU-MCP 提供 111 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 第二课堂站点令牌 |
+| **传承交大** `share` | 搜索课程、查看往年资料清单、积分标价和本人兑换状态 | 传承交大站点令牌 |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 <details>
@@ -119,6 +120,15 @@ SJTU-MCP 提供 111 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 在本机运行 `sjtu-mcp login activity`，或在桌面端「第二课堂」里输入本人[活动平台](https://activity.sjtu.edu.cn/)的站点令牌。可在本人登录的浏览器开发者工具中核对本站存储的 `IMPSA-Token`，只输入值。令牌相当于登录凭据，勿发给助手或放进命令参数。过期后需重新登录。
 
 先用 `list_sjtu_activity_types` 查类型，再把编号作为 `type` 传给 `list_sjtu_activities`。默认只查类型 1。用 `available=true` 筛出平台显示可报名且有名额的活动，或单独用 `hot=true` 查热门。关键词只在本机筛选当前页。按活动编号用 `get_sjtu_activity` 查本人是否已报名，报名和录取请在原页核对。
+
+</details>
+
+<details>
+<summary>传承交大的往年资料</summary>
+
+在本机运行 `sjtu-mcp login share`，或在桌面端「传承交大」里输入本人[传承交大](https://share.dyweb.sjtu.cn/)的站点令牌。登录后可在该站浏览器开发者工具的本地存储里核对 `token`。只在本机登录框输入值，勿发送给助手。
+
+用 `search_sjtu_share_courses` 按课名或课号查课程，关键词会发送给传承交大。再把编号传给 `list_sjtu_share_materials` 的 `course`，可按资料名、类型或教师姓名在本机搜索。清单含班级和未归档资料，支持按 `class` 筛选或使用 `unarchived=true`。同学上传的资料可能过时。请在原站核对版权和积分，工具不兑换、不下载。
 
 </details>
 
@@ -218,7 +228,7 @@ SJTU-MCP 提供 111 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 `directory` 提供校园网址搜索。桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
 
-可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。传承交大仅提供入口。学生社区内容请与学校通知对照。
+可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大也支持登录后查询。学生社区内容请与学校通知对照。
 
 工具支持查询、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
 
@@ -420,6 +430,8 @@ sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp activity types
 sjtu-mcp activity list --type 1 --available
 sjtu-mcp activity detail --id 123
+sjtu-mcp share courses --query 高等数学
+sjtu-mcp share materials --course 123 --query 试卷
 sjtu-mcp mail count --unread --flagged  # 只返回同时未读和星标的邮件数量
 sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
@@ -454,7 +466,7 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 111 个 stdio 工具
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 113 个 stdio 工具
 ├── webview/        # 原生隔离 WebView 登录（HTTPS 强制升级、HttpOnly Cookie 提取与诊断）
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）

@@ -91,6 +91,7 @@ func HelpText() string {
   timetable          查询本人本科课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
+  share              搜索课程、班级资料和未归档资料，查看标价和本人兑换状态。
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
   shuiyuan           查看分类、主题、楼层和搜索
@@ -99,7 +100,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / activity / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
@@ -349,7 +350,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
-	case "activity", "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
+	case "activity", "share", "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
 		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
@@ -532,6 +533,8 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		switch target {
 		case core.ServiceActivity:
 			_, _ = fmt.Fprintln(streams.Stderr, "https://activity.sjtu.edu.cn/ 仅粘贴本人登录第二课堂后的 IMPSA-Token 值，不含 Bearer 前缀。勿提供 jAccount 密码或 Cookie。")
+		case core.ServiceShare:
+			_, _ = fmt.Fprintln(streams.Stderr, "https://share.dyweb.sjtu.cn/ 只输入本人登录传承交大后的站点 token 值，勿使用 jAccount 密码或其他站点的令牌。")
 		case core.ServiceCanvas:
 			_, _ = fmt.Fprintln(streams.Stderr, "仅供本人在本机使用。打开 https://oc.sjtu.edu.cn/profile/settings 获取自己的访问令牌。")
 		case core.ServiceJCourse:
@@ -787,6 +790,13 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "share":
+		return `sjtu-mcp login share  连接传承交大
+  share courses --query 课名或课号
+    关键词会发往传承交大。课程编号与其他站点不同。
+  share materials --course 课程编号 [--query 关键词] [--class 班级编号 | --unarchived] [--page 页码]
+    按教师、资料名或类型在本机筛选，不兑换或下载资料。
+  --json  输出结构化数据`
 	case "activity":
 		return `sjtu-mcp login activity  使用第二课堂站点令牌
   activity types
@@ -1094,6 +1104,43 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 	}
 
 	switch svcName + " " + action {
+	case "share courses", "share materials":
+		materials := action == "materials"
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "course": materials, "page": materials, "class": materials}, map[string]bool{"json": true, "unarchived": materials})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var data any
+		var text string
+		if !materials {
+			data, text, err = svc.SearchShareCourses(ctx, services.ShareCourseQuery{Query: pf.values["query"]})
+		} else {
+			course, e := parsePosInt(pf.values["course"])
+			if e != nil {
+				return e
+			}
+			q := services.ShareMaterialsQuery{Course: course, Query: pf.values["query"], Unarchived: pf.bools["unarchived"]}
+			if v, ok := pf.values["class"]; ok {
+				id, e := parsePosInt(v)
+				if e != nil {
+					return e
+				}
+				q.Class = &id
+			}
+			if v, ok := pf.values["page"]; ok {
+				page, e := parsePosInt(v)
+				if e != nil {
+					return e
+				}
+				q.Page = &page
+			}
+			data, text, err = svc.ListShareMaterials(ctx, q)
+		}
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
 	case "activity types", "activity list", "activity detail":
 		list := action == "list"
 		pf, err := parseStrictFlags(rest, map[string]bool{"type": list, "page": list, "query": list, "id": action == "detail"}, map[string]bool{"json": true, "available": list, "hot": list})
