@@ -25,6 +25,14 @@ func TestWJCommands(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
+		{"wj", "publish", "--id", "3", "--revision=", "--json"},
+		{"wj", "publish", "--id", "3", "--revision", "", "--json"},
+	} {
+		if code, out, _ := runTestCLI(t, svc, args...); code != 1 || !strings.Contains(out, `"code":"usage"`) {
+			t.Fatal(args, code, out)
+		}
+	}
+	for _, args := range [][]string{
 		{"wj", "create", "--stdin", "--json"}, {"wj", "publish", "--id", "3", "--json"},
 	} {
 		var out bytes.Buffer

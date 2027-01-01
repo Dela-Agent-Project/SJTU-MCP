@@ -1,6 +1,7 @@
 package wj
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -117,7 +118,7 @@ func TestWJCreateReviewPublish(t *testing.T) {
 			if _, _, err = c.Create(ctx, q); err == nil || writes != 3 {
 				t.Fatal("duplicate creation")
 			}
-			p := PublishQuery{ID: 3, Version: result.Version}
+			p := PublishQuery{ID: 3, Version: Revision(result.Version)}
 			name = "已修改"
 			if _, _, err = c.Publish(ctx, p); err == nil {
 				t.Fatal("stale version accepted")
@@ -158,7 +159,7 @@ func TestWJCreateReviewPublish(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p.Version = renewed.Version
+			p.Version = Revision(renewed.Version)
 			switchOnRead = "/api/v1/manage/questionnaire/created/3/questions"
 			if _, _, err = c.Publish(ctx, p); err == nil || writes != 3 {
 				t.Fatalf("session changed during review, got %d publish request(s)", writes-3)
@@ -167,9 +168,19 @@ func TestWJCreateReviewPublish(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p.Version = renewed.Version
+			p.Version = Revision(renewed.Version)
 			if _, _, err = c.Publish(ctx, PublishQuery{ID: 3, Version: "bad"}); !core.IsFailureCode(err, core.ErrUsage) || writes != 3 {
 				t.Fatal("invalid version", err)
+			}
+			for _, raw := range []string{`{"id":3,"version":""}`, `{"id":3,"version":null}`} {
+				var invalidQuery PublishQuery
+				err := json.Unmarshal([]byte(raw), &invalidQuery)
+				if err == nil {
+					_, _, err = c.Publish(ctx, invalidQuery)
+				}
+				if !core.IsFailureCode(err, core.ErrUsage) || writes != 3 {
+					t.Fatal("empty version must not publish", raw, writes, err)
+				}
 			}
 			if !withVersion {
 				p.Version = ""
@@ -180,6 +191,67 @@ func TestWJCreateReviewPublish(t *testing.T) {
 			}
 			if _, _, err = c.Publish(ctx, p); err == nil || writes != 4 {
 				t.Fatal("published twice")
+			}
+		})
+	}
+}
+
+func TestWJUncertainWritesAreNotRetried(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: servicetest.NewKeyring()}
+	if err := store.SaveToken(ctx, core.ServiceWJ, "test-session"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		writes int
+		want   string
+	}{
+		{"existingID", 1, "查看问卷列表，不要重复创建"},
+		{"failedSave", 2, "在官网检查草稿，勿重复创建"},
+		{"releaseTimeout", 1, "核对问卷状态，勿重复发布"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Client{Session: account.Session{Store: store}}
+			writes := 0
+			c.HTTP = &http.Client{Transport: servicetest.Transport(func(r *http.Request) (*http.Response, error) {
+				if r.Method != "GET" {
+					writes++
+				}
+				const path = "/api/v1/manage/questionnaire/created"
+				var data string
+				switch r.Method + " " + r.URL.RequestURI() {
+				case "GET " + path + "?archive=0":
+					data = `[{"id":3,"name":"已有问卷","status":0,"submit_count":0}]`
+					if tc.name == "failedSave" && writes == 0 {
+						data = "[]"
+					}
+				case "POST " + path + "?archive=0":
+					data = `{"id":3}`
+				case "GET " + path + "/3/get":
+					data = `{"id":3,"name":"已有问卷","status":0,"alias":"sample","setting":{"show_submit_btn":true},"permission":{"permission":0,"auto_record_info":false}}`
+				case "GET " + path + "/3/questions":
+					data = "[]"
+					if tc.name == "releaseTimeout" {
+						data = `[{"id":3,"title":"活动建议","row":1,"col":1,"type":1,"option":{"type":0,"max_length":0}}]`
+					}
+				case "PUT " + path + "/3/questions":
+					return servicetest.JSON(500, "{}"), nil
+				case "POST " + path + "/3/release":
+					return nil, context.DeadlineExceeded
+				default:
+					t.Fatal("unexpected endpoint", r.Method, r.URL.Path)
+				}
+				return servicetest.JSON(200, `{"success":true,"data":`+data+"}"), nil
+			})}
+			var err error
+			if tc.name == "releaseTimeout" {
+				_, _, err = c.Publish(ctx, PublishQuery{ID: 3})
+			} else {
+				_, _, err = c.Create(ctx, Draft{Title: "新问卷", Questions: []Question{{Kind: "text", Title: "建议"}}})
+			}
+			if !core.IsFailureCode(err, core.ErrResponse) || writes != tc.writes || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "重试") {
+				t.Fatal(writes, err)
 			}
 		})
 	}

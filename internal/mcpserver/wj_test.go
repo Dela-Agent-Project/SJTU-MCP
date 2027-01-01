@@ -24,6 +24,9 @@ func TestWJWriteArguments(t *testing.T) {
 	checkToolErrors(t, []toolErrorCase{
 		{"create_sjtu_questionnaire_draft", map[string]any{"title": "活动", "questions": []any{map[string]any{"kind": "text", "title": "备注"}}}, "login wj"},
 		{"publish_sjtu_questionnaire", map[string]any{"id": 3}, "login wj"},
+		{"publish_sjtu_questionnaire", map[string]any{"id": 3, "version": strings.Repeat("a", 64)}, "login wj"},
+		{"publish_sjtu_questionnaire", map[string]any{"id": 3, "version": ""}, "版本编号"},
+		{"publish_sjtu_questionnaire", map[string]any{"id": 3, "version": nil}, "version"},
 		{"publish_sjtu_questionnaire", map[string]any{"id": 0}, "编号"},
 		{"get_sjtu_questionnaire", map[string]any{"id": 0}, "参数无效"},
 		{"get_sjtu_questionnaire_choice_stats", map[string]any{"id": 0}, "参数无效"},

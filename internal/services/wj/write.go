@@ -375,9 +375,22 @@ func (s *snapshot) review(ctx context.Context, login string) (*Review, error) {
 	return &Review{ID: s.Form.ID, Version: s.version(login), PreviewURL: Origin + "/q/" + s.Form.Alias + "?preview=true", Review: strings.Replace(msg, "本地草稿 · 未上传、未发布", "线上草稿 · 未发布", 1), Draft: d}, nil
 }
 
+// An omitted revision means "publish current". An explicitly supplied
+// empty string or null must never silently opt into that behavior.
+type Revision string
+
+func (v *Revision) UnmarshalJSON(raw []byte) error {
+	var s string
+	if json.Unmarshal(raw, &s) != nil || s == "" {
+		return invalid("版本编号不能为空。")
+	}
+	*v = Revision(s)
+	return nil
+}
+
 type PublishQuery struct {
-	ID      int    `json:"id" jsonschema:"本人要发布的未发布问卷编号。"`
-	Version string `json:"version,omitempty" jsonschema:"可选。传入 review_sjtu_questionnaire 返回的版本时，草稿或登录会话有变化将停止发布。省略则发布当前版本。"`
+	ID      int      `json:"id" jsonschema:"本人要发布的未发布问卷编号。"`
+	Version Revision `json:"version,omitempty" jsonschema:"可选。传入 review_sjtu_questionnaire 返回的版本时，草稿或登录会话有变化将停止发布。省略则发布当前版本。"`
 }
 
 type Published struct {
@@ -447,13 +460,14 @@ func (c *Client) Create(ctx context.Context, d Draft) (*Review, string, error) {
 				return nil, invalid("已存在同名草稿，请先核对问卷 #%d。", s.ID)
 			}
 		}
+		const uncertain = "无法确认创建结果，请先查看问卷列表，不要重复创建。"
 		id, err := c.createBlank(ctx, login)
 		if err != nil {
-			return nil, &core.Failure{Code: core.SafeFailure(err).Code, Message: "无法确认创建结果，请先查看问卷列表，不要重复创建。"}
+			return nil, &core.Failure{Code: core.SafeFailure(err).Code, Message: uncertain}
 		}
 		for _, s := range before {
 			if s.ID == id {
-				return nil, core.NewFailure(core.ErrResponse)
+				return nil, &core.Failure{Code: core.ErrResponse, Message: uncertain}
 			}
 		}
 		partial := &core.Failure{Code: core.ErrResponse, Message: fmt.Sprintf("已新建 #%d，但未能验证全部内容。请在官网检查草稿，勿重复创建。", id)}
@@ -494,7 +508,7 @@ func (c *Client) Publish(ctx context.Context, q PublishQuery) (*Published, strin
 		if err != nil {
 			return nil, err
 		}
-		if q.Version != "" && snap.version(login) != q.Version {
+		if q.Version != "" && snap.version(login) != string(q.Version) {
 			return nil, invalid("草稿或登录会话已变化，未发布。请重新审核。")
 		}
 		review, err := snap.review(ctx, login)

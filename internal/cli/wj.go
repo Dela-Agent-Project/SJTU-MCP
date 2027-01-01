@@ -84,7 +84,11 @@ func runWJ(ctx context.Context, svc *services.Client, action string, rest []stri
 		case "stats":
 			data, msg, err = c.Stats(ctx, wj.Query{ID: id})
 		case "publish":
-			data, msg, err = c.Publish(ctx, wj.PublishQuery{ID: id, Version: pf.values["revision"]})
+			revision, supplied := pf.values["revision"]
+			if supplied && revision == "" {
+				return core.NewFailure(core.ErrUsage)
+			}
+			data, msg, err = c.Publish(ctx, wj.PublishQuery{ID: id, Version: wj.Revision(revision)})
 		}
 	default:
 		return core.NewFailure(core.ErrUsage)
