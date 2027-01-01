@@ -66,13 +66,17 @@ func isTeachingPortalLanding(rawURL string) bool {
 		return false
 	}
 	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	return origin == core.TeachingOrigin && u.Path != "/jaccountlogin" && u.Path != ""
+	return origin == core.TeachingOrigin && u.User == nil && u.Path != "" &&
+		u.Path != "/jaccountlogin" && u.Path != "/xtgl/login_slogin.html"
 }
 
 // LoginTeachingInApp opens an isolated ephemeral MyGO WebView window inside an already-running
 // MyGO application, upgrades http://i.sjtu.edu.cn callbacks to HTTPS, captures HttpOnly cookies,
-// validates live timetable access, saves the encrypted session, and clears ephemeral WebView data.
-func LoginTeachingInApp(ctx context.Context, svc *services.Client, onStep func(message string, checking bool)) error {
+// validates access for the selected role, saves the encrypted session, and clears ephemeral WebView data.
+func LoginTeachingInApp(ctx context.Context, svc *services.Client, role string, onStep func(message string, checking bool)) error {
+	if !core.ValidTeachingRole(role) {
+		return core.NewFailure(core.ErrUsage)
+	}
 	if err := svc.Store.CheckDirectory(); err != nil {
 		return err
 	}
@@ -160,7 +164,11 @@ func LoginTeachingInApp(ctx context.Context, svc *services.Client, onStep func(m
 		return core.NewFailure(core.ErrCancelled)
 	}
 
-	report("已返回教学信息服务网，正在提取会话并验证课表访问权限…", true)
+	if role == core.RoleTeacher {
+		report("已返回教学信息服务网，正在验证教师登录状态…", true)
+	} else {
+		report("已返回教学信息服务网，正在验证学生课表访问权限…", true)
+	}
 	// Briefly wait for the final portal response cookies to settle in the native cookie store.
 	time.Sleep(150 * time.Millisecond)
 
@@ -169,18 +177,13 @@ func LoginTeachingInApp(ctx context.Context, svc *services.Client, onStep func(m
 		return core.NewFailure(core.ErrWebView)
 	}
 	jar := FilterSchoolCookies(cookies, time.Now())
-	if _, err := services.FetchTimetableWithJar(loginCtx, svc.HTTP, jar, services.TimetableQuery{}, time.Now()); err != nil {
-		return err
-	}
-	if err := svc.Store.SaveTeachingSession(loginCtx, jar); err != nil {
-		return err
-	}
-	return nil
+	jar.Role = role
+	return svc.ConnectTeaching(loginCtx, jar)
 }
 
 // LoginTeachingStandalone boots a minimal MyGO event loop purely to show the ephemeral
 // jAccount WebView login window from CLI mode (`sjtu-mcp login`), then exits cleanly.
-func LoginTeachingStandalone(ctx context.Context, svc *services.Client, onStep func(message string, checking bool)) error {
+func LoginTeachingStandalone(ctx context.Context, svc *services.Client, role string, onStep func(message string, checking bool)) error {
 	if err := svc.Store.CheckDirectory(); err != nil {
 		return err
 	}
@@ -195,7 +198,7 @@ func LoginTeachingStandalone(ctx context.Context, svc *services.Client, onStep f
 	mygo.App.WhenReady(func() {
 		go func() {
 			defer mygo.App.Quit()
-			loginErr = LoginTeachingInApp(runCtx, svc, onStep)
+			loginErr = LoginTeachingInApp(runCtx, svc, role, onStep)
 		}()
 	})
 	if err := mygo.App.Run(); err != nil {

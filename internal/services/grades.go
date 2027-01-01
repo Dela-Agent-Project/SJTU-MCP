@@ -38,7 +38,7 @@ func (c *Client) Grades(ctx context.Context, q TeachingTermQuery) (map[string]an
 			return nil, err
 		}
 	}
-	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+	return c.withStudent(ctx, func(s teachingSession) (map[string]any, error) {
 		g, err := s.page("/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005", "", form, q.Page)
 		if err != nil {
 			return nil, err
@@ -66,7 +66,7 @@ func (c *Client) GradeDetails(ctx context.Context, q GradeDetailsQuery) (map[str
 	if !validFilters(q.CourseCode, q.ClassName) || !validTeachingPage(q.ComponentPage) {
 		return nil, core.NewFailure(core.ErrUsage)
 	}
-	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+	return c.withStudent(ctx, func(s teachingSession) (map[string]any, error) {
 		g, err := s.page("/cjcx/cjcx_cxXsKcList.html?gnmkdm=N305007", "", form, q.Page, "kch", "kcmc", "jxb_id")
 		if err != nil {
 			return nil, err
@@ -229,7 +229,7 @@ func (c *Client) GPA(ctx context.Context, q GPAQuery) (map[string]any, error) {
 	if !slices.Contains([]string{"", "all", "core"}, q.Scope) || !slices.Contains([]string{"", "all", "counted"}, q.Detail) || !validTeachingPage(q.Page) {
 		return nil, teachingError(core.ErrUsage, "请核对统计范围 scope（core 或 all）、明细 detail（counted 或 all）和页码 page（从 1 开始）。")
 	}
-	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+	return c.withStudent(ctx, func(s teachingSession) (map[string]any, error) {
 		params, err := s.statisticsForm(from, to, q.Scope)
 		if err != nil {
 			return nil, err

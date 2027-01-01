@@ -54,6 +54,7 @@ func (c *Client) ScopedServerCommand(raw string) (core.ServerSpec, error) {
 type ToolMeta struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	StudentOnly bool   `json:"studentOnly,omitempty"`
 }
 
 // ServiceMeta describes a service shared by the GUI and command line.
@@ -300,13 +301,13 @@ func PublicServices() []ServiceMeta {
 
 // AccountServices lists services connecting to a personal campus account.
 func AccountServices() []ServiceMeta {
-	return []ServiceMeta{
+	accounts := []ServiceMeta{
 		{
 			ID:      core.ServiceTeaching,
 			Group:   "账号服务",
 			Name:    core.ServiceNames[core.ServiceTeaching],
 			Tags:    "本科与研究生课表 · 考试 · 成绩与学业 · 开课信息",
-			Summary: "用独立窗口登录 jAccount，查询本科与研究生课表、考试、成绩、修业进度和开课信息，下载培养方案原件。",
+			Summary: "用 jAccount 登录。学生和教师可按权限查开课信息、教学大纲、培养方案等。个人课表、考试、成绩与修业进度仅支持学生。",
 			Tools: []ToolMeta{
 				{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科或研究生课表。按日期查时另列已知放假通知和调课参考。"},
 				{Name: "list_sjtu_free_periods", Description: "查看本科或研究生课表未排课的连续节次。已知调课日取当天和参考课表的共同空档。"},
@@ -404,4 +405,22 @@ func AccountServices() []ServiceMeta {
 			},
 		},
 	}
+	for _, service := range accounts {
+		if service.ID == core.ServiceTeaching {
+			for i, tool := range service.Tools {
+				service.Tools[i].StudentOnly = StudentOnlyTool(tool.Name)
+			}
+		}
+	}
+	return accounts
+}
+
+// StudentOnlyTool describes the catalog. The service checks the actual session on each call.
+func StudentOnlyTool(name string) bool {
+	switch name {
+	case "get_sjtu_timetable", "list_sjtu_free_periods", "export_sjtu_timetable_calendar",
+		"exam_schedule", "export_sjtu_exam_calendar", "grades", "grade_details", "gpa", "study_progress":
+		return true
+	}
+	return false
 }

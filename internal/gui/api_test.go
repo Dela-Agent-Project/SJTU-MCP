@@ -670,8 +670,20 @@ func runLiveWebViewSmoke() error {
 						names.includes('list_sjtu_free_periods') &&
 						names.includes('gpa') && names.includes('teaching_progress') &&
 						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
+					const role = id => document.querySelector('[data-teaching-role="' + id + '"]');
+					const selected = id => role(id)?.getAttribute('aria-pressed') === 'true';
+					if (!selected('student')) return false;
+					role('teacher').click();
+					const teacher = document.querySelector('[data-editor="teaching"]');
+					const visible = [...teacher.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
+					const teacherOK = selected('teacher') && !selected('student') &&
+						visible.length === 8 && visible.includes('syllabi') && !visible.includes('grades') &&
+						!visible.includes('get_sjtu_timetable') && !!teacher.querySelector('[data-ed-action="login-teaching"]');
+					role('student').click();
+					const restored = selected('student') &&
+						document.querySelectorAll('[data-editor="teaching"] [data-copy-tool]').length === 17;
 					toggle();
-					return ok;
+					return ok && teacherOK && restored;
 				})()`)
 				if err != nil || toolsOK != true {
 					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)

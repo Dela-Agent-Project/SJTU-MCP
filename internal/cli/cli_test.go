@@ -24,6 +24,36 @@ func runTestCLI(t *testing.T, svc *services.Client, args ...string) (int, string
 	return code, out.String(), errBuf.String()
 }
 
+func TestTeachingLoginRole(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"login"}, "student"},
+		{[]string{"login", "teaching", "--role", "teacher"}, "teacher"},
+		{[]string{"login", "--role=student"}, "student"},
+		{[]string{"login", "--role=guest"}, ""},
+		{[]string{"login", "--role="}, ""},
+		{[]string{"login", "canvas", "--role=teacher"}, ""},
+		{[]string{"login", "--role=teacher", "--role=student"}, ""},
+	} {
+		var out bytes.Buffer
+		called := ""
+		code := Run(t.Context(), svc, append(tc.args, "--json"), &IO{
+			Stdout: &out,
+			TeachingLogin: func(_ context.Context, _ *services.Client, role string, _ func(string, bool)) error {
+				called = role
+				return nil
+			},
+		})
+		if called != tc.want || (code == 0) != (tc.want != "") ||
+			code == 0 && !strings.Contains(out.String(), `"role":"`+tc.want+`"`) {
+			t.Errorf("%v: role=%q code=%d output=%q", tc.args, called, code, out.String())
+		}
+	}
+}
+
 func TestAcademicCalendarCLI(t *testing.T) {
 	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 	for _, year := range []string{"2025-2026", "2026-2027"} {

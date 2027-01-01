@@ -69,8 +69,12 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 1. 通过 `mygo.NewEphemeralSession()` 创建完全隔离的临时会话，并标记页面为 `Untrusted`，既不读取用户日常浏览器 Cookie，也禁止外部网页接触任何桌面端 Go RPC 绑定。
 2. 借助 `mygo.CompileContentRules` 注册 `make-https` 规则，并辅以 `OnWillNavigate` 白名单拦截：只允许停留在 `i.sjtu.edu.cn` 与 `jaccount.sjtu.edu.cn`，且在教务网回调跳转 `http://i.sjtu.edu.cn/...` 时在发出明文请求前强制升级为 HTTPS。
-3. 认证成功落回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 的受限域会话 Cookie，立刻在线请求课表接口验证有效、加密落盘，并销毁窗口同时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
+3. 返回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 在内的受限域 Cookie。按选择的身份验证成功后，将身份和 Cookie 一起加密保存。关闭窗口时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
 4. 日常查询遇教务网 `901` 会话失效时，底层 `TeachingPost` 利用已存的 jAccount Cookie 静默执行一次单点登录续期并重放原请求；续期失败或发生跨域跳转即中止，不陷入循环。
+
+**教务身份**。登录和刷新状态共用 `checkTeaching`。学生沿用个人课表校验。教师请求 [教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，身份选择不会授予权限。教师页面的实际结构和各项查询权限仍需实测。旧版凭据没有 `role` 时按学生读取，查询续期仅更新 Cookie。成功重新登录才会替换原来的唯一一份凭据。
+
+MCP 工具目录保持稳定，学生专用工具在说明中标注身份限制。每次查询都从本次读取的教务会话判断身份，教师模式在联网前拦下学生课表、考试、成绩和修业信息，空档和日历导出沿用相同检查。其他服务独立认证。
 
 **研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
 

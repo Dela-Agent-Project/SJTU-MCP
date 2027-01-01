@@ -21,7 +21,7 @@ func (c *Client) StudyProgress(ctx context.Context, q StudyProgressQuery) (map[s
 	if q.Module != nil && *q.Module < 1 {
 		return nil, core.NewFailure(core.ErrUsage)
 	}
-	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+	return c.withStudent(ctx, func(s teachingSession) (map[string]any, error) {
 		f, err := s.form(path)
 		if err != nil {
 			return nil, err

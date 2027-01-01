@@ -9,6 +9,7 @@ import { setRefreshing } from "../components/header.js";
 let jumpToAgents = () => {};
 let pendingConfirm = null; // { id: string, action: "logout" | "revoke" } | null
 let confirmTimer = null;
+let teachingRoleDraft = null;
 
 function clearConfirm() {
   if (confirmTimer) {
@@ -101,14 +102,15 @@ export async function refreshServices() {
   state.loadingServices = true;
   setRefreshing(true);
   for (const svc of state.meta.services) {
-    state.serviceStates[svc.id] = { id: svc.id, state: "checking", message: "检查中" };
+    state.serviceStates[svc.id] = { id: svc.id, role: state.serviceStates[svc.id]?.role, state: "checking", message: "检查中" };
   }
   renderServices();
 
   try {
     const summary = await api.checkAll();
     for (const item of summary.services || []) {
-      state.serviceStates[item.id] = item;
+      // A login or logout may have finished while the other services were still checking.
+      if (state.serviceStates[item.id]?.state === "checking") state.serviceStates[item.id] = item;
     }
   } catch (err) {
     showStatus(errText(err), "err");
@@ -134,6 +136,11 @@ export function renderServices() {
       const isConn = !isPublic && st.state === "connected";
       if (isConn) connected++;
       const isOpen = state.openService === svc.id;
+      const choosingRole = svc.id === "teaching" && isOpen && (!isConn || state.openServiceMode === "connect");
+      const role = (choosingRole && teachingRoleDraft) || st.role || "student";
+      if (svc.id === "teaching" && role === "teacher") {
+        svc = { ...svc, tags: "开课信息 · 教学大纲与进度 · 培养方案", tools: svc.tools.filter(t => !t.studentOnly) };
+      }
       const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
       const subText = showErr ? st.message : svc.tags;
       const subClass = showErr ? (st.state === "unavailable" ? "sub err" : "sub warn") : "sub";
@@ -145,7 +152,7 @@ export function renderServices() {
           <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ICONS.globe}</span>
           <div class="who">
             <div class="svc-title">
-              <div class="name">${esc(svc.name)}</div>
+              <div class="name">${esc(svc.name)}${isConn && st.role && !choosingRole ? (st.role === "teacher" ? " · 教师" : " · 学生") : ""}</div>
               <span class="tool-count">${svc.tools.length} 个工具</span>
             </div>
             <div class="${subClass}">${esc(subText)}</div>
@@ -155,7 +162,7 @@ export function renderServices() {
             <span>${btnLabel}</span>${ICONS.chev}
           </button>
         </div>
-        ${isOpen ? renderEditor(svc, st, isPublic) : ""}
+        ${isOpen ? renderEditor(svc, st, isPublic, role) : ""}
       `;
     })
     .join("");
@@ -220,16 +227,16 @@ function renderToolSearch() {
     : '<div class="list empty-row">未找到工具，试试“课表”或“图书馆”</div>';
 }
 
-function renderTools(svc, heading = "包含的 MCP 工具 · 点击名称复制") {
+function renderTools(svc, searchHeading) {
   return `
     <div class="tool-panel">
-      <div class="tool-list-head">${esc(heading)}</div>
+      <div class="tool-list-head">${esc(searchHeading || "包含的 MCP 工具 · 点击名称复制")}</div>
       <dl class="tool-list" aria-label="${esc(svc.name)}的 MCP 工具">
         ${svc.tools
           .map(
             (tool) => `
           <dt><code role="button" tabindex="0" data-copy-tool="${esc(tool.name)}" title="点击复制工具名">${esc(tool.name)}</code></dt>
-          <dd>${esc(tool.description)}</dd>
+          <dd>${searchHeading && tool.studentOnly ? "仅限学生 · " : ""}${esc(tool.description)}</dd>
         `
           )
           .join("")}
@@ -238,7 +245,7 @@ function renderTools(svc, heading = "包含的 MCP 工具 · 点击名称复制"
   `;
 }
 
-function renderEditor(svc, st, isPublic) {
+function renderEditor(svc, st, isPublic, role) {
   if (isPublic) {
     return `<div class="editor" data-editor="${esc(svc.id)}">${renderTools(svc)}</div>`;
   }
@@ -284,13 +291,23 @@ function renderEditor(svc, st, isPublic) {
   }
 
   if (svc.id === "teaching") {
+    const teacher = role === "teacher";
+    const scope = teacher
+      ? "教师按学校权限查询开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩。"
+      : "学生可查询本人的本科或研究生课表、成绩和排名。";
     return `
       <div class="editor" data-editor="teaching">
-        <p class="ed-note">在独立窗口完成学校登录，验证后清空临时窗口数据。已接入的 AI 助手可查询本人的本科或研究生课表、成绩和排名，查询结果可能发给模型服务商。</p>
+        <p class="ed-note">${scope}在独立窗口登录，验证后清空临时窗口数据。AI 助手的查询结果可能发给模型服务商。${connected ? "验证成功后会替换当前连接。" : ""}</p>
         ${msgHTML}
-        <div class="ed-bar">
-          ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching">返回</button>' : "<span></span>"}
+        <div class="ed-bar teaching-login">
+          <div class="teaching-role">
+            <span class="ed-note">登录身份</span>
+            <div class="choice-seg" role="group" aria-label="登录身份">
+              ${["student", "teacher"].map(id => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${id === "teacher" ? "教师" : "学生"}</button>`).join("")}
+            </div>
+          </div>
           <div class="ed-bar-right">
+            ${connected ? `<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching" ${busy ? "disabled" : ""}>返回</button>` : ""}
             <button type="button" class="pill-btn primary" data-ed-action="login-teaching" ${busy ? "disabled" : ""}>${busy ? "等待完成登录…" : "打开交大登录窗口"}</button>
           </div>
         </div>
@@ -380,6 +397,7 @@ function renderEditor(svc, st, isPublic) {
 function toggleServiceRow(id) {
   if (state.busyService) return;
   clearConfirm();
+  teachingRoleDraft = null;
   if (state.openService === id) {
     state.openService = null;
     state.openServiceMode = "auto";
@@ -411,6 +429,14 @@ function revealEditor() {
 }
 
 function handleListClick(e) {
+  const roleButton = e.target.closest("[data-teaching-role]");
+  if (roleButton && !state.busyService) {
+    teachingRoleDraft = roleButton.dataset.teachingRole;
+    delete state.serviceMsg.teaching;
+    renderServices();
+    $(`[data-teaching-role="${teachingRoleDraft}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const copyTool = e.target.closest("[data-copy-tool]");
   if (copyTool) {
     const name = copyTool.dataset.copyTool;
@@ -445,6 +471,7 @@ function handleListClick(e) {
     const { edAction, id } = edBtn.dataset;
     if (edAction === "reconnect") {
       clearConfirm();
+      teachingRoleDraft = null;
       state.openServiceMode = "connect";
       delete state.serviceMsg[id];
       renderServices();
@@ -507,16 +534,18 @@ function handleListSubmit(e) {
 
 async function runTeachingLogin() {
   if (state.busyService) return;
+  const role = teachingRoleDraft || state.serviceStates.teaching?.role || "student";
   state.busyService = "teaching";
   state.serviceMsg.teaching = { tone: "info", text: "正在打开学校独立登录窗口…" };
   renderServices();
   try {
-    const res = await api.loginTeaching();
+    const res = await api.loginTeaching(role);
     state.serviceStates.teaching = res;
+    teachingRoleDraft = null;
     delete state.serviceMsg.teaching;
     state.openService = null;
     state.openServiceMode = "auto";
-    showStatus("教学信息服务网已连接", "ok");
+    showStatus(`教学信息服务网已连接（${res.role === "teacher" ? "教师" : "学生"}）`, "ok");
   } catch (err) {
     state.serviceMsg.teaching = { tone: "err", text: errText(err) };
   } finally {

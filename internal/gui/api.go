@@ -188,9 +188,9 @@ func (a *API) CheckOne(ctx context.Context, service string) (services.ServiceSta
 	return a.svc.CheckService(ctx, id), nil
 }
 
-func (a *API) LoginTeaching(ctx context.Context) (services.ServiceState, error) {
+func (a *API) LoginTeaching(ctx context.Context, role string) (services.ServiceState, error) {
 	caller := mygo.CallerWindow(ctx)
-	err := webview.LoginTeachingInApp(ctx, a.svc, func(msg string, checking bool) {
+	err := webview.LoginTeachingInApp(ctx, a.svc, role, func(msg string, checking bool) {
 		if caller != nil {
 			_ = loginProgressEvent.Emit(caller, LoginProgressEvent{
 				Service:  string(core.ServiceTeaching),
@@ -202,7 +202,7 @@ func (a *API) LoginTeaching(ctx context.Context) (services.ServiceState, error) 
 	if err != nil {
 		return services.ServiceState{}, core.SafeFailure(err)
 	}
-	return services.ServiceState{ID: core.ServiceTeaching, State: "connected", Message: "已连接"}, nil
+	return services.ServiceState{ID: core.ServiceTeaching, Role: role, State: "connected", Message: "已连接"}, nil
 }
 
 func (a *API) LoginToken(ctx context.Context, service, token string) (services.ServiceState, error) {

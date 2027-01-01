@@ -322,6 +322,9 @@ func teachingMonday(days []rawCalendarDay) (time.Time, error) {
 
 // FetchTimetableWithJar queries the selected timetable using an explicit CookieJar.
 func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *core.CookieJar, q TimetableQuery, now time.Time) (*Timetable, error) {
+	if jar.Role == core.RoleTeacher {
+		return nil, studentOnlyError()
+	}
 	v, err := validateTimetableQuery(q)
 	if err != nil {
 		return nil, err

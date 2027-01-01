@@ -72,8 +72,10 @@ type CookieRecord struct {
 	Expires  time.Time `json:"expires,omitzero"`
 }
 
-// CookieJar holds cookies scoped to SJTU teaching/jAccount domains and matches RFC 6265 rules.
+// CookieJar keeps the selected role with the one encrypted teaching session.
+// Credentials saved before role selection used the student endpoints.
 type CookieJar struct {
+	Role    string         `json:"role,omitempty"`
 	Cookies []CookieRecord `json:"cookies"`
 }
 
@@ -87,7 +89,7 @@ func (j *CookieJar) Clone() *CookieJar {
 	if j == nil {
 		return &CookieJar{}
 	}
-	return &CookieJar{Cookies: slices.Clone(j.Cookies)}
+	return &CookieJar{Role: j.Role, Cookies: slices.Clone(j.Cookies)}
 }
 
 // Set upserts a cookie record by (Name, Domain, HostOnly, Path), removing expired cookies.
@@ -651,6 +653,9 @@ func (s *Store) savePayload(ctx context.Context, svc Service, payload []byte) er
 
 // SaveTeachingSession encrypts and saves the teaching cookie jar.
 func (s *Store) SaveTeachingSession(ctx context.Context, jar *CookieJar) error {
+	if jar == nil || jar.Role != "" && !ValidTeachingRole(jar.Role) {
+		return NewFailure(ErrInvalidData)
+	}
 	id, err := randomHex(16)
 	if err != nil {
 		return NewFailure(ErrStorage)
@@ -731,6 +736,12 @@ func WithTeachingSession[T any](ctx context.Context, s *Store, fn func(jar *Cook
 		return zero, NewFailure(ErrUnreadable)
 	}
 	jar := snap.env.Jar.Clone()
+	if jar.Role == "" {
+		jar.Role = RoleStudent
+	}
+	if !ValidTeachingRole(jar.Role) {
+		return zero, NewFailure(ErrUnreadable)
+	}
 	result, err := fn(jar)
 	if err != nil {
 		return zero, err
@@ -743,6 +754,8 @@ func WithTeachingSession[T any](ctx context.Context, s *Store, fn func(jar *Cook
 		if current.env.ID != snap.env.ID {
 			return NewFailure(ErrChanged)
 		}
+		// Renew cookies only. A query may neither switch roles nor migrate an old login.
+		jar.Role = snap.env.Jar.Role
 		nextPayload, marshalErr := json.Marshal(storedEnvelope{ID: snap.env.ID, Jar: jar})
 		if marshalErr != nil || len(nextPayload)+29 > maxSessionBytes {
 			return NewFailure(ErrInvalidData)

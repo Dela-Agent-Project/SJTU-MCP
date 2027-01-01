@@ -66,6 +66,42 @@ func (m *teachingTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(step.body))}, nil
 }
 
+func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: &teachingKeyring{}}
+	svc := services.NewClient(store)
+	mock := &teachingTransport{t: t}
+	svc.HTTP.Transport = mock
+	client := testClient(t, svc)
+	jar := core.NewCookieJar([]core.CookieRecord{{Name: "sid", Value: "hiddenFixture", Domain: "i.sjtu.edu.cn", Path: "/", Secure: true}})
+	jar.Role = core.RoleTeacher
+	if err := store.SaveTeachingSession(ctx, jar); err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]map[string]any{
+		"get_sjtu_timetable":             {},
+		"list_sjtu_free_periods":         {"graduate": true},
+		"export_sjtu_timetable_calendar": {"week": "all", "confirmSave": true},
+		"exam_schedule":                  {},
+		"export_sjtu_exam_calendar":      {"confirmSave": true},
+		"grades":                         {},
+		"grade_details":                  {"semester": "2026-2027-1"},
+		"gpa":                            {"startSemester": "2025-2026-1", "endSemester": "2026-2027-1"},
+		"study_progress":                 {},
+	}
+	for name, input := range inputs {
+		res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: input})
+		if !services.StudentOnlyTool(name) || err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "教师") {
+			t.Fatalf("student-only %s: %+v %v", name, res, err)
+		}
+	}
+	mock.steps = []teachingStep{{"POST /kckgl/kcdgwh_cxKcdgwhIndex.html", nil, `{"totalResult":0,"totalPage":0,"items":[]}`}}
+	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "syllabi", Arguments: map[string]any{"course": "CS01"}})
+	if err != nil || res.IsError || len(mock.steps) != 0 {
+		t.Fatalf("shared course lookup: %+v %v", res, err)
+	}
+}
+
 func TestTeachingToolsViaMCP(t *testing.T) {
 	type args = map[string]any
 	type fields = map[string]string

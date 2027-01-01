@@ -54,6 +54,119 @@ func (f *fakeRing) Delete(s, k string) error {
 	return nil
 }
 
+func TestTeachingLoginAndStatusUseSameRole(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	c := NewClient(store)
+	const teacherHome = `<input id="sessionUserKey" value="hiddenFixture">
+		<nav id="jsNav"><a>学生</a><a>教师<span class="glyphicon glyphicon-ok float_r"></span></a></nav>`
+	portal := teacherHome
+	menuCalls, timetableCalls := 0, 0
+	c.HTTP.Transport = rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "i.sjtu.edu.cn" || r.URL.Scheme != "https" {
+			t.Fatal("unexpected destination")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /xtgl/index_initMenu.html":
+			menuCalls++
+			if r.URL.RawQuery != "" || r.Header.Get("X-Requested-With") != "" {
+				t.Fatal("expected a regular portal navigation")
+			}
+			return jsonResp(200, portal), nil
+		case "POST /kbcx/xskbcx_cxXsgrkb.html":
+			timetableCalls++
+			return jsonResp(200, `{"kbList":[]}`), nil
+		default:
+			t.Fatal("unexpected request", r.URL.Path)
+			return nil, nil
+		}
+	})
+	// Credentials from before role selection have no role.
+	if err := store.SaveTeachingSession(ctx, &core.CookieJar{}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(role string) {
+		t.Helper()
+		st := c.CheckService(ctx, core.ServiceTeaching)
+		raw, _ := json.Marshal(st)
+		if st.State != "connected" || st.Role != role || strings.Contains(string(raw), "hiddenFixture") {
+			t.Fatalf("unexpected role or data in status: %s", raw)
+		}
+	}
+	check(core.RoleStudent)
+	if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleTeacher}); err != nil {
+		t.Fatal(err)
+	}
+	check(core.RoleTeacher)
+	if menuCalls != 2 || timetableCalls != 1 {
+		t.Fatalf("menu=%d timetable=%d", menuCalls, timetableCalls)
+	}
+	// A failed or cancelled replacement must leave the last working login intact.
+	for _, bad := range []string{
+		`<html>hiddenFixture</html>`, `<input id="sessionUserKey" value="">`,
+		strings.Replace(teacherHome, "教师", "学生", 1),
+	} {
+		portal = bad
+		if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleTeacher}); err == nil || strings.Contains(err.Error(), "hiddenFixture") {
+			t.Fatal("accepted or exposed an invalid portal response")
+		}
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := c.ConnectTeaching(cancelled, &core.CookieJar{Role: core.RoleStudent}); !core.IsFailureCode(err, core.ErrCancelled) {
+		t.Fatal(err)
+	}
+	portal = teacherHome
+	check(core.RoleTeacher)
+	if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleStudent}); err != nil {
+		t.Fatal(err)
+	}
+	check(core.RoleStudent)
+	if timetableCalls != 3 {
+		t.Fatalf("unexpected student requests: %d", timetableCalls)
+	}
+}
+
+func TestTeacherPortalPermissionAndRenewal(t *testing.T) {
+	ctx := t.Context()
+	c := NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()})
+	if err := c.Store.SaveTeachingSession(ctx, &core.CookieJar{Role: core.RoleTeacher}); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	c.HTTP.Transport = rtFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		switch calls {
+		case 1:
+			return jsonResp(403, "private"), nil
+		case 2:
+			return jsonResp(901, "private"), nil
+		case 3:
+			if r.URL.String() != core.LoginURL {
+				t.Fatal("unexpected renewal URL")
+			}
+			res := jsonResp(200, "")
+			res.Header.Set("Set-Cookie", "sid=fresh; Secure; Path=/")
+			return res, nil
+		}
+		if r.URL.Path != core.TeachingHome || r.Header.Get("Cookie") != "sid=fresh" {
+			t.Fatal("lost teacher role or renewed cookie")
+		}
+		return jsonResp(200, `<input id="sessionUserKey" value="hiddenFixture">`), nil
+	})
+	if st := c.CheckService(ctx, core.ServiceTeaching); st.Code != core.ErrDenied || st.Role != core.RoleTeacher || calls != 1 {
+		t.Fatal("403 should not restart authentication", st)
+	}
+	for range 2 {
+		if st := c.CheckService(ctx, core.ServiceTeaching); st.State != "connected" || st.Role != core.RoleTeacher {
+			t.Fatal(st)
+		}
+	}
+	if calls != 5 {
+		t.Fatalf("unexpected request count: %d", calls)
+	}
+}
+
 func TestDirectorySearchNFKC(t *testing.T) {
 	for _, q := range []string{"作业", " CaNvAs ", "Ｃａｎｖａｓ 作业"} {
 		res := SearchDirectory(q)

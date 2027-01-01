@@ -11,6 +11,7 @@ import (
 // ServiceState is the live online status of one campus service.
 type ServiceState struct {
 	ID      core.Service     `json:"id"`
+	Role    string           `json:"role,omitempty"`
 	State   string           `json:"state"` // "signed_out" | "connected" | "expired" | "unavailable"
 	Code    core.FailureCode `json:"code,omitempty"`
 	Message string           `json:"message"`
@@ -25,9 +26,16 @@ type StatusSummary struct {
 // CheckService checks a single campus service online using stored credentials.
 func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceState {
 	var err error
+	var role string
 	switch svc {
 	case core.ServiceTeaching:
-		_, err = c.FetchTimetable(ctx, TimetableQuery{})
+		_, err = core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) (struct{}, error) {
+			role = jar.Role
+			return struct{}{}, c.checkTeaching(ctx, jar)
+		})
+		if core.IsFailureCode(err, core.ErrChanged) || core.IsFailureCode(err, core.ErrSignedOut) {
+			role = ""
+		}
 	case core.ServiceCanvas:
 		_, err = core.WithCredential(ctx, c.Store, core.ServiceCanvas, core.ValidateToken, func(tok, _ string) (struct{}, error) {
 			return struct{}{}, c.CheckCanvas(ctx, tok)
@@ -48,13 +56,13 @@ func (c *Client) CheckService(ctx context.Context, svc core.Service) ServiceStat
 		err = core.NewFailure(core.ErrUsage)
 	}
 	if err == nil {
-		return ServiceState{ID: svc, State: "connected", Message: "已连接"}
+		return ServiceState{ID: svc, Role: role, State: "connected", Message: "已连接"}
 	}
 	f := core.SafeFailure(err)
 	if f.Code == core.ErrSignedOut || f.Code == core.ErrExpired {
-		return ServiceState{ID: svc, State: string(f.Code), Code: f.Code, Message: f.Message}
+		return ServiceState{ID: svc, Role: role, State: string(f.Code), Code: f.Code, Message: f.Message}
 	}
-	return ServiceState{ID: svc, State: "unavailable", Code: f.Code, Message: "暂时无法验证。" + f.Message}
+	return ServiceState{ID: svc, Role: role, State: "unavailable", Code: f.Code, Message: "暂时无法验证。" + f.Message}
 }
 
 // CheckAllServices checks all five services concurrently and computes an aggregate state.
@@ -99,6 +107,12 @@ func FormatStatusLines(items []ServiceState) string {
 	for _, item := range items {
 		label := core.ServiceNames[item.ID]
 		detail := strings.TrimPrefix(item.Message, label+" ")
+		switch item.Role {
+		case core.RoleStudent:
+			label += "（学生）"
+		case core.RoleTeacher:
+			label += "（教师）"
+		}
 		lines = append(lines, label+"  "+detail)
 	}
 	return strings.Join(lines, "\n")
