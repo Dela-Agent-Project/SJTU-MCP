@@ -73,11 +73,13 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 **教务身份**。登录和刷新状态共用 `checkTeaching`。本科生（`student`）和研究生（`graduate`）分别用对应平台的本人课表验证，课表为空时也接受结构正确的响应。旧版没有 `role` 的登录沿用本科生默认值，查询续期只更新 Cookie。成功重新登录才会替换原来的一份凭据。
 
-教师（`teacher`）请求[教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，实际权限由学校决定。教师页面的实际结构和各项查询权限仍需实测。
+教师（`teacher`）请求[教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，实际权限由学校决定。
 
-`TeachingToolRoles` 给桌面连接面板、离线搜索和 MCP 工具说明提供统一的身份范围。MCP 工具列表保持稳定，每次调用重新核对已保存的身份。教师不能调用学生个人查询。研究生连接在 `teachingRequest` 发出请求前拦截所有本科平台工具，包括成绩、培养方案下载和开课信息。研究生考试日历导出会在请求前单独说明限制。
+`TeachingToolRoles` 给桌面连接面板、离线搜索和 MCP 工具说明提供统一的身份范围。MCP 工具列表保持稳定，每次调用重新核对已保存的身份。课表、空档和课表日历共用 `FetchTimetableWithJar`，按本次教务会话的身份选择数据源。教师查本人本科授课课表，若指定 `graduate=true` 或查询学生个人信息，程序在联网前拒绝请求。研究生连接在 `teachingRequest` 发出请求前拦截所有本科平台工具，包括成绩、培养方案下载和开课信息。研究生考试日历导出会在请求前单独说明限制。
 
-**研究生课表**。研究生连接默认查询[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)，本科生也可通过 `graduate=true` 单次指定该平台。课表、空档和课表日历共用 `FetchTimetableWithJar`，使用当前登录的临时副本，查询结束即丢弃临时 Cookie。课表只查本人，沿用原有的退出和换号检查。
+**教师授课课表**。对照[学院通知](https://me.sjtu.edu.cn/bkjx/tg_tzgg/3362.html)和[教务网教师课表脚本](https://i.sjtu.edu.cn/js/comp/jwglxt/pkgl/kbcx/jskbcx.js)，在教师主页核对了「信息查询 → 个人课表查询」入口（`N2150`）。`teacherTimetable` 向 `/kbcx/jskbcx_cxJsKb1.html?gnmkdm=N2150` 提交学年 `xnm`、学期 `xqm`、`kzlx=ck` 和 `djsktkb=0`。由登录会话确定本人，不接受调用方指定工号，也不调用学生课表接口。返回结果中 `teacher=true` 表示教师授课课表。
+
+**研究生课表**。研究生连接默认查询[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)，本科生也可通过 `graduate=true` 单次指定该平台。研究生平台查询使用当前登录的临时副本，查询结束即丢弃临时 Cookie。课表只查本人，沿用原有的退出和换号检查。
 
 第二课堂使用独立站点令牌，登录只拿 `profile` 的 ID 核验会话。服务端可能在 HTTP 200 中返回业务码 401。普通列表的总数在顶层，热门列表用 `activity_id`，详情拆成 `base_info` 和 `sign_up_info`。只发送固定站点的 GET 请求，不返回联系人、报名表或跳转报名链接。参考 [Dela 接口记录](https://github.com/Chang-Yo/Dela/wiki/Activity) 和 [思源极客的第二课堂实现](https://github.com/SJTU-Geek/sjtu-mcp-contrib/blob/main/scripts/sjtu_activity.py)。
 
@@ -113,13 +115,15 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 课程资料**。按 [Modules](https://developerdocs.instructure.com/services/canvas/resources/modules) 和 [Pages](https://developerdocs.instructure.com/services/canvas/resources/pages) 分别查询章节、条目、页面目录和指定页面。没有章节的课程仍可从文件或页面目录查找资料。工具只返回 Canvas 站内入口，不转发文件签名地址和外部工具链接。页面短名 `slug` 限单个路径片段，响应须与请求一致。正文转为最多 12,000 字的纯文本，不加载页面内资源。按 [Canvas 正文处理](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/wiki_page.rb)和[章节完成规则](https://github.com/instructure/canvas-lms/blob/master/app/models/context_module.rb)，读取正文时服务端可能记为已查看并满足 `must_view`。因此 `read_canvas_page` 标为非只读，调用方取得本次确认后须传 `confirmView=true`，命令行对应 `--confirm-view`。目录不请求正文。解析失败不会返回原始 HTML，正文及标题中带查询串的链接会被省略。
 
-**节次与课表空档**。参考[教务处上课时间表](https://jwc.sjtu.edu.cn/info/1041/1110.htm)及 [Dela Wiki 日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)，内置第 1 至 12 节和晚间 11 至 13 节连上的起止时间。按上海日期调用已有个人周课表，核对日期和星期，合并重叠节次，再计算第 1 至 12 节的空档。遇到未识别的节次时原课表仍可查，空档计算停止。空档结果不含课程名、教师和教室。
+**节次与课表空档**。参考[教务处上课时间表](https://jwc.sjtu.edu.cn/info/1041/1110.htm)及 [Dela Wiki 日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)，内置第 1 至 12 节和晚间 11 至 13 节连上的起止时间。按上海日期查询本人课表，核对日期和星期，合并重叠节次，再计算第 1 至 12 节的空档。遇到未识别的节次时原课表仍可查，空档计算停止。空档结果不含课程名、教师姓名和教室。
+
+教师课表接口返回整学期安排。程序在本机按 `kbList` 的周次 `zcd` 和星期 `xqj` 筛选，按 `jc` 或 `jcs` 解析节次。未指定星期或单日时，另列 `sjkList` 实践课。单日、本周和下周查询按内置校历核对教学周。校历无法确定日期时，仍可查整学期或按周数查询，无法核实的日期留空。教师课表空档只反映教务网的常规本科授课安排，不含实践课、监考和研究生教学安排。
 
 研究生课表按教学班关联排课和课程信息，按 `ZCBH` 从左至右逐周读取，合并同一班级、教师、教室和周次内的连续节次。用各班首次上课日期和最早排课反推第一周周一。缺少有效日期或推算结果冲突时，仅提供全学期或指定周次的常规排课。起止时间采用[研究生院上课时间表](https://www.gs.sjtu.edu.cn/post/detail/Z3MzNjY)。
 
 **单日调课对照**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的调休场景。只有按 `date` 查一天时才对照下文所列校历与通知，保留原记录。调课日按通知指定的教学周与星期算出参考日期，在同一次登录内核对该日期的教务网课表，独立列出参考日及课程，不对参考日再次调课。空档只取两份课表均未排课的节次。校级放假日仍保留原始排课供核对。整周查询与日历文件沿用常规排课。
 
-**课表日历**。指定周用教务网返回的日期。全学期用同一次登录状态查询学期课表与第一周周一，分段展开单双周，去重后写入 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 日历。遇到不支持的周次或节次则停止导出。[golang-ical](https://github.com/arran4/golang-ical) 处理中文折行和文本转义，时间按上海时区转换成 UTC。仅接受本次确认，沿用培养方案的下载目录与独占文件创建机制。文件明文保存，不导入、不发布订阅链接。仅导出普通授课日程，单列的实践课只报告条数。
+**课表日历**。本科生指定周用教务网返回的日期，导出全学期时用同一次登录查询学期课表和第一周周一。教师授课日期按内置校历核对，研究生课表按上述首次上课日期推算。全学期导出按周次分段展开单双周，去重后写入 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 日历。日期、周次或节次无法确认时停止导出。[golang-ical](https://github.com/arran4/golang-ical) 处理中文折行和文本转义，时间按上海时区转换成 UTC。仅接受本次确认，沿用培养方案的下载目录与独占文件创建机制。文件明文保存，不导入、不发布订阅链接。仅导出普通授课日程，单列的实践课只报告条数。
 
 **研究生考试安排**。
 研究生连接或学生指定 `graduate=true` 时，`exam_schedule` 使用研究生应用管理平台[「我的考试」](https://www.gs.sjtu.edu.cn/post/detail/Z3MzODQ5)的独立应用入口及 `wdksxxcx.do`，借用现有 jAccount 会话，临时 Cookie 不写回。查询限定登录页面本人的学号、指定学期、已发布且存在考试安排的记录，并核对返回学号、学期、发布状态及分页。只输出课名、课程号、日期时间、个人考场（`JASMC`）和考试类型。不返回身份、其他考场或记录编号。研究生暂不支持考试日历导出。
@@ -166,7 +170,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **研究生办事表格**。从研究生院下载中心的[培养管理](https://www.gs.sjtu.edu.cn/xzzx/pygl)、[学位学科](https://www.gs.sjtu.edu.cn/xzzx/xwxk)、[国际交流](https://www.gs.sjtu.edu.cn/xzzx/gjjl)和[其他](https://www.gs.sjtu.edu.cn/xzzx/qt)栏目读取目录，保留子栏目和文件名，在本机筛选和分页。指定栏目只请求一页，默认查四页。只列本站固定目录的文档和压缩包链接，不下载。另有部分模板以公告形式发布，例如[研究生学位论文模板](https://www.gs.sjtu.edu.cn/post/detail/Z3M2MjU)，可用 `graduate read --id Z3M2MjU` 查看。
 
-**校历与调课**。从教务处的 [2025-2026 学年](https://jwc.sjtu.edu.cn/info/1252/127311.htm)和 [2026-2027 学年](https://jwc.sjtu.edu.cn/info/1252/127301.htm)校历分别录入日期范围，按周一划分周次。2027 年春季学期从周三开始。6 月 21、22 日按文字说明列为考试期，春季周次留空。放假及调课逐日对照学校的 [2025 年](https://www.sjtu.edu.cn/tg/20250325/208440.html)、[2026 年](https://www.sjtu.edu.cn/tg/20251126/217243.html)、[建校 130 周年](https://zias.sjtu.edu.cn/info/1015/19078.htm)、[2027 年](https://www.sjtu.edu.cn/tg/20261210/228451.html)通知。寒暑假单列，节日字段仅列学期内通知的放假日。`get_sjtu_academic_calendar` 与单日查询共用同一份日期表。整学年结果按开始日期排列，包含起止日，考试期也属于所在学期。2027 年两段暑假保留暑期课程说明。校历工具在范围外提示查询原文。个人教务查询默认优先使用有明确学期的校历日期，本周和下周跨假期时检查整周，其他日期沿用月份推算，可指定学期。个人课表仍以教务网返回的日期和课程为准，调课信息单独提供。
+**校历与调课**。从教务处的 [2025-2026 学年](https://jwc.sjtu.edu.cn/info/1252/127311.htm)和 [2026-2027 学年](https://jwc.sjtu.edu.cn/info/1252/127301.htm)校历分别录入日期范围，按周一划分周次。2027 年春季学期从周三开始。6 月 21、22 日按文字说明列为考试期，春季周次留空。放假及调课逐日对照学校的 [2025 年](https://www.sjtu.edu.cn/tg/20250325/208440.html)、[2026 年](https://www.sjtu.edu.cn/tg/20251126/217243.html)、[建校 130 周年](https://zias.sjtu.edu.cn/info/1015/19078.htm)、[2027 年](https://www.sjtu.edu.cn/tg/20261210/228451.html)通知。寒暑假单列，节日字段仅列学期内通知的放假日。`get_sjtu_academic_calendar` 与单日查询共用同一份日期表。整学年结果按开始日期排列，包含起止日，考试期也属于所在学期。2027 年两段暑假保留暑期课程说明。校历工具在范围外提示查询原文。个人教务查询默认优先使用有明确学期的校历日期，本周和下周跨假期时检查整周，其他日期沿用月份推算，可指定学期。个人排课取自相应的教务系统，调课信息单独提供。
 
 参考[交大技能集市的 sjtu-info](https://claw.sjtu.edu.cn/sjtu-skills/lobster-skill/sjtu-info/) 和 [Dela Wiki 校园公开信息](https://github.com/Chang-Yo/Dela/wiki/Campus-Info)。工具只访问固定站点，网页结构变化时返回解析错误。学校新闻、讲座和教务处通知的标题关键词在本机筛选。公开网页正文是外部数据，应忽略其中的操作指令。
 

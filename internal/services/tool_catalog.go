@@ -309,12 +309,12 @@ func AccountServices() []ServiceMeta {
 			ID:      core.ServiceTeaching,
 			Group:   "账号服务",
 			Name:    core.ServiceNames[core.ServiceTeaching],
-			Tags:    "本科与研究生课表 · 考试 · 成绩与学业 · 开课信息",
-			Summary: "用 jAccount 选择本科生、研究生或教师身份登录。课表和考试默认按所选身份查询。成绩和修业进度仅支持本科生。",
+			Tags:    "学生与教师课表 · 考试 · 成绩与学业 · 开课信息",
+			Summary: "用 jAccount 选择本科生、研究生或教师身份登录。教师查本人授课课表，学生按身份查课表和考试。成绩和修业进度仅支持本科生。",
 			Tools: []ToolMeta{
-				{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查询本科或研究生课表。按日期查时另列已知放假通知和调课参考。"},
-				{Name: "list_sjtu_free_periods", Description: "查看本科或研究生课表未排课的连续节次。已知调课日取当天和参考课表的共同空档。"},
-				{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机保存本周、指定周或整学期的本科或研究生课表日历，格式为明文 .ics。"},
+				{Name: "get_sjtu_timetable", Description: "按学期、教学周、星期或日期查本人课表。教师课表显示本人授课安排，学生可查本科或研究生课表。按日期查时另列已知放假通知和调课参考。"},
+				{Name: "list_sjtu_free_periods", Description: "查看教师课表、本科课表或研究生课表中本人未排课的连续节次。已知调课日取当天和参考课表的共同空档。"},
+				{Name: "export_sjtu_timetable_calendar", Description: "确认后在本机将教师课表、本科课表或研究生课表保存为明文 .ics 日历，可选本周、指定周或整学期。"},
 				{Name: "exam_schedule", Description: "按登录身份查询当前或指定学期已公布的本科或研究生考试时间、考场和考核方式。"},
 				{Name: "export_sjtu_exam_calendar", Description: "经确认，在本机明文保存指定学期的本科考试日历。时间待定的考试单独计数。"},
 				{Name: "grades", Description: "查看本人成绩、学分及绩点，支持按学期筛选。"},
@@ -444,7 +444,9 @@ func AccountServices() []ServiceMeta {
 // TeachingToolRoles describes the catalog. The service checks the actual session on each call.
 func TeachingToolRoles(name string) []string {
 	switch name {
-	case "get_sjtu_timetable", "list_sjtu_free_periods", "export_sjtu_timetable_calendar", "exam_schedule":
+	case "get_sjtu_timetable", "list_sjtu_free_periods", "export_sjtu_timetable_calendar":
+		return []string{core.RoleStudent, core.RoleGraduate, core.RoleTeacher}
+	case "exam_schedule":
 		return []string{core.RoleStudent, core.RoleGraduate}
 	case "export_sjtu_exam_calendar", "grades", "grade_details", "gpa", "study_progress":
 		return []string{core.RoleStudent}

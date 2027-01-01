@@ -88,7 +88,7 @@ func HelpText() string {
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
-  timetable          查询本人本科或研究生课表、每日空档和上课时间表
+  timetable          查询本科生、研究生或教师本人的课表、每日空档和上课时间表
   exams              查本人考试安排（本科支持明文日历导出）
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
   share              查询传承交大资料、赞踩和评论，兑换或下载单份资料
@@ -116,7 +116,7 @@ func HelpText() string {
   sjtu-mcp timetable --periods      常规上课时间（无需登录）
   sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
   sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
-  sjtu-mcp timetable --today
+  sjtu-mcp timetable --today        按登录身份查今日课表，教师查本人本科授课安排
   sjtu-mcp timetable --graduate --today   本科生连接也可指定研究生平台，支持 --free 和 --export-ics
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
@@ -525,7 +525,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		if target == core.ServiceTeaching {
 			message := "已连接教务系统（" + core.TeachingRoleName(role) + "）。"
 			if role == core.RoleTeacher {
-				message += "可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
+				message += "\n运行 sjtu-mcp timetable --week current 查看本人本周授课安排。"
 			} else {
 				message += "\n试试 sjtu-mcp timetable --today"
 			}

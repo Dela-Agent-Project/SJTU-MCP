@@ -13,7 +13,7 @@ const jAccountAccess = {
   teaching: {
     student: "本人的本科课表、考试、成绩和排名，也可以指定研究生平台查课表和考试",
     graduate: "研究生应用管理平台的本人课表、空档和考试安排，也可导出课表。暂不支持研究生成绩和考试日历导出",
-    teacher: "学校授权的开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩",
+    teacher: "本人本科授课课表、未排课节次和学校授权的开课信息、教学大纲、培养方案等。经你确认后可导出课表日历。暂不支持班级成绩",
   },
   activity: "活动安排和本人的报名状态",
   share: "课程资料、赞踩、评论和本人的兑换状态，也能直接花积分兑换资料并下载到指定位置。请只接入可信客户端",
@@ -169,7 +169,7 @@ export function renderServices() {
         const tags = {
           student: "本科课表 · 考试 · 成绩与学业 · 开课信息",
           graduate: "研究生课表 · 空档 · 课表日历 · 考试安排",
-          teacher: "开课信息 · 教学大纲与进度 · 培养方案",
+          teacher: "授课课表 · 开课信息 · 教学大纲与进度 · 培养方案",
         };
         svc = { ...svc, tags: tags[role], tools: svc.tools.filter(t => t.roles.includes(role)) };
       }

@@ -177,7 +177,7 @@ func (c *Client) ExportExamCalendar(ctx context.Context, q ExamCalendarQuery) (*
 }
 
 type TimetableCalendarQuery struct {
-	Graduate    bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份导出。传 true 可指定研究生平台。"`
+	Graduate    bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份导出，教师导出本人授课课表。学生可传 true 指定研究生平台。"`
 	Week        any    `json:"week" jsonschema:"必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"`
 	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	ConfirmSave bool   `json:"confirmSave" jsonschema:"先告知文件含明文课名、时间和教室。仅在用户同意本次保存后传 true。"`
@@ -275,10 +275,10 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 		if err != nil {
 			return nil, err
 		}
-		if tt.Graduate {
+		if tt.Graduate || tt.Teacher {
 			firstMonday = tt.firstMonday
 			if firstMonday.IsZero() && len(tt.Items) > 0 {
-				return nil, teachingError(core.ErrWrongDate, "研究生课表无法确认第一周周一，未创建日历。")
+				return nil, teachingError(core.ErrWrongDate, tt.title()+"无法确认第一周周一，未创建日历。")
 			}
 		} else if tt.Week == 0 && len(tt.Items) > 0 {
 			first, err := fetchRawSchedule(ctx, c.httpClient(), jar, tt.Semester, 1)
@@ -305,14 +305,24 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 		if tt.Week == 0 {
 			weeks, err := calendarWeeks(course.Weeks)
 			if err != nil {
+				if tt.Teacher {
+					return nil, "", teachingError(core.ErrInvalidData, "授课周次无法识别，未创建日历。请到教务网核对教师课表。")
+				}
 				return nil, "", err
 			}
 			dates = nil
 			for _, w := range weeks {
-				dates = append(dates, firstMonday.AddDate(0, 0, (w-1)*7+course.Weekday-1).Format(time.DateOnly))
+				date := firstMonday.AddDate(0, 0, (w-1)*7+course.Weekday-1).Format(time.DateOnly)
+				if tt.Teacher {
+					date = tt.teacherDate(w, course.Weekday)
+				}
+				dates = append(dates, date)
 			}
 		}
 		for _, date := range dates {
+			if tt.Teacher && date == "" {
+				return nil, "", teachingError(core.ErrWrongDate, "有授课日期无法从校历确认，未创建日历。请核对学期和周次。")
+			}
 			start, e1 := time.ParseInLocation("2006-01-02 15:04", date+" "+course.StartTime, shanghaiLoc)
 			end, e2 := time.ParseInLocation("2006-01-02 15:04", date+" "+course.EndTime, shanghaiLoc)
 			if e1 != nil || e2 != nil || !end.After(start) || int(start.Weekday()) != course.Weekday%7 || start.Year() < 2000 || start.Year() > 9999 {
@@ -348,6 +358,10 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 	if tt.Graduate {
 		name = "graduate-" + name
 		note = "研究生课表，" + note
+	}
+	if tt.Teacher {
+		name = "teacher-" + name
+		note = tt.title() + "，日期按校历推算。" + note
 	}
 	note += fmt.Sprintf("不含考试和单列的实践课（本次返回 %d 条实践课记录）。", len(tt.Practice))
 	return c.saveCalendar(ctx, cal, name, note)

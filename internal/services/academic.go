@@ -80,6 +80,28 @@ func academicPeriodOn(date string) academicPeriod {
 	return academicPeriod{}
 }
 
+// Term dates are local calendar days, represented at midnight UTC like the portal's dates.
+func (p academicPeriod) firstMonday() time.Time {
+	first, err := time.Parse(time.DateOnly, p.start)
+	if err != nil || p.semester == "" {
+		return time.Time{}
+	}
+	return first.AddDate(0, 0, -(int(first.Weekday())+6)%7)
+}
+
+// The published spring exam period can extend past the last numbered week.
+func (p academicPeriod) weekOn(day time.Time) int {
+	monday := p.firstMonday()
+	if monday.IsZero() || day.Before(monday) || day.Format(time.DateOnly) > p.end {
+		return 0
+	}
+	week := int(day.Sub(monday)/(7*24*time.Hour)) + 1
+	if week > 18 {
+		return 0
+	}
+	return week
+}
+
 type TeachingWeekQuery struct {
 	Date *string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow。默认今天，覆盖 2025-09-15 至 2027-09-05。"`
 }
@@ -130,15 +152,8 @@ func (c *Client) TeachingWeek(q TeachingWeekQuery) (*TeachingWeek, string, error
 		Note:        academicNote,
 	}
 	if p.semester != "" {
-		first, err := time.Parse(time.DateOnly, p.start)
-		if err != nil {
-			return nil, "", core.NewFailure(core.ErrResponse)
-		}
-		monday := first.AddDate(0, 0, -(int(first.Weekday())+6)%7)
-		week := int(day.Sub(monday)/(7*24*time.Hour)) + 1
-		if week <= 18 {
-			out.Week = week
-		} else {
+		out.Week = p.weekOn(day)
+		if out.Week == 0 {
 			out.Note = "校历将这一天列入春季考试期，未标出对应的春季周次。" + out.Note
 		}
 	}
