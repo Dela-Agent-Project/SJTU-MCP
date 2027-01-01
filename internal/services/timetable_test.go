@@ -265,3 +265,140 @@ func TestFetchTimetableRejectsInvalidPayloadAndWrongWeek(t *testing.T) {
 		t.Fatalf("expected wrong_week, got %v", err)
 	}
 }
+
+func TestGraduateTimetableFiltersAndCalendar(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	if err := store.SaveTeachingSession(ctx, &core.CookieJar{}); err != nil {
+		t.Fatal(err)
+	}
+	const schedule = `{"code":"0","datas":{"xspkjgcx":{"rows":[
+		{"BJDM":"A","XQ":5,"KSJCDM":"4","JSJCDM":"4","ZCBH":"10100","JASMC":"上院","XH":"private"},
+		{"BJDM":"A","XQ":"5","KSJCDM":3,"JSJCDM":3,"ZCBH":"10100","JASMC":"上院"},
+		{"BJDM":"A","XQ":5,"KSJCDM":5,"JSJCDM":5,"ZCBH":"10100","JASMC":"东上院"},
+		{"BJDM":"A","XQ":5,"KSJCDM":7,"JSJCDM":8,"ZCBH":"10100","JASMC":"上院"},
+		{"BJDM":"A","XQ":2,"KSJCDM":1,"JSJCDM":2,"ZCBH":"01000","JASMC":"上院"},
+		{"BJDM":"B","XQ":5,"KSJCDM":3,"JSJCDM":4,"ZCBH":"00100","JSXM":"乙老师","KCMC":"课程乙"},
+		{"BJDM":"C","KCMC":"未排课","XQ":null,"KSJCDM":null,"JSJCDM":null}
+	]}}}`
+	const courses = `{"code":0,"datas":{"xsjxrwcx":{"totalSize":"2","rows":[
+		{"BJDM":"A","KCMC":"课程甲","KCDM":"CS01","BJMC":"甲班","RKJS":"甲老师","XQDM_DISPLAY":"闵行","SCSKRQ":"2026-09-18 00:00:00"},
+		{"BJDM":"B","SCSKRQ":"2026-10-02","WID":"private"}
+	]}}}`
+	body, meta := schedule, courses
+	c := &Client{Store: store, Now: func() time.Time { return time.Date(2026, 9, 17, 16, 1, 0, 0, time.UTC) }, HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "yjs.sjtu.edu.cn" {
+			t.Fatal("unexpected portal", r.URL.Host)
+		}
+		if r.Method == http.MethodGet {
+			return jsonResp(200, "portal"), nil
+		}
+		if r.PostFormValue("XNXQDM") != "202609" {
+			t.Fatal(r.PostForm)
+		}
+		switch r.URL.Path {
+		case "/gsapp/sys/wdkbapp/modules/xskcb/xspkjgcx.do":
+			return jsonResp(200, body), nil
+		case "/gsapp/sys/wdkbapp/modules/xskcb/xsjxrwcx.do":
+			return jsonResp(200, meta), nil
+		}
+		t.Fatal(r.URL)
+		return nil, nil
+	})}}
+	tt, err := c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Date: "today"})
+	if err != nil || !tt.Graduate || tt.Week != 1 || tt.Weekday != 5 || len(tt.Items) != 3 || tt.Date != "2026-09-18" {
+		t.Fatal(tt, err)
+	}
+	first := tt.Items[0]
+	if first.Periods != "3-4节" || first.StartTime != "10:00" || first.EndTime != "11:40" || first.Teacher != "甲老师" || first.Campus != "闵行" || tt.Items[1].Classroom != "东上院" || tt.Items[2].Periods != "7-8节" {
+		t.Fatal(tt.Items)
+	}
+	tt, err = c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Week: "next", Weekday: 2})
+	if err != nil || tt.Week != 2 || len(tt.Items) != 1 || tt.Items[0].Date != "2026-09-22" {
+		t.Fatal(tt, err)
+	}
+	tt, err = c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Date: "2026-09-20"})
+	if err != nil || len(tt.Items) != 0 || tt.Adjustment == nil || len(tt.Adjustment.Items) != 4 || tt.Adjustment.ReferenceDate != "2026-10-02" {
+		t.Fatal(tt, err)
+	}
+	raw, _ := json.Marshal(tt)
+	if text := FormatTimetable(tt); strings.Contains(text+string(raw), "private") || !strings.Contains(text, "课程乙") || strings.Contains(text, "本科") {
+		t.Fatal(text, string(raw))
+	}
+	free, text, err := c.FreePeriods(ctx, FreePeriodsQuery{Graduate: true, Date: "2026-09-20"})
+	if err != nil || !free.Graduate || len(free.Items) != 3 || free.Items[0].Last != 2 || free.Items[1].First != 6 || free.Items[2].First != 9 || strings.Contains(text, "课程甲") {
+		t.Fatal(free, text, err)
+	}
+	for week, count := range map[any]int{"all": 8, 3: 4, "current": 3} {
+		out, _, err := c.ExportTimetableCalendar(ctx, TimetableCalendarQuery{Graduate: true, Week: week, ConfirmSave: true})
+		if err != nil || out.Events != count {
+			t.Fatal(week, out, err)
+		}
+		_, file := readCalendarFile(t, out)
+		if strings.Contains(file, "private") || week == "all" && (!strings.Contains(file, "20261002T020000Z") || strings.Contains(file, "20260925T020000Z")) {
+			t.Fatal(file)
+		}
+	}
+	meta = strings.Replace(courses, "2026-10-02", "2026-10-09", 1)
+	if _, err := c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Date: "today"}); !core.IsFailureCode(err, core.ErrWrongDate) {
+		t.Fatal(err)
+	}
+	if _, _, err := c.ExportTimetableCalendar(ctx, TimetableCalendarQuery{Graduate: true, Week: "all", ConfirmSave: true}); !core.IsFailureCode(err, core.ErrWrongDate) {
+		t.Fatal(err)
+	}
+	tt, err = c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Week: 1})
+	if err != nil || len(tt.Items) != 3 || tt.Items[0].Date != "" {
+		t.Fatal(tt, err)
+	}
+	for _, body = range []string{
+		`{"code":1,"msg":"private"}`, `{"code":0,"datas":{"xspkjgcx":{"rows":null}}}`,
+		strings.Replace(schedule, "10100", "0x01", 1),
+		strings.Replace(schedule, `"XQ":5`, `"XNXQDM":"202602","XQ":5`, 1),
+	} {
+		if tt, err := c.FetchTimetable(ctx, TimetableQuery{Graduate: true}); tt != nil || !core.IsFailureCode(err, core.ErrInvalidData) || strings.Contains(err.Error(), "private") {
+			t.Fatal(tt, err)
+		}
+	}
+}
+
+func TestGraduateTermsAndAccountChange(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	login := func() {
+		t.Helper()
+		if err := store.SaveTeachingSession(ctx, &core.CookieJar{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login()
+	for _, tc := range []struct {
+		semester, term string
+		switchAccount  bool
+	}{
+		{"2026-2027-2", "202702", false}, {"2026-2027-3", "202706", false}, {"2026-2027-1", "202609", true},
+	} {
+		c := &Client{Store: store, HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodGet {
+				return jsonResp(200, "portal"), nil
+			}
+			if r.PostFormValue("XNXQDM") != tc.term {
+				t.Fatal(r.PostForm)
+			}
+			if strings.HasSuffix(r.URL.Path, "xspkjgcx.do") {
+				return jsonResp(200, `{"code":0,"datas":{"xspkjgcx":{"rows":[{"BJDM":"a","KCMC":"课程甲","XQ":2,"KSJCDM":1,"JSJCDM":2,"ZCBH":"011101"}]}}}`), nil
+			}
+			if tc.switchAccount {
+				login()
+			}
+			return jsonResp(200, `{"code":0,"datas":{"xsjxrwcx":{"rows":[]}}}`), nil
+		})}}
+		tt, err := c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Semester: tc.semester})
+		if tc.switchAccount {
+			if tt != nil || !core.IsFailureCode(err, core.ErrChanged) {
+				t.Fatal(tt, err)
+			}
+		} else if err != nil || len(tt.Items) != 1 || tt.Items[0].Weeks != "2-4,6周" || tt.Items[0].Date != "" {
+			t.Fatal(tt, err)
+		}
+	}
+}

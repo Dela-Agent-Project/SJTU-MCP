@@ -138,6 +138,9 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 		want string
 	}{
 		{"get_sjtu_timetable", map[string]any{}, "login"},
+		{"get_sjtu_timetable", map[string]any{"graduate": true, "date": "today"}, "login"},
+		{"list_sjtu_free_periods", map[string]any{"graduate": true}, "login"},
+		{"export_sjtu_timetable_calendar", map[string]any{"graduate": true, "week": "all", "confirmSave": true}, "login"},
 		{"export_sjtu_timetable_calendar", map[string]any{"week": "all", "confirmSave": false}, "明文"},
 		{"export_sjtu_exam_calendar", map[string]any{"confirmSave": false}, "明文"},
 		{"export_sjtu_exam_calendar", map[string]any{"semester": "", "confirmSave": true}, "参数无效"},

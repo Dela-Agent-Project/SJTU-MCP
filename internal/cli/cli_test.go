@@ -44,6 +44,15 @@ func TestExamsCLIRequiresLogin(t *testing.T) {
 	}
 }
 
+func TestGraduateTimetableCLIRequiresLogin(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, args := range [][]string{{"timetable", "--graduate", "--week", "2"}, {"timetable", "--graduate", "--tomorrow", "--free"}, {"timetable", "--graduate", "--week", "all", "--export-ics"}} {
+		if code, out, stderr := runTestCLI(t, svc, args...); code != 1 || !strings.Contains(out+stderr, "login") {
+			t.Fatal(args, code, out, stderr)
+		}
+	}
+}
+
 func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
 	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 	code, out, errOut := runTestCLI(t, svc, "jcourse", "courses", "--query", "abc", "--teacher", "23", "--credit", "2.5", "--categories", "CORE,ELECTIVE", "--years", "2025,2026", "--has-review", "false", "--ascend")
@@ -460,7 +469,8 @@ func TestToolCatalogAndSelection(t *testing.T) {
 		"校园网址": "search_sjtu_services", "ddl": "list_canvas_deadlines",
 		"巴士 时刻表": "get_sjtu_bus_timetable", "校车 徐汇": "get_sjtu_commute_timetable",
 		"空教室": "list_sjtu_study_rooms", "校园卡": "list_sjtu_it_guides",
-		"生存手册": "search_sjtu_student_guides", "校园网 VPN": "list_sjtu_it_guides",
+		"研究生课表": "get_sjtu_timetable",
+		"生存手册":  "search_sjtu_student_guides", "校园网 VPN": "list_sjtu_it_guides",
 	} {
 		if code, text, _ := runTestCLI(t, svc, "tools", "--query", query); code != 0 || !strings.Contains(text, want) || strings.Contains(text, "list_canvas_files") {
 			t.Fatalf("tool search %q: %d %s", query, code, text)

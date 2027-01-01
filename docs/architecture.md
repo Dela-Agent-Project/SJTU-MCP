@@ -72,6 +72,8 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 3. 认证成功落回教学信息服务网后，通过原生 `sess.Cookies.List` 提取包含 `HttpOnly` 的受限域会话 Cookie，立刻在线请求课表接口验证有效、加密落盘，并销毁窗口同时调用 `sess.ClearData(SiteDataAll)` 清空临时数据。
 4. 日常查询遇教务网 `901` 会话失效时，底层 `TeachingPost` 利用已存的 jAccount Cookie 静默执行一次单点登录续期并重放原请求；续期失败或发生跨域跳转即中止，不陷入循环。
 
+**研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
+
 其他四项服务保持各自独立鉴权。Canvas 与选课社区走个人令牌在线校验。水源社区采用一次性 RSA-2048 OAEP（SHA-1）密钥协商且仅申请只读权限。交大邮箱通过强制 TLS 校验的只读 IMAP（`EXAMINE`）在线查询，不改变已读状态。
 
 邮箱计数和查信共用 [IMAP SEARCH](https://www.rfc-editor.org/rfc/rfc9051#section-6.4.4) 条件。`flagged` 表示星标，`unread` 排除已读，所有条件同时生效，排除标记为已删除的信件。收件日期含起点、不含终点。条件会发往交大邮箱服务器，`query` 由服务器查邮件头与正文。`count_sjtu_mail` 只统计服务器返回的匹配编号，不请求信件摘要、正文或附件，只输出 `total`。
@@ -95,6 +97,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **Canvas 课程资料**。按 [Modules](https://developerdocs.instructure.com/services/canvas/resources/modules) 和 [Pages](https://developerdocs.instructure.com/services/canvas/resources/pages) 分别查询章节、条目、页面目录和指定页面。没有章节的课程仍可从文件或页面目录查找资料。工具只返回 Canvas 站内入口，不转发文件签名地址和外部工具链接。页面短名 `slug` 限单个路径片段，响应须与请求一致。正文转为最多 12,000 字的纯文本，不加载页面内资源。按 [Canvas 正文处理](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/wiki_page.rb)和[章节完成规则](https://github.com/instructure/canvas-lms/blob/master/app/models/context_module.rb)，读取正文时服务端可能记为已查看并满足 `must_view`。因此 `read_canvas_page` 标为非只读，调用方取得本次确认后须传 `confirmView=true`，命令行对应 `--confirm-view`。目录不请求正文。解析失败不会返回原始 HTML，正文及标题中带查询串的链接会被省略。
 
 **节次与课表空档**。参考[教务处上课时间表](https://jwc.sjtu.edu.cn/info/1041/1110.htm)及 [Dela Wiki 日历示例](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)，内置第 1 至 12 节和晚间 11 至 13 节连上的起止时间。按上海日期调用已有个人周课表，核对日期和星期，合并重叠节次，再计算第 1 至 12 节的空档。遇到未识别的节次时原课表仍可查，空档计算停止。空档结果不含课程名、教师和教室。
+
+研究生课表按教学班关联排课和课程信息，按 `ZCBH` 从左至右逐周读取，合并同一班级、教师、教室和周次内的连续节次。用各班首次上课日期和最早排课反推第一周周一。缺少有效日期或推算结果冲突时，仅提供全学期或指定周次的常规排课。起止时间采用[研究生院上课时间表](https://www.gs.sjtu.edu.cn/post/detail/Z3MzNjY)。
 
 **单日调课对照**。参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的调休场景。只有按 `date` 查一天时才对照下文所列校历与通知，保留原记录。调课日按通知指定的教学周与星期算出参考日期，在同一次登录内核对该日期的教务网课表，独立列出参考日及课程，不对参考日再次调课。空档只取两份课表均未排课的节次。校级放假日仍保留原始排课供核对。整周查询与日历文件沿用常规排课。
 

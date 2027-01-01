@@ -286,7 +286,7 @@ function renderEditor(svc, st, isPublic) {
   if (svc.id === "teaching") {
     return `
       <div class="editor" data-editor="teaching">
-        <p class="ed-note">在独立窗口完成学校登录，验证后清空临时窗口数据。已接入的 AI 助手可查询个人课表、成绩和排名，查询结果可能发给模型服务商。</p>
+        <p class="ed-note">在独立窗口完成学校登录，验证后清空临时窗口数据。已接入的 AI 助手可查询本人的本科或研究生课表、成绩和排名，查询结果可能发给模型服务商。</p>
         ${msgHTML}
         <div class="ed-bar">
           ${connected ? '<button type="button" class="text-btn" data-ed-action="back-manage" data-id="teaching">返回</button>' : "<span></span>"}

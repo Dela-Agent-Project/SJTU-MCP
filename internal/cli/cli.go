@@ -88,7 +88,7 @@ func HelpText() string {
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
   login [服务]        默认打开原生 WebView 登录教务网，也可单独连接其他服务
   status [服务]       在线检查指定服务或全部服务
-  timetable          查询本人本科课表、每日空档和上课时间表
+  timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排，支持明文日历导出
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
@@ -113,6 +113,7 @@ func HelpText() string {
   sjtu-mcp timetable --free --tomorrow   查明天未排课的连续节次，省略日期默认今天
   sjtu-mcp timetable --week current --export-ics   导出本周明文日历，支持 1 至 30、next、all
   sjtu-mcp timetable --today
+  sjtu-mcp timetable --graduate --today   研究生课表，也支持 --free 和 --export-ics
   sjtu-mcp timetable --week next
   sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
   sjtu-mcp timetable --week 3 --weekday 2
@@ -681,7 +682,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	pf, err := parseStrictFlags(
 		args,
 		map[string]bool{"semester": true, "week": true, "weekday": true, "date": true},
-		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true, "export-ics": true},
+		map[string]bool{"json": true, "today": true, "tomorrow": true, "help": true, "periods": true, "free": true, "export-ics": true, "graduate": true},
 	)
 	if err != nil || len(pf.positionals) > 0 {
 		return core.NewFailure(core.ErrUsage)
@@ -710,6 +711,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 	}
 
 	var q services.TimetableQuery
+	q.Graduate = pf.bools["graduate"]
 	q.Semester = pf.values["semester"]
 	if w, ok := pf.values["week"]; ok {
 		if w == "current" || w == "next" || w == "all" && pf.bools["export-ics"] {
@@ -740,7 +742,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		if pf.bools["free"] || pf.bools["periods"] || dateCount > 0 || pf.values["weekday"] != "" {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.ExportTimetableCalendar(ctx, services.TimetableCalendarQuery{Semester: q.Semester, Week: q.Week, ConfirmSave: true})
+		data, text, err := svc.ExportTimetableCalendar(ctx, services.TimetableCalendarQuery{Semester: q.Semester, Week: q.Week, Graduate: q.Graduate, ConfirmSave: true})
 		if err != nil {
 			return err
 		}
@@ -757,7 +759,7 @@ func runTimetableCommand(ctx context.Context, svc *services.Client, args []strin
 		if q.Week != nil || pf.values["weekday"] != "" {
 			return core.NewFailure(core.ErrUsage)
 		}
-		data, text, err := svc.FreePeriods(ctx, services.FreePeriodsQuery{Date: q.Date, Semester: q.Semester})
+		data, text, err := svc.FreePeriods(ctx, services.FreePeriodsQuery{Date: q.Date, Semester: q.Semester, Graduate: q.Graduate})
 		if err != nil {
 			return err
 		}

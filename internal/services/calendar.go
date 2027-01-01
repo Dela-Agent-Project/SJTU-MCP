@@ -174,6 +174,7 @@ func (c *Client) ExportExamCalendar(ctx context.Context, q ExamCalendarQuery) (*
 }
 
 type TimetableCalendarQuery struct {
+	Graduate    bool   `json:"graduate,omitempty" jsonschema:"导出研究生课表时传 true。默认导出本科课表。"`
 	Week        any    `json:"week" jsonschema:"必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"`
 	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	ConfirmSave bool   `json:"confirmSave" jsonschema:"先告知文件含明文课名、时间和教室。仅在用户同意本次保存后传 true。"`
@@ -257,7 +258,7 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 	if q.Week == nil || q.Week == "" {
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
-	query := TimetableQuery{Semester: q.Semester, Week: q.Week}
+	query := TimetableQuery{Semester: q.Semester, Week: q.Week, Graduate: q.Graduate}
 	if q.Week == "all" {
 		query.Week = nil
 	}
@@ -271,7 +272,12 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 		if err != nil {
 			return nil, err
 		}
-		if tt.Week == 0 && len(tt.Items) > 0 {
+		if tt.Graduate {
+			firstMonday = tt.firstMonday
+			if firstMonday.IsZero() && len(tt.Items) > 0 {
+				return nil, teachingError(core.ErrWrongDate, "研究生课表无法确认第一周周一，未创建日历。")
+			}
+		} else if tt.Week == 0 && len(tt.Items) > 0 {
 			first, err := fetchRawSchedule(ctx, c.httpClient(), jar, tt.Semester, 1)
 			if err != nil {
 				return nil, err
@@ -335,6 +341,10 @@ func (c *Client) ExportTimetableCalendar(ctx context.Context, q TimetableCalenda
 	if tt.Week > 0 {
 		name += fmt.Sprintf("-week-%d", tt.Week)
 		note = fmt.Sprintf("%s 学期第 %d 周课表。", tt.Semester, tt.Week)
+	}
+	if tt.Graduate {
+		name = "graduate-" + name
+		note = "研究生课表，" + note
 	}
 	note += fmt.Sprintf("不含考试和单列的实践课（本次返回 %d 条实践课记录）。", len(tt.Practice))
 	return c.saveCalendar(ctx, cal, name, note)

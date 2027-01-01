@@ -153,3 +153,71 @@ func TestTeachingPostSanitizesUpstreamErrorsAndHonorsCancellation(t *testing.T) 
 		t.Fatalf("expected cancelled for pre-canceled context, got %v", err)
 	}
 }
+
+func TestGraduateTimetableUsesScopedTemporarySession(t *testing.T) {
+	jar := NewCookieJar([]CookieRecord{
+		{Name: "auth", Value: "login", Domain: "jaccount.sjtu.edu.cn", HostOnly: true, Path: "/", Secure: true},
+		{Name: "sid", Value: "undergrad", Domain: "i.sjtu.edu.cn", HostOnly: true, Path: "/", Secure: true},
+	})
+	calls := 0
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Scheme != "https" {
+			t.Fatal(r.URL)
+		}
+		cookie := r.Header.Get("Cookie")
+		switch calls {
+		case 1:
+			if r.URL.String() != graduateLogin || cookie != "" {
+				t.Fatal(r.URL, cookie)
+			}
+			return fakeResp(302, "", map[string]string{"Location": JAccountOrigin + "/oauth2/authorize"}), nil
+		case 2:
+			if r.URL.Host != "jaccount.sjtu.edu.cn" || cookie != "auth=login" {
+				t.Fatal(r.URL, cookie)
+			}
+			return fakeResp(302, "", map[string]string{"Location": "http://yjs.sjtu.edu.cn/gsapp/callback?code=private"}), nil
+		case 3:
+			if r.URL.Host != "yjs.sjtu.edu.cn" || cookie != "" {
+				t.Fatal(r.URL, cookie)
+			}
+			return fakeResp(200, "ok", map[string]string{"Set-Cookie": "sid=graduate; Domain=yjs.sjtu.edu.cn; Path=/gsapp/; Secure; HttpOnly"}), nil
+		}
+		if r.Method != http.MethodPost || r.URL.Host != "yjs.sjtu.edu.cn" || cookie != "sid=graduate" || r.Referer() != graduateLogin ||
+			r.Header.Get("X-Requested-With") != "XMLHttpRequest" || r.PostFormValue("XNXQDM") != "202609" || !r.PostForm.Has("XH") || r.PostForm.Get("XH") != "" {
+			t.Fatal(r.URL, cookie, r.PostForm)
+		}
+		if calls == 4 && strings.HasSuffix(r.URL.Path, "/xspkjgcx.do") {
+			return fakeResp(200, "schedule", nil), nil
+		}
+		if calls == 5 && strings.HasSuffix(r.URL.Path, "/xsjxrwcx.do") && r.PostFormValue("pageNumber") == "1" && r.PostFormValue("pageSize") == "999" {
+			return fakeResp(200, "courses", nil), nil
+		}
+		t.Fatal(r.URL)
+		return nil, nil
+	})}
+	a, b, err := GraduateTimetable(t.Context(), client, jar, "202609")
+	if err != nil || string(a) != "schedule" || string(b) != "courses" || len(jar.Cookies) != 2 {
+		t.Fatal(err, jar)
+	}
+}
+
+func TestGraduateTimetableRejectsUntrustedRedirects(t *testing.T) {
+	for _, target := range []string{"https://yjs.sjtu.edu.cn.example.org/", "https://user@yjs.sjtu.edu.cn/", "https://yjs.sjtu.edu.cn:8443/", TeachingOrigin + "/", "http://jaccount.sjtu.edu.cn/login"} {
+		calls := 0
+		client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if calls > 1 {
+				t.Fatal("unexpected redirect", r.URL.Host)
+			}
+			return fakeResp(302, "", map[string]string{"Location": target + "?ticket=private"}), nil
+		})}
+		_, _, err := GraduateTimetable(t.Context(), client, &CookieJar{}, "202609")
+		if calls != 1 || !IsFailureCode(err, ErrExpired) || strings.Contains(err.Error(), "private") {
+			t.Fatal(target, err)
+		}
+	}
+	if _, err := SchoolURL(graduateLogin, TeachingOrigin); !IsFailureCode(err, ErrExpired) {
+		t.Fatal("unexpected undergraduate redirect", err)
+	}
+}

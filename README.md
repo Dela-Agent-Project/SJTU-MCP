@@ -26,7 +26,7 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 | 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
-| **教学信息服务网** `teaching` | 查询课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
+| **教学信息服务网** `teaching` | 查询本科和研究生课表、考试、成绩、GPA、排名、修业进度和课程信息，下载培养方案 | 在独立窗口登录 jAccount |
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
@@ -36,6 +36,10 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 <summary>课表、空档与考试</summary>
 
 课表和考试安排属于 `teaching`，查学校校历只需启用 `jwc`。
+
+**研究生查课表**时，请在提问中说明“查我的研究生课表”。从 v1.1.1 起，`get_sjtu_timetable`、`list_sjtu_free_periods` 和 `export_sjtu_timetable_calendar` 都支持 `graduate=true`，命令行加 `--graduate`。默认查询本科课表。两种课表共用本机的 jAccount 登录。公开服务 `graduate` 用于查询研究生院通知和表格。
+
+研究生课表按[研究生应用管理平台](https://yjs.sjtu.edu.cn/)的排课周次和首次上课日期计算。日期无法核对时，可用 `sjtu-mcp timetable --graduate --week 2` 查具体教学周，按日期查询和日历导出会暂停。非全日制等特殊安排请核对研究生院和院系通知。
 
 查“明天上什么课”用 `get_sjtu_timetable` 并传 `date=tomorrow`。遇已收录的校级放假或调课，`adjustment` 会附学校通知，调课日还会单列参考课表。当天原记录保留。按整周查询和导出日历时仍是常规课表。
 
@@ -240,8 +244,8 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.1.0 --version       # 查看指定版本
-npx -y sjtu-mcp@1.1.0 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.1.1 --version       # 查看指定版本
+npx -y sjtu-mcp@1.1.1 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
@@ -366,6 +370,9 @@ sjtu-mcp guides notes --query 高数     # 本地查高等数学笔记，不下�
 sjtu-mcp guides notes --category cs --query 数据结构
 sjtu-mcp guides search --source wiki --query "本科生 选课"
 sjtu-mcp timetable --today            # 今日课表，也支持 --tomorrow / --week next / --date
+sjtu-mcp timetable --graduate --week current  # 本周研究生课表
+sjtu-mcp timetable --graduate --free --tomorrow  # 明天研究生课表的空档
+sjtu-mcp timetable --graduate --week all --export-ics  # 将研究生课表明文保存到本机
 sjtu-mcp timetable --periods          # 离线查看上课时间，无需登录
 sjtu-mcp timetable --free --tomorrow  # 查看明天本科课表未排课的节次
 sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也支持 next 或教学周数

@@ -105,24 +105,13 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	})
 
 	// 2. get_sjtu_timetable
-	type timetableIn struct {
-		Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
-		Week     any    `json:"week,omitempty" jsonschema:"教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"`
-		Weekday  int    `json:"weekday,omitempty" jsonschema:"只看指定星期的课程。1 是周一，7 是周日。"`
-		Date     string `json:"date,omitempty" jsonschema:"上海日期 YYYY-MM-DD、today 或 tomorrow。不能同时给 week 或 weekday。"`
-	}
 	addTool(server, &mcp.Tool{
 		Name:        "get_sjtu_timetable",
-		Title:       "交大本科课表",
-		Description: "仅在用户希望查询本人本科课表时调用。实时查教务网的课程、教师、时间和地点，可按学期、周次、星期或上海日期筛选。用 date 查单日时，遇校级放假或调课须同时说明 adjustment 里的通知。items 是当天原记录，adjustment.items 是另列的调课参考。需先在本机登录，请勿在对话中索取凭据。",
+		Title:       "交大本科与研究生课表",
+		Description: "仅在用户希望查询本人课表时调用。研究生课表传 graduate=true，默认查本科。按学期、周次、星期或上海日期筛选课程、教师、时间和地点。用 date 查单日时，遇校级放假或调课须同时说明 adjustment 里的通知。items 是当天原记录，adjustment.items 是另列的调课参考。需先在本机登录，请勿在对话中索取凭据。",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in timetableIn) (*mcp.CallToolResult, *services.Timetable, error) {
-		data, err := svc.FetchTimetable(ctx, services.TimetableQuery{
-			Semester: in.Semester,
-			Week:     in.Week,
-			Weekday:  in.Weekday,
-			Date:     in.Date,
-		})
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in services.TimetableQuery) (*mcp.CallToolResult, *services.Timetable, error) {
+		data, err := svc.FetchTimetable(ctx, in)
 		if err != nil {
 			res, _ := errResult(err)
 			return res, nil, nil
@@ -162,11 +151,11 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		}
 		return textResult(text), data, nil
 	})
-	addReadTool(server, "list_sjtu_free_periods", "交大本科课表 · 未排课节次",
-		"仅在用户希望查本人课表空档时调用。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次。校历收录的调课日取当天和参考课表的共同空档。应同时说明放假调课提示。考试、实践课、院系调整等另查，未排课不代表本人有空。", svc.FreePeriods)
+	addReadTool(server, "list_sjtu_free_periods", "交大本科与研究生课表 · 未排课节次",
+		"仅在用户希望查本人课表空档时调用。研究生传 graduate=true，默认查本科。需本机登录教务网。按上海日期列出第 1 至 12 节未排课的连续节次。校历收录的调课日取当天和参考课表的共同空档。应同时说明放假调课提示。考试、实践课、院系调整等另查，未排课不代表本人有空。", svc.FreePeriods)
 
-	addCalendarTool(server, "export_sjtu_timetable_calendar", "交大本科课表 · 导出日历",
-		"仅在用户明确要求保存课表日历后调用。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。", svc.ExportTimetableCalendar)
+	addCalendarTool(server, "export_sjtu_timetable_calendar", "交大本科与研究生课表 · 导出日历",
+		"仅在用户明确要求保存课表日历后调用。研究生传 graduate=true，默认导出本科课表。告知 .ics 会明文包含课名、时间、教室并取得本次确认，再传 confirmSave=true。文件只写入本机下载目录，导入后不会自动更新。指定周按周课表日期导出，all 按整学期周次推算，不含考试和单列的实践课。", svc.ExportTimetableCalendar)
 
 	addCalendarTool(server, "export_sjtu_exam_calendar", "考试安排 · 导出日历",
 		"仅在用户明确要求导出考试日历时调用。先告知本地 .ics 将明文保存课程名、考试时间和考场，取得本次确认后传 confirmSave=true。按学期导出已公布且有明确时间的考试。请告知未排时间和缺考场的条数，提醒导入后不会同步，考前核对教务网。", svc.ExportExamCalendar)

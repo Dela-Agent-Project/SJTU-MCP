@@ -27,7 +27,7 @@ var campusDirectory = []struct {
 		{"本科历年校历", "https://jwc.sjtu.edu.cn/jxxl/lnxl.htm", "学期 教学周 调休 放假 考试周 calendar"},
 		{"本科培养计划", "https://mentor.sjtu.edu.cn/jwc/plans/", "主修 辅修 学分 课程要求 专业 curriculum minors"},
 		{"研究生院", "https://www.gs.sjtu.edu.cn/", "研院 硕士 博士 学位 培养 通知 graduate"},
-		{"研究生管理信息系统", "https://yjs.sjtu.edu.cn/gsapp/sys/emaphome/portal/index.do", "研究生 研教 研究生选课 成绩 学籍 培养 yjs"},
+		{"研究生管理信息系统", "https://yjs.sjtu.edu.cn/gsapp/sys/emaphome/portal/index.do", "研究生 研教 研究生选课 研究生课表 成绩 学籍 培养 yjs"},
 		{"研究生院下载中心", "https://www.gs.sjtu.edu.cn/xzzx/pygl", "研究生 表格 学位 答辩 缓考 申请表 培养管理"},
 		{"校园活动平台", "https://activity.sjtu.edu.cn/", "第二课堂 二课 活动报名 讲座 社团 activity"},
 	}},
