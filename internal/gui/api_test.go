@@ -75,14 +75,36 @@ func newTestAPI(t *testing.T, rt http.RoundTripper, tab string) *API {
 	return NewAPI(svc, tab)
 }
 
+func TestMainWindowSize(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		work                mygo.Rectangle
+		width, height       int
+		minWidth, minHeight int
+	}{
+		{"large display", mygo.Rectangle{Width: 1920, Height: 1040}, 1500, 1000, 640, 480},
+		{"exact fit", mygo.Rectangle{Width: 1500, Height: 1000}, 1500, 1000, 640, 480},
+		{"1080p at 150%", mygo.Rectangle{Width: 1280, Height: 680}, 1248, 648, 640, 480},
+		{"top taskbar", mygo.Rectangle{Y: 40, Width: 1536, Height: 824}, 1500, 792, 640, 480},
+		{"near minimum", mygo.Rectangle{Width: 660, Height: 500}, 640, 480, 640, 480},
+		{"below minimum", mygo.Rectangle{Width: 600, Height: 440}, 600, 440, 600, 440},
+		{"unknown work area", mygo.Rectangle{}, 1500, 1000, 640, 480},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := mainWindowOptionsFor(tc.work)
+			if opts.Width != tc.width || opts.Height != tc.height || opts.MinWidth != tc.minWidth || opts.MinHeight != tc.minHeight {
+				t.Fatalf("got %dx%d (min %dx%d), want %dx%d (min %dx%d)",
+					opts.Width, opts.Height, opts.MinWidth, opts.MinHeight, tc.width, tc.height, tc.minWidth, tc.minHeight)
+			}
+		})
+	}
+}
+
 func TestAPIMetaAndMyGoBind(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
 	meta := api.Meta()
-	if meta.Name != "SJTU-MCP" || mainWindowOptions().Title != meta.Name {
-		t.Fatalf("unexpected app name %q or window title %q", meta.Name, mainWindowOptions().Title)
-	}
-	if opts := mainWindowOptions(); opts.Width != 1500 || opts.Height != 1000 {
-		t.Fatalf("unexpected initial window size %v x %v", opts.Width, opts.Height)
+	if opts := mainWindowOptionsFor(mygo.Rectangle{}); meta.Name != "SJTU-MCP" || opts.Title != meta.Name {
+		t.Fatalf("unexpected app name %q or window title %q", meta.Name, opts.Title)
 	}
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
@@ -898,6 +920,16 @@ func runLiveWebViewSmoke() error {
 
 // Exercise the real MyGO insets, including their conversion to CSS pixels at high zoom.
 func checkTitleBar(win *mygo.Window, opts mygo.WindowOptions) error {
+	if runtime.GOOS == "windows" {
+		work := mygo.Screen.PrimaryDisplay().WorkArea
+		b := win.Bounds()
+		if b.X < work.X || b.Y < work.Y || b.X+b.Width > work.X+work.Width || b.Y+b.Height > work.Y+work.Height {
+			return fmt.Errorf("initial window %+v outside work area %+v", b, work)
+		}
+		if !win.IsMinimizable() {
+			return errors.New("main window cannot be minimized")
+		}
+	}
 	defer win.SetSize(opts.Width, opts.Height)
 	defer win.Page().SetZoomFactor(opts.Page.ZoomFactor)
 	for _, width := range []int{opts.Width, opts.MinWidth} {
