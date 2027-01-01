@@ -41,3 +41,30 @@ func TestCanvasEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCanvasEventsSections(t *testing.T) {
+	body := `[{"id":1,"context_code":"course_8","title":"全班讲座","start_at":"2027-01-01T01:00:00Z"},
+ {"id":2,"context_code":"course_8","hidden":true,"title":"隐藏的总安排","start_at":"2027-01-01T02:00:00Z"},
+ {"id":3,"context_code":"course_section_17","effective_context_code":"course_8","title":"分班答疑","start_at":"2027-01-01T03:00:00Z"},
+ {"id":4,"context_code":"user_7","effective_context_code":"course_8","appointment_group_id":42,"title":"个人预约","start_at":"2027-01-01T04:00:00Z"}]`
+	c := canvasFixture(t, func(*http.Request) (*http.Response, error) { return jsonResp(200, body), nil })
+	q := CanvasEventsQuery{CanvasCourseQuery: CanvasCourseQuery{Course: 8, Limit: 2}}
+	p, text, err := c.ListCanvasEvents(t.Context(), q)
+	if err != nil || len(p.Items) != 2 || p.Items[0].ID != 1 || p.Items[1].ID != 3 || p.NextPage != nil ||
+		!strings.Contains(text, "分班答疑") || strings.Contains(text, "隐藏的总安排") || strings.Contains(text, "个人预约") {
+		t.Fatal(p, text, err)
+	}
+	for _, fields := range []string{
+		`"context_code":"course_section_17"`,
+		`"context_code":"course_section_17","effective_context_code":"course_9"`,
+		`"context_code":"course_section_x","effective_context_code":"course_8"`,
+		`"context_code":"course_9","effective_context_code":"course_8"`,
+		`"context_code":"course_8","effective_context_code":"course_9"`,
+		`"context_code":"user_7","effective_context_code":"course_8"`,
+	} {
+		body = `[{"id":5,"title":"其他事件","start_at":"2027-01-01T01:00:00Z",` + fields + `}]`
+		if p, text, err := c.ListCanvasEvents(t.Context(), q); !core.IsFailureCode(err, core.ErrResponse) || len(p.Items) != 0 || text != "" {
+			t.Fatalf("%s: %+v %q %v", fields, p, text, err)
+		}
+	}
+}

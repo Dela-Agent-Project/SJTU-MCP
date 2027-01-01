@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
+
+var canvasSectionCode = regexp.MustCompile(`^course_section_[1-9][0-9]*$`)
 
 type CanvasEventsQuery struct {
 	CanvasCourseQuery
@@ -37,21 +40,31 @@ func (c *Client) ListCanvasEvents(ctx context.Context, q CanvasEventsQuery) (Can
 	code := fmt.Sprintf("course_%d", q.Course)
 	params := url.Values{"context_codes[]": {code}, "type": {"event"}, "start_date": {start.UTC().Format(time.RFC3339)}, "end_date": {end.UTC().Format(time.RFC3339)}, "excludes[]": {"description", "child_events", "assignment"}}
 	type event struct {
-		ID       int        `json:"id"`
-		Context  string     `json:"context_code"`
-		Title    string     `json:"title"`
-		Location string     `json:"location_name"`
-		Start    *time.Time `json:"start_at"`
-		End      *time.Time `json:"end_at"`
-		AllDay   bool       `json:"all_day"`
-		Day      string     `json:"all_day_date"`
-		State    string     `json:"workflow_state"`
+		ID                 int        `json:"id"`
+		Context            string     `json:"context_code"`
+		EffectiveContext   string     `json:"effective_context_code"`
+		Hidden             bool       `json:"hidden"`
+		AppointmentGroupID int        `json:"appointment_group_id"`
+		Title              string     `json:"title"`
+		Location           string     `json:"location_name"`
+		Start              *time.Time `json:"start_at"`
+		End                *time.Time `json:"end_at"`
+		AllDay             bool       `json:"all_day"`
+		Day                string     `json:"all_day_date"`
+		State              string     `json:"workflow_state"`
 	}
 	page, err := canvasFetchPage(ctx, c, "calendar_events?"+params.Encode(), CanvasListQuery(q.CanvasCourseQuery), func(r event) (CanvasEvent, bool) {
-		if r.ID < 1 || r.Context != code {
+		// Canvas can include personal reservations when filtering by course.
+		if r.AppointmentGroupID > 0 {
+			return CanvasEvent{}, true
+		}
+		// A section event belongs to the requested course only via its effective context.
+		course := r.Context == code && (r.EffectiveContext == "" || r.EffectiveContext == code)
+		section := r.EffectiveContext == code && canvasSectionCode.MatchString(r.Context)
+		if r.ID < 1 || !course && !section {
 			return CanvasEvent{}, false
 		}
-		if r.State == "deleted" || r.State == "cancelled" {
+		if r.Hidden || r.State == "deleted" || r.State == "cancelled" {
 			return CanvasEvent{}, true
 		}
 		it := CanvasEvent{ID: r.ID, Title: canvasContentText(CleanField(r.Title)), Location: canvasContentText(CleanField(r.Location)), Start: canvasLocalTime(r.Start), End: canvasLocalTime(r.End), AllDay: r.AllDay}

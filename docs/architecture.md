@@ -101,7 +101,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 作业状态总览**。参考 [openclaw-sjtu](https://github.com/xhh678876/openclaw-sjtu) 的作业总览需求和 [Canvas 提交记录](https://developerdocs.instructure.com/services/canvas/resources/submissions)。`get_canvas_assignment_summary` 与截止时间清单共用逐课查询，每门课全部页面成功后才计数。`byStatus` 含无截止日期的作业，`dueByStatus` 仅含上海当天至第七天到期的子集。按已豁免、需重交、缺交、已批改、已迟交、已提交、线下或无需提交、未提交、状态未知的顺序，每项归入首个匹配状态。JSON 省略数量为零的状态，读取时按零处理。只返回数量、日期范围和跳过的课程编号。
 
-**Canvas 课程日历**。按 [Calendar Events](https://developerdocs.instructure.com/services/canvas/resources/calendar_events) 限定 `type=event` 和一门课的 `context_codes[]`，校验响应课程，在本机按上海日期筛选。全天事件优先用 `all_day_date`。不读取参与人、会议链接或个人日历。
+**Canvas 课程日历**。按 [Calendar Events](https://developerdocs.instructure.com/services/canvas/resources/calendar_events) 限定 `type=event` 和一门课的 `context_codes[]`，在本机按上海日期筛选。分班事件仅在 `effective_context_code` 与所查课程一致时显示。跳过隐藏的总安排和[随课程返回的预约](https://github.com/instructure/canvas-lms/blob/master/app/models/calendar_event.rb#L165-L208)。全天事件优先用 `all_day_date`。不读取参与人、会议链接或个人日历。
 
 **Canvas 课程资料**。按 [Modules](https://developerdocs.instructure.com/services/canvas/resources/modules) 和 [Pages](https://developerdocs.instructure.com/services/canvas/resources/pages) 分别查询章节、条目、页面目录和指定页面。没有章节的课程仍可从文件或页面目录查找资料。工具只返回 Canvas 站内入口，不转发文件签名地址和外部工具链接。页面短名 `slug` 限单个路径片段，响应须与请求一致。正文转为最多 12,000 字的纯文本，不加载页面内资源。按 [Canvas 正文处理](https://github.com/instructure/canvas-lms/blob/master/lib/api/v1/wiki_page.rb)和[章节完成规则](https://github.com/instructure/canvas-lms/blob/master/app/models/context_module.rb)，读取正文时服务端可能记为已查看并满足 `must_view`。因此 `read_canvas_page` 标为非只读，调用方取得本次确认后须传 `confirmView=true`，命令行对应 `--confirm-view`。目录不请求正文。解析失败不会返回原始 HTML，正文及标题中带查询串的链接会被省略。
 

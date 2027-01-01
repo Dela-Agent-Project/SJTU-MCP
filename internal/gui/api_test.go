@@ -713,13 +713,16 @@ func runLiveWebViewSmoke() error {
 				publicOK, err := win.Page().Eval(`(() => {
 					const group = document.querySelector('#public-services-list');
 					const ids = [...group.querySelectorAll('[data-toggle-svc]')].map(el => el.dataset.toggleSvc);
+					const news = ['get_sjtu_university_info', 'list_sjtu_news', 'read_sjtu_news'];
 					return ids.includes('news') && ids.every(id => {
 						const toggle = () => group.querySelector('[data-toggle-svc="' + id + '"]').click();
 						toggle();
 						const editor = group.querySelector('[data-editor="' + id + '"]');
-						const tools = editor?.querySelectorAll('[data-copy-tool]');
-						const ok = tools?.length > 0 && (id !== 'news' || tools.length === 2) &&
-							(id !== 'jwc' || editor.querySelector('[data-copy-tool="get_sjtu_class_times"]')) &&
+						if (!editor) return false;
+						const tools = [...editor.querySelectorAll('[data-copy-tool]')].map(el => el.dataset.copyTool);
+						const ok = tools.length > 0 &&
+							(id !== 'news' || (tools.length === news.length && news.every(name => tools.includes(name)))) &&
+							(id !== 'jwc' || tools.includes('get_sjtu_class_times')) &&
 							!editor.querySelector('form, input, button');
 						toggle();
 						return ok && !group.querySelector('.editor');
@@ -749,6 +752,7 @@ func runLiveWebViewSmoke() error {
 						!canvas.includes('list_canvas_deadlines') || !canvas.includes('export_canvas_deadline_calendar') ||
 						canvas.includes('list_canvas_files') || hits.querySelector('.tool-list-head')?.textContent !== 'Canvas · 需登录') return false;
 					if (search('日历  课表').join() !== 'export_sjtu_timetable_calendar') return false;
+					if (!search('Canvas 日历事件').includes('list_canvas_events')) return false;
 					if (!search('巴士 时刻表').includes('get_sjtu_bus_timetable') || !search('校园卡').includes('list_sjtu_it_guides')) return false;
 					if (search('校园网址').join() !== 'search_sjtu_services' || hits.querySelector('.tool-list-head')?.textContent !== '校园网址 · 无需登录') return false;
 					if (search('draft-marker').length || !hits.querySelector('.empty-row')) return false;
