@@ -358,6 +358,9 @@ func AccountServices() []ServiceMeta {
 				{Name: "list_canvas_module_items", Description: "按章节查文件、作业、讨论和页面。"},
 				{Name: "list_canvas_pages", Description: "按标题查课程页面目录和页面短名。"},
 				{Name: "read_canvas_page", Description: "确认后读指定页面正文，Canvas 可能记为已查看并更新章节进度。"},
+				{Name: "list_canvas_videos", Description: "通过 Canvas 课堂视频入口列出课程录播场次、时间、教室与录播编号。"},
+				{Name: "get_canvas_video_subtitles", Description: "分页读取课堂视频的机器转写字幕，支持按时间段或关键词筛选。"},
+				{Name: "get_canvas_video_summary", Description: "读取课堂视频平台生成的分段总结和知识点大纲。"},
 			},
 		},
 		{

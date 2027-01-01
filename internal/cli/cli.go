@@ -1055,6 +1055,12 @@ func serviceHelpText(svcName string) string {
     按标题查课程页面及其短名 slug
   canvas page --course 编号 --slug 页面短名 --confirm-view
     确认后阅读正文（最多 12000 字），Canvas 可能记为已查看并更新章节进度
+  canvas videos --course 编号 [--date YYYY-MM-DD] [--page 页码] [--limit 条数]
+    通过课堂视频新版入口列出云录播场次和录播编号
+  canvas subtitles --course 编号 --recording 录播编号 [--query 关键词] [--start-sec 秒] [--end-sec 秒] [--page 页码] [--limit 条数]
+    分页读取课堂视频机器转写字幕
+  canvas video-summary --course 编号 --recording 录播编号
+    读取课堂视频平台生成的分段总结和知识点大纲
   --json  输出结构化数据`
 	case "jcourse":
 		return `sjtu-mcp login jcourse  连接服务
@@ -1835,6 +1841,93 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			return err
 		}
 		data, text, err := svc.ReadCanvasPage(ctx, services.CanvasReadPageQuery{Course: course, Slug: pf.values["slug"], ConfirmView: pf.bools["confirm-view"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "canvas videos":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "date": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.ListCanvasVideos(ctx, services.CanvasVideosQuery{Course: course, Date: pf.values["date"], Page: page, Limit: limit})
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "canvas subtitles":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "recording": true, "query": true, "start-sec": true, "end-sec": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		recording, err := parsePosInt(pf.values["recording"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.CanvasVideoSubtitlesQuery{Course: course, Recording: recording, Query: pf.values["query"], Page: page, Limit: limit}
+		if raw, ok := pf.values["start-sec"]; ok {
+			if !digitsOnly.MatchString(raw) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			n, convErr := strconv.Atoi(raw)
+			if convErr != nil {
+				return core.NewFailure(core.ErrUsage)
+			}
+			q.StartSec = &n
+		}
+		if raw, ok := pf.values["end-sec"]; ok {
+			if !digitsOnly.MatchString(raw) {
+				return core.NewFailure(core.ErrUsage)
+			}
+			n, convErr := strconv.Atoi(raw)
+			if convErr != nil {
+				return core.NewFailure(core.ErrUsage)
+			}
+			q.EndSec = &n
+		}
+		data, text, err := svc.GetCanvasVideoSubtitles(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+	case "canvas video-summary":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "recording": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		recording, err := parsePosInt(pf.values["recording"])
+		if err != nil {
+			return err
+		}
+		data, text, err := svc.GetCanvasVideoSummary(ctx, services.CanvasVideoSummaryQuery{Course: course, Recording: recording})
 		if err != nil {
 			return err
 		}

@@ -149,6 +149,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **Canvas 讨论目录**。参考 [Discussion Topics](https://developerdocs.instructure.com/services/canvas/resources/discussion_topics) 和 [Canvas 控制器](https://github.com/instructure/canvas-lms/blob/master/app/controllers/discussion_topics_controller.rb)。只用指定课程的主题列表，按最近活动排序。[Canvas 模型](https://github.com/instructure/canvas-lms/blob/master/app/models/discussion_topic.rb) 在发布和编辑时也可能更新 `last_reply_at`，因此显示为最近活动。平台可能记录列表访问。正文、作者、头像、附件地址和回复不返回。保留主题已读状态与未读回复数的区别。在本机筛选后分页。公告仍单独查询，公告中带查询参数的链接文字也会省略。
 
+**Canvas 课堂视频与字幕**。参考 [Dela Wiki 课堂视频](https://github.com/Chang-Yo/Dela/wiki/Classroom-Video)。复用本机 Canvas 个人令牌，通过 `external_tools/sessionless_launch?id=8329` 完成仅限 `oc.sjtu.edu.cn` 与 `v.sjtu.edu.cn` 的临时 LTI 1.3 握手取得单次只读 JWT，查询结束后立即丢弃。仅调用只读录播列表、机器转写字幕与平台 AI 总结接口；不上报观看进度，不返回签名视频直链或原始桌面截图链接。
+
 ### 5. 公开查询
 
 **交我算**。参考 [Dela Wiki 计算与网络](https://github.com/Chang-Yo/Dela/wiki/Compute) 与 [Sphinx 索引实现](https://github.com/sphinx-doc/sphinx/blob/master/sphinx/search/__init__.py)。按[交我算平台手册](https://docs.hpc.sjtu.edu.cn/)实际发布的目录解析 `Search.setIndex(...)` 内的 JSON。校验篇名、相对网址、章节引用和页内定位符，不执行脚本。查询词在本机匹配。篇名命中时优先展示文章，其他匹配可直接定位到小节。仅提供文档入口，不查询个人资源或提交计算任务。

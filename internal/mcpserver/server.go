@@ -304,6 +304,12 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 		}
 		return textResult(text), data, nil
 	})
+	addReadTool(server, "list_canvas_videos", "Canvas · 课堂视频列表",
+		"通过 Canvas 课堂视频新版 LTI 入口列出指定课程的云录播节次、时间、教师和教室，可按上海日期 YYYY-MM-DD 筛选。只读，不上报观看进度，不返回签名视频直链。", svc.ListCanvasVideos)
+	addReadTool(server, "get_canvas_video_subtitles", "Canvas · 课堂视频转写字幕",
+		"用 list_canvas_videos 返回的 recordingId 分页读取课堂视频的机器转写字幕，支持按关键词或起止秒数筛选。转写可能含专业术语或同音字误差，请结合课件核对。", svc.GetCanvasVideoSubtitles)
+	addReadTool(server, "get_canvas_video_summary", "Canvas · 课堂视频 AI 总结",
+		"用 list_canvas_videos 返回的 recordingId 读取课堂视频平台异步生成的分段总结和知识点大纲。仅作参考，不返回原始视频或截图链接。", svc.GetCanvasVideoSummary)
 
 	// JCourse tools
 	type jcourseCourseIn struct {
