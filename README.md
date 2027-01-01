@@ -290,8 +290,8 @@ macOS 和 Linux 首次启动时将程序安装到 `~/.sjtu-mcp/bin/`。程序目
 
 ```sh
 npx -y sjtu-mcp@latest gui           # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.2.1 --version       # 查看指定版本
-npx -y sjtu-mcp@1.2.1 mcp             # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.2.2 --version       # 查看指定版本
+npx -y sjtu-mcp@1.2.2 mcp             # 供 Agent 启动 MCP 服务
 ```
 
 ### Agent 配置
