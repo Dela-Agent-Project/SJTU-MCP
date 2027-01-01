@@ -89,6 +89,9 @@ type toolSet struct {
 
 func addTool[In, Out any](set *toolSet, tool *mcp.Tool, run mcp.ToolHandlerFor[In, Out]) {
 	if set.allowed == nil || set.allowed[tool.Name] {
+		if services.StudentOnlyTool(tool.Name) {
+			tool.Description = "仅限教务网学生身份。" + tool.Description
+		}
 		mcp.AddTool(set.dst, tool, run)
 	}
 }

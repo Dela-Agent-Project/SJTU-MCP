@@ -91,7 +91,8 @@ func isTeachingPortalLanding(rawURL string) bool {
 		return false
 	}
 	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	return origin == core.TeachingOrigin && u.Path != "/jaccountlogin" && u.Path != ""
+	return origin == core.TeachingOrigin && u.Path != "" &&
+		u.Path != "/jaccountlogin" && u.Path != "/xtgl/login_slogin.html"
 }
 
 func allowSharePopup(opener string, req mygo.WindowOpenRequest) bool {
@@ -123,9 +124,13 @@ func restrictLoginWindow(win *mygo.Window, target core.Service) {
 
 // LoginInApp lets the selected site complete its own jAccount flow. Every
 // attempt gets a new, untrusted session, separate from the desktop UI.
-func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, onStep func(message string, checking bool)) error {
+func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(message string, checking bool)) error {
 	origin := loginOrigin(target)
-	if origin == "" {
+	if target == core.ServiceTeaching {
+		if !core.ValidTeachingRole(role) {
+			return core.NewFailure(core.ErrUsage)
+		}
+	} else if origin == "" || role != "" {
 		return core.NewFailure(core.ErrUsage)
 	}
 	if err := svc.Store.CheckDirectory(); err != nil {
@@ -227,7 +232,11 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		return loginStopped(loginCtx)
 	}
 
-	report("已返回教学信息服务网，正在提取会话并验证课表访问权限…", true)
+	if role == core.RoleTeacher {
+		report("已返回教学信息服务网，正在验证教师登录状态…", true)
+	} else {
+		report("已返回教学信息服务网，正在验证学生课表访问权限…", true)
+	}
 	// Briefly wait for the final portal response cookies to settle in the native cookie store.
 	time.Sleep(150 * time.Millisecond)
 
@@ -236,13 +245,8 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		return core.NewFailure(core.ErrWebView)
 	}
 	jar := FilterSchoolCookies(cookies, time.Now())
-	if _, err := services.FetchTimetableWithJar(loginCtx, svc.HTTP, jar, services.TimetableQuery{}, time.Now()); err != nil {
-		return err
-	}
-	if err := svc.Store.SaveTeachingSession(loginCtx, jar); err != nil {
-		return err
-	}
-	return nil
+	jar.Role = role
+	return svc.ConnectTeaching(loginCtx, jar)
 }
 
 func loginStopped(ctx context.Context) error {
@@ -299,7 +303,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 }
 
 // LoginStandalone boots a minimal MyGO event loop for CLI jAccount login.
-func LoginStandalone(ctx context.Context, svc *services.Client, target core.Service, onStep func(message string, checking bool)) error {
+func LoginStandalone(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(message string, checking bool)) error {
 	if err := svc.Store.CheckDirectory(); err != nil {
 		return err
 	}
@@ -314,7 +318,7 @@ func LoginStandalone(ctx context.Context, svc *services.Client, target core.Serv
 	mygo.App.WhenReady(func() {
 		go func() {
 			defer mygo.App.Quit()
-			loginErr = LoginInApp(runCtx, svc, target, onStep)
+			loginErr = LoginInApp(runCtx, svc, target, role, onStep)
 		}()
 	})
 	if err := mygo.App.Run(); err != nil {

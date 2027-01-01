@@ -24,7 +24,7 @@ type IO struct {
 	Stdout        io.Writer
 	Stderr        io.Writer
 	IsTTY         func() bool
-	JAccountLogin func(ctx context.Context, svc *services.Client, target core.Service, onStep func(string, bool)) error
+	JAccountLogin func(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(string, bool)) error
 }
 
 func (ioCfg *IO) defaults() IO {
@@ -101,6 +101,7 @@ func HelpText() string {
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
 需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
+  sjtu-mcp login --role teacher   教师登录教务网，默认 student（学生），重新登录成功会替换原连接
   sjtu-mcp login canvas
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
@@ -296,6 +297,9 @@ func listTools(w io.Writer, pf parsedFlags) error {
 		lines = append(lines, fmt.Sprintf("%s  %s（%d）", svc.ID, svc.Name, len(svc.Tools)))
 		if details {
 			for _, tool := range svc.Tools {
+				if tool.StudentOnly {
+					tool.Description = "仅限学生 · " + tool.Description
+				}
 				lines = append(lines, "  "+tool.Name+"  "+tool.Description)
 			}
 		}
@@ -480,7 +484,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 }
 
 func runLoginCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
-	pf, err := parseStrictFlags(args, nil, map[string]bool{"json": true, "stdin": true, "help": true})
+	pf, err := parseStrictFlags(args, map[string]bool{"role": true}, map[string]bool{"json": true, "stdin": true, "help": true})
 	if err != nil || len(pf.positionals) > 1 {
 		return core.NewFailure(core.ErrUsage)
 	}
@@ -491,6 +495,13 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		if !ok {
 			return core.NewFailure(core.ErrUsage)
 		}
+	}
+	role, specified := pf.values["role"]
+	if specified && (target != core.ServiceTeaching || !core.ValidTeachingRole(role)) {
+		return &core.Failure{Code: core.ErrUsage, Message: "只有教学信息服务网支持 --role，请选择 student（学生）或 teacher（教师）。"}
+	}
+	if target == core.ServiceTeaching && !specified {
+		role = core.RoleStudent
 	}
 	if pf.bools["help"] {
 		h := HelpText()
@@ -505,7 +516,11 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	}
 	connected := func() error {
 		if target == core.ServiceTeaching {
-			return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected"}, "已连接教学信息服务网。\n试试 sjtu-mcp timetable --today")
+			message := "已连接教学信息服务网（学生）。\n试试 sjtu-mcp timetable --today"
+			if role == core.RoleTeacher {
+				message = "已连接教学信息服务网（教师）。可让助手查询开课信息、教学大纲和培养方案，具体以学校授权为准。"
+			}
+			return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "connected", "role": role}, message)
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
 			fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
@@ -514,7 +529,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		if !pf.bools["json"] {
 			_, _ = fmt.Fprintln(streams.Stderr, "正在打开系统原生 WebView 窗口。请仅在学校官方页面输入 jAccount 凭据。")
 		}
-		if err := streams.JAccountLogin(ctx, svc, target, func(step string, _ bool) {
+		if err := streams.JAccountLogin(ctx, svc, target, role, func(step string, _ bool) {
 			if !pf.bools["json"] {
 				_, _ = fmt.Fprintln(streams.Stderr, step)
 			}

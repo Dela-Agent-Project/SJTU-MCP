@@ -28,35 +28,65 @@ func TestJAccountLoginCLI(t *testing.T) {
 	for _, tc := range []struct {
 		args   []string
 		target core.Service
+		role   string
 	}{
-		{[]string{"login"}, core.ServiceTeaching},
-		{[]string{"login", "activity"}, core.ServiceActivity},
-		{[]string{"login", "share"}, core.ServiceShare},
+		{[]string{"login"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "teaching", "--role", "teacher"}, core.ServiceTeaching, "teacher"},
+		{[]string{"login", "--role=student"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "activity"}, core.ServiceActivity, ""},
+		{[]string{"login", "share"}, core.ServiceShare, ""},
 	} {
 		var stdout, stderr bytes.Buffer
 		var called core.Service
 		streams := &IO{
 			Stdout: &stdout, Stderr: &stderr,
 			IsTTY: func() bool { t.Fatal("jAccount must not prompt for a token"); return false },
-			JAccountLogin: func(_ context.Context, _ *services.Client, target core.Service, step func(string, bool)) error {
+			JAccountLogin: func(_ context.Context, _ *services.Client, target core.Service, role string, step func(string, bool)) error {
 				called = target
+				if role != tc.role {
+					t.Fatalf("%v: login role=%q, want %q", tc.args, role, tc.role)
+				}
 				step("waiting", false)
 				return nil
 			},
 		}
 		c := services.NewClient(&core.Store{HomeDir: t.TempDir()})
 		code := Run(t.Context(), c, append(tc.args, "--json"), streams)
-		var res struct{ State, Service string }
+		var res struct{ State, Service, Role string }
 		if code != 0 || called != tc.target || stderr.Len() > 0 || json.Unmarshal(stdout.Bytes(), &res) != nil || res.State != "connected" {
 			t.Fatalf("%v: code=%d service=%s out=%s err=%s", tc.args, code, called, &stdout, &stderr)
 		}
-		if tc.target != core.ServiceTeaching && res.Service != string(tc.target) {
-			t.Fatalf("wrong service in login result: %v", res)
+		if res.Role != tc.role || tc.target != core.ServiceTeaching && res.Service != string(tc.target) {
+			t.Fatalf("wrong role or service in login result: %v", res)
 		}
 		called = ""
 		stdout.Reset()
 		if code := Run(t.Context(), c, append(tc.args, "--help"), streams); code != 0 || called != "" || !strings.Contains(stdout.String(), "jAccount") {
 			t.Fatalf("help should explain login without opening a window: %v", tc.args)
+		}
+	}
+}
+
+func TestInvalidTeachingLoginRole(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, args := range [][]string{
+		{"login", "--role=guest"},
+		{"login", "--role="},
+		{"login", "canvas", "--role=teacher"},
+		{"login", "activity", "--role=student"},
+		{"login", "share", "--role=teacher"},
+		{"login", "--role=teacher", "--role=student"},
+	} {
+		var out bytes.Buffer
+		code := Run(t.Context(), svc, append(args, "--json"), &IO{
+			Stdout: &out,
+			JAccountLogin: func(context.Context, *services.Client, core.Service, string, func(string, bool)) error {
+				t.Fatalf("opened login for %v", args)
+				return nil
+			},
+		})
+		if code == 0 || !strings.Contains(out.String(), "usage") {
+			t.Errorf("%v: code=%d output=%q", args, code, &out)
 		}
 	}
 }

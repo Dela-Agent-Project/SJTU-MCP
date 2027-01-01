@@ -56,6 +56,21 @@ func TestFilterSchoolCookiesScopeAndExpiry(t *testing.T) {
 	}
 }
 
+func TestTeachingLoginPageIsNotALanding(t *testing.T) {
+	for _, u := range []string{
+		"https://i.sjtu.edu.cn/xtgl/login_slogin.html?language=zh",
+		"https://i.sjtu.edu.cn/jaccountlogin?code=example",
+		"https://jaccount.sjtu.edu.cn/jaccount/jalogin",
+	} {
+		if isTeachingPortalLanding(u) {
+			t.Error("premature login check", u)
+		}
+	}
+	if !isTeachingPortalLanding("https://i.sjtu.edu.cn/xtgl/index_initMenu.html") {
+		t.Fatal("signed-in menu not recognized")
+	}
+}
+
 func TestIsAllowedSchoolNav(t *testing.T) {
 	sites := map[core.Service]string{
 		core.ServiceTeaching: core.LoginURL,

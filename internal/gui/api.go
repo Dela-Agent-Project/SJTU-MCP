@@ -188,13 +188,13 @@ func (a *API) CheckOne(ctx context.Context, service string) (services.ServiceSta
 	return a.svc.CheckService(ctx, id), nil
 }
 
-func (a *API) LoginJAccount(ctx context.Context, service string) (services.ServiceState, error) {
+func (a *API) LoginJAccount(ctx context.Context, service, role string) (services.ServiceState, error) {
 	id, ok := core.ParseService(service)
 	if !ok || !webview.SupportsJAccount(id) {
 		return services.ServiceState{}, core.NewFailure(core.ErrUsage)
 	}
 	caller := mygo.CallerWindow(ctx)
-	err := webview.LoginInApp(ctx, a.svc, id, func(msg string, checking bool) {
+	err := webview.LoginInApp(ctx, a.svc, id, role, func(msg string, checking bool) {
 		if caller != nil {
 			_ = loginProgressEvent.Emit(caller, LoginProgressEvent{
 				Service:  string(id),
@@ -206,7 +206,7 @@ func (a *API) LoginJAccount(ctx context.Context, service string) (services.Servi
 	if err != nil {
 		return services.ServiceState{}, core.SafeFailure(err)
 	}
-	return services.ServiceState{ID: id, State: "connected", Message: "已连接"}, nil
+	return services.ServiceState{ID: id, Role: role, State: "connected", Message: "已连接"}, nil
 }
 
 func (a *API) LoginToken(ctx context.Context, service, token string) (services.ServiceState, error) {

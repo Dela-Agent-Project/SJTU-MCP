@@ -22,9 +22,74 @@ type teachingSession struct {
 	jar    *core.CookieJar
 }
 
+// ConnectTeaching replaces the single local session only after the new login works.
+func (c *Client) ConnectTeaching(ctx context.Context, jar *core.CookieJar) error {
+	if err := c.checkTeaching(ctx, jar); err != nil {
+		return err
+	}
+	return c.Store.SaveTeachingSession(ctx, jar)
+}
+
+// Login and status must use the same check. A teacher may have no access to
+// student timetables. Verify the signed-in portal instead, never returning its contents.
+func (c *Client) checkTeaching(ctx context.Context, jar *core.CookieJar) error {
+	if jar == nil || !core.ValidTeachingRole(jar.Role) {
+		return core.NewFailure(core.ErrUsage)
+	}
+	if jar.Role == core.RoleStudent {
+		_, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, TimetableQuery{}, c.now())
+		return err
+	}
+	raw, err := core.TeachingGet(ctx, c.httpClient(), jar, core.TeachingHome)
+	if err != nil {
+		if core.IsFailureCode(err, core.ErrExpired) {
+			return teachingError(core.ErrExpired, "教务网登录已失效。请以教师身份重新连接，或运行 sjtu-mcp login --role teacher。")
+		}
+		return err
+	}
+	doc, err := html.Parse(bytes.NewReader(raw))
+	if err != nil {
+		return core.NewFailure(core.ErrInvalidData)
+	}
+	signedIn := false
+	for n := range doc.Descendants() {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		switch attr(n, "id") {
+		case "sessionUserKey":
+			signedIn = n.Data == "input" && strings.TrimSpace(attr(n, "value")) != ""
+		case "jsNav":
+			// The site may offer several roles. Only the checked menu item is active.
+			for icon := range n.Descendants() {
+				if strings.Contains(" "+attr(icon, "class")+" ", " glyphicon-ok ") && strings.Contains(nodeText(icon.Parent), "学生") {
+					return teachingError(core.ErrDenied, "教务网当前选中的是学生身份。请在学校页面确认身份，或选择学生重新连接。")
+				}
+			}
+		}
+	}
+	if !signedIn {
+		return teachingError(core.ErrInvalidData, "无法从教务主页确认登录状态。请在教学信息服务网核对登录结果和当前身份。")
+	}
+	return nil
+}
+
 func (c *Client) withTeaching(ctx context.Context, query func(teachingSession) (map[string]any, error)) (map[string]any, error) {
 	return core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) (map[string]any, error) {
 		return query(teachingSession{ctx, c.httpClient(), jar})
+	})
+}
+
+func studentOnlyError() error {
+	return teachingError(core.ErrDenied, "该查询仅支持学生个人数据。当前以教师身份连接，授课课表和班级成绩请在教学信息服务网查看。")
+}
+
+func (c *Client) withStudent(ctx context.Context, query func(teachingSession) (map[string]any, error)) (map[string]any, error) {
+	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
+		if s.jar.Role == core.RoleTeacher {
+			return nil, studentOnlyError()
+		}
+		return query(s)
 	})
 }
 
@@ -278,6 +343,9 @@ type TeachingTermQuery struct {
 const examPath = "/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105"
 
 func (s teachingSession) examPage(term string, form url.Values, page *int) (teachingGrid, error) {
+	if s.jar.Role == core.RoleTeacher {
+		return teachingGrid{}, studentOnlyError()
+	}
 	g, err := s.page(examPath, "", form, page)
 	if err != nil {
 		return g, err

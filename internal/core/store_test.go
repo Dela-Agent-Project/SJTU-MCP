@@ -164,17 +164,19 @@ func TestStoreConcurrentLogoutAccountSwitchAndOverlappingRenewal(t *testing.T) {
 		t.Fatalf("expected signed_out after concurrent logout, got %v", err)
 	}
 
-	// Concurrent account switch rejects old account's response.
+	// Replacing the student login with a teacher login rejects the old response.
 	if err := s.SaveTeachingSession(ctx, teachingCookies("a")); err != nil {
 		t.Fatal(err)
 	}
-	_, err = WithTeachingSession(ctx, s, func(_ *CookieJar) (string, error) {
-		if err := s.SaveTeachingSession(ctx, teachingCookies("b")); err != nil {
+	stale, err := WithTeachingSession(ctx, s, func(_ *CookieJar) (string, error) {
+		teacher := teachingCookies("b")
+		teacher.Role = RoleTeacher
+		if err := s.SaveTeachingSession(ctx, teacher); err != nil {
 			return "", err
 		}
 		return "old-data", nil
 	})
-	if !IsFailureCode(err, ErrChanged) {
+	if stale != "" || !IsFailureCode(err, ErrChanged) {
 		t.Fatalf("expected changed after account switch, got %v", err)
 	}
 	if got, err := readTeachingHeader(ctx, s); err != nil || got != "sid=b" {

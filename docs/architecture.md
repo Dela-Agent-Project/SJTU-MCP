@@ -67,9 +67,13 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
 
-教务网通过 `make-https` 规则和 `OnWillNavigate` 把 `http://i.sjtu.edu.cn/` 回调升级为 HTTPS。返回教务网后，通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie，验证课表访问权限后加密保存。日常查询遇到 `901` 时，`TeachingPost` 会使用教务网会话中的 jAccount Cookie 尝试续期一次。
+教务网通过 `make-https` 规则和 `OnWillNavigate` 把 `http://i.sjtu.edu.cn/` 回调升级为 HTTPS。返回教务网后，通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie，按所选身份验证成功后，将身份和 Cookie 一起加密保存。日常查询遇到 `901` 时，`TeachingPost` 会使用教务网会话中的 jAccount Cookie 尝试续期一次。
 
 第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
+
+**教务身份**。登录和刷新状态共用 `checkTeaching`。学生沿用个人课表校验。教师请求 [教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，身份选择不会授予权限。教师页面的实际结构和各项查询权限仍需实测。旧版凭据没有 `role` 时按学生读取，查询续期仅更新 Cookie。成功重新登录才会替换原来的唯一一份凭据。
+
+MCP 工具目录保持稳定，学生专用工具在说明中标注身份限制。每次查询都从本次读取的教务会话判断身份，教师模式在联网前拦下学生课表、考试、成绩和修业信息，空档和日历导出沿用相同检查。其他服务独立认证。
 
 **研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
 

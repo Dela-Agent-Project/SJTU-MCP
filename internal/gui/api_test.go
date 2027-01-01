@@ -435,8 +435,15 @@ func TestAPILoginMethodScope(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"canvas", "jcourse", "mail", "shuiyuan", "https://example.org/"} {
-		if _, err := api.LoginJAccount(t.Context(), id); !core.IsFailureCode(err, core.ErrUsage) {
+		if _, err := api.LoginJAccount(t.Context(), id, ""); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted as jAccount service: %v", id, err)
+		}
+	}
+	for _, tc := range []struct{ id, role string }{
+		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"},
+	} {
+		if _, err := api.LoginJAccount(t.Context(), tc.id, tc.role); !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatalf("%s accepted role %q: %v", tc.id, tc.role, err)
 		}
 	}
 }
@@ -694,7 +701,9 @@ func runLiveWebViewSmoke() error {
 					const token = editor.querySelector('input[type="password"]');
 					const ok = ['canvas','jcourse'].includes(id)
 						? !!token && !button
-						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token;
+						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token &&
+							button.dataset.role === (id === 'teaching' ? 'student' : '') &&
+							!!editor.querySelector('[data-teaching-role]') === (id === 'teaching');
 					toggle();
 					return ok;
 				})`)
@@ -713,8 +722,22 @@ func runLiveWebViewSmoke() error {
 						names.includes('list_sjtu_free_periods') &&
 						names.includes('gpa') && names.includes('teaching_progress') &&
 						list.querySelector('dd')?.textContent.includes('课表') && !list.querySelector('button');
+					const role = id => document.querySelector('[data-teaching-role="' + id + '"]');
+					const selected = id => role(id)?.getAttribute('aria-pressed') === 'true';
+					if (!selected('student')) return false;
+					role('teacher').click();
+					const teacher = document.querySelector('[data-editor="teaching"]');
+					const visible = [...teacher.querySelectorAll('[data-copy-tool]')].map(el => el.textContent);
+					const teacherOK = selected('teacher') && !selected('student') &&
+						visible.length === 8 && visible.includes('syllabi') && !visible.includes('grades') &&
+						!visible.includes('get_sjtu_timetable') &&
+						teacher.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'teacher';
+					role('student').click();
+					const restored = selected('student') &&
+						document.querySelector('[data-ed-action="login-jaccount"][data-id="teaching"]')?.dataset.role === 'student' &&
+						document.querySelectorAll('[data-editor="teaching"] [data-copy-tool]').length === 17;
 					toggle();
-					return ok;
+					return ok && teacherOK && restored;
 				})()`)
 				if err != nil || toolsOK != true {
 					evalErr = fmt.Errorf("unexpected teaching tool list: ok=%v, error=%v", toolsOK, err)

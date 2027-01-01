@@ -14,13 +14,20 @@ import (
 )
 
 const (
+	RoleStudent    = "student"
+	RoleTeacher    = "teacher"
 	TeachingOrigin = "https://i.sjtu.edu.cn"
 	JAccountOrigin = "https://jaccount.sjtu.edu.cn"
 	LoginURL       = TeachingOrigin + "/jaccountlogin"
+	TeachingHome   = "/xtgl/index_initMenu.html"
 	graduateOrigin = "https://yjs.sjtu.edu.cn"
 	graduateApp    = graduateOrigin + "/gsapp/sys/wdkbapp/"
 	graduateLogin  = graduateApp + "*default/index.do?THEME=purple&EMAP_LANG=zh"
 )
+
+func ValidTeachingRole(role string) bool {
+	return role == RoleStudent || role == RoleTeacher
+}
 
 var (
 	loginHTMLPattern = regexp.MustCompile(`(?i)jaccount|type\s*=\s*["']?password|统一身份认证`)
@@ -223,7 +230,10 @@ func teachingRequest(ctx context.Context, client *http.Client, jar *CookieJar, p
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	method := http.MethodGet
-	headers := http.Header{"X-Requested-With": {"XMLHttpRequest"}}
+	headers := http.Header{}
+	if path != TeachingHome {
+		headers.Set("X-Requested-With", "XMLHttpRequest")
+	}
 	if form != nil {
 		method = http.MethodPost
 		headers.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
@@ -253,6 +263,9 @@ func schoolRequest(ctx context.Context, client *http.Client, jar *CookieJar, met
 		return nil, NewFailure(ErrNetwork)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden && jar.Role == RoleTeacher {
+		return nil, NewFailure(ErrDenied)
+	}
 	if isRejectedStatus(resp.StatusCode) {
 		return nil, NewFailure(ErrExpired)
 	}
