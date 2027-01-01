@@ -16,9 +16,21 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 )
 
+// Reads can take long enough for another window to switch accounts. Check
+// the original login again before each write, not just after the operation.
+func (c *Client) wjWrite(ctx context.Context, login, method, path string, in, out any) error {
+	_, err := core.WithCredential(ctx, c.Store, core.ServiceWJ, core.ValidateToken, func(token, current string) (struct{}, error) {
+		if current != login {
+			return struct{}{}, core.NewFailure(core.ErrChanged)
+		}
+		return struct{}{}, c.wjSend(ctx, token, method, path, in, out)
+	})
+	return err
+}
+
 // Mutations have a separate transport. Never follow a redirect or retry an
 // ambiguous write. The caller must read back server state before continuing.
-func (c *Client) wjWrite(ctx context.Context, token, method, path string, in, out any) error {
+func (c *Client) wjSend(ctx context.Context, token, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -73,11 +85,11 @@ func (c *Client) wjWrite(ctx context.Context, token, method, path string, in, ou
 	return nil
 }
 
-func (c *Client) wjCreateBlank(ctx context.Context, token string) (int, error) {
+func (c *Client) wjCreateBlank(ctx context.Context, login string) (int, error) {
 	var fresh struct {
 		ID int `json:"id"`
 	}
-	if err := c.wjWrite(ctx, token, "POST", "?archive=0", nil, &fresh); err != nil {
+	if err := c.wjWrite(ctx, login, "POST", "?archive=0", nil, &fresh); err != nil {
 		return 0, err
 	}
 	if fresh.ID <= 0 {
@@ -197,7 +209,7 @@ func wjQuestions(d WJDraft) []wjQuestion {
 	return rows
 }
 
-func (c *Client) wjFillBlank(ctx context.Context, token string, blank *wjSnapshot, d WJDraft, rows []wjQuestion) error {
+func (c *Client) wjFillBlank(ctx context.Context, login string, blank *wjSnapshot, d WJDraft, rows []wjQuestion) error {
 	if len(blank.Questions) != 0 || blank.Form.ID <= 0 || blank.Form.Status == nil || *blank.Form.Status != 0 {
 		return wjInvalid("目标不是空白草稿。")
 	}
@@ -222,10 +234,10 @@ func (c *Client) wjFillBlank(ctx context.Context, token string, blank *wjSnapsho
 	id := blank.Form.ID
 	path := "/" + strconv.Itoa(id)
 	update := map[string]any{"id": id, "name": d.Title, "description": "", "attachment_ids": blank.Detail["attachment_ids"], "permission": permission, "setting": setting}
-	if err := c.wjWrite(ctx, token, "PUT", path+"/questions", rows, nil); err != nil {
+	if err := c.wjWrite(ctx, login, "PUT", path+"/questions", rows, nil); err != nil {
 		return err
 	}
-	return c.wjWrite(ctx, token, "PUT", path+"/update", update, nil)
+	return c.wjWrite(ctx, login, "PUT", path+"/update", update, nil)
 }
 
 type WJReview struct {
@@ -416,7 +428,7 @@ func (c *Client) CreateWJ(ctx context.Context, q WJCreate) (*WJReview, string, e
 				return nil, wjInvalid("已存在同名草稿，请先核对问卷 #%d。", s.ID)
 			}
 		}
-		id, err := c.wjCreateBlank(ctx, token)
+		id, err := c.wjCreateBlank(ctx, login)
 		if err != nil {
 			return nil, &core.Failure{Code: core.SafeFailure(err).Code, Message: "无法确认创建结果，请先查看问卷列表，不要重复创建。"}
 		}
@@ -427,7 +439,7 @@ func (c *Client) CreateWJ(ctx context.Context, q WJCreate) (*WJReview, string, e
 		}
 		partial := &core.Failure{Code: core.ErrResponse, Message: fmt.Sprintf("已新建 #%d，但未能验证全部内容。请在官网检查草稿，勿重复创建。", id)}
 		blank, err := c.wjReadDraft(ctx, token, id)
-		if err != nil || c.wjFillBlank(ctx, token, blank, d, rows) != nil {
+		if err != nil || c.wjFillBlank(ctx, login, blank, d, rows) != nil {
 			return nil, partial
 		}
 		saved, err := c.wjReadDraft(ctx, token, id)
@@ -473,7 +485,7 @@ func (c *Client) PublishWJ(ctx context.Context, q WJPublish) (*WJPublished, stri
 			}
 		}
 		var alias string
-		err = c.wjWrite(ctx, token, "POST", "/"+strconv.Itoa(q.ID)+"/release", nil, &alias)
+		err = c.wjWrite(ctx, login, "POST", "/"+strconv.Itoa(q.ID)+"/release", nil, &alias)
 		if err != nil || alias != snap.Form.Alias {
 			return nil, &core.Failure{Code: core.ErrResponse, Message: "发布结果不确定，请先核对问卷状态，勿重复发布。"}
 		}

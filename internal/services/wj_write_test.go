@@ -21,6 +21,7 @@ func TestWJCreateReviewPublish(t *testing.T) {
 	permission := map[string]any{"permission": 0, "auto_record_info": true}
 	name := "新建问卷"
 	status, count := 0, 0
+	switchOnRead := ""
 	c := NewClient(store)
 	c.HTTP = &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "wj.sjtu.edu.cn" || r.Header.Get("auth") != "test-session" || r.URL.Scheme != "https" {
@@ -31,6 +32,12 @@ func TestWJCreateReviewPublish(t *testing.T) {
 		}
 		var data any
 		const path = "/api/v1/manage/questionnaire/created"
+		if r.Method == "GET" && switchOnRead == r.URL.RequestURI() {
+			switchOnRead = ""
+			if err := store.SaveToken(ctx, core.ServiceWJ, "test-session"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		switch r.Method + " " + r.URL.RequestURI() {
 		case "GET " + path + "?archive=0":
 			data = []any{}
@@ -84,6 +91,10 @@ func TestWJCreateReviewPublish(t *testing.T) {
 		t.Fatal("unconfirmed draft")
 	}
 	q.ConfirmCreate = true
+	switchOnRead = "/api/v1/manage/questionnaire/created?archive=0"
+	if _, _, err := c.CreateWJ(ctx, q); err == nil || writes != 0 {
+		t.Fatalf("session changed during preflight, got %d write(s)", writes)
+	}
 	result, _, err := c.CreateWJ(ctx, q)
 	if err != nil || writes != 3 || result.Draft.Quota != 1 || result.Draft.RecordIdentity || !strings.Contains(result.Review, "选中「乙」") {
 		t.Fatal(result, err)
@@ -137,6 +148,15 @@ func TestWJCreateReviewPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Version = renewed.Version
+	switchOnRead = "/api/v1/manage/questionnaire/created/3/questions"
+	if _, _, err = c.PublishWJ(ctx, p); err == nil || writes != 3 {
+		t.Fatalf("session changed during review, got %d publish request(s)", writes-3)
+	}
+	renewed, _, err = c.ReviewWJ(ctx, WJQuery{ID: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Version = renewed.Version
 	pub, _, err := c.PublishWJ(ctx, p)
 	if err != nil || writes != 4 || pub.URL != WJOrigin+"/q/testOnly" {
 		t.Fatal(pub, err)
@@ -168,9 +188,20 @@ func TestWJReviewDescriptionAndAttachments(t *testing.T) {
 }
 
 func TestWJWriteStopsOnRedirectOrFailure(t *testing.T) {
+	ctx := t.Context()
+	store := &core.Store{HomeDir: t.TempDir(), Keyring: newFakeRing()}
+	if err := store.SaveToken(ctx, core.ServiceWJ, "dummy"); err != nil {
+		t.Fatal(err)
+	}
+	login, err := core.WithCredential(ctx, store, core.ServiceWJ, core.ValidateToken, func(_, id string) (string, error) {
+		return id, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, status := range []int{307, 429, 500, 200} {
 		calls := 0
-		c := &Client{HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		c := &Client{Store: store, HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
 			calls++
 			if calls > 1 || r.URL.Host != "wj.sjtu.edu.cn" {
 				t.Fatal("repeated or redirected write")
@@ -179,7 +210,7 @@ func TestWJWriteStopsOnRedirectOrFailure(t *testing.T) {
 			res.Header.Set("Location", "https://example.org/")
 			return res, nil
 		})}}
-		_, err := c.wjCreateBlank(t.Context(), "dummy")
+		_, err := c.wjCreateBlank(ctx, login)
 		if err == nil || calls != 1 || strings.Contains(err.Error(), "private-marker") {
 			t.Fatal(status, err)
 		}
