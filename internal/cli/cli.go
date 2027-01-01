@@ -407,11 +407,49 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		pretty, _ := json.MarshalIndent(cfg, "", "  ")
 		return 0, writeOut(streams.Stdout, pf.bools["json"], cfg, string(pretty))
-	case "doctor":
-		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
-		if err != nil || len(pf.positionals) > 0 {
+	case "doctor", "status", "logout":
+		return runAccountCommand(ctx, svc, args, streams)
+	case "login":
+		return 0, runLoginCommand(ctx, svc, args[1:], streams)
+	case "timetable":
+		return 0, runTimetableCommand(ctx, svc.Teaching(), args[1:], streams)
+	case "exams":
+		return 0, runExamsCommand(ctx, svc.Teaching(), args[1:], streams)
+	default:
+		for _, command := range serviceCommands {
+			if command.name == cmd {
+				return 0, command.dispatch(ctx, svc, args[1:], streams.Stdout)
+			}
+		}
+		return 1, core.NewFailure(core.ErrUsage)
+	}
+}
+
+func runAccountCommand(ctx context.Context, svc *services.Client, args []string, streams IO) (int, error) {
+	cmd := args[0]
+	pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true, "revoke": cmd == "logout"})
+	if err != nil || len(pf.positionals) > 1 || (cmd == "doctor" && len(pf.positionals) > 0) {
+		return 1, core.NewFailure(core.ErrUsage)
+	}
+	var target core.Service
+	if len(pf.positionals) == 1 {
+		var ok bool
+		target, ok = core.ParseService(pf.positionals[0])
+		if !ok {
 			return 1, core.NewFailure(core.ErrUsage)
 		}
+	}
+	if pf.bools["revoke"] && target != core.ServiceShuiyuan {
+		return 1, core.NewFailure(core.ErrUsage)
+	}
+	// Help must return before any credential access, diagnostics or network request.
+	if pf.bools["help"] {
+		h := HelpText()
+		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
+	}
+
+	switch cmd {
+	case "doctor":
 		report := webview.RunDoctor(svc.Store)
 		lines := make([]string, 0, len(report.Checks))
 		for _, c := range report.Checks {
@@ -427,16 +465,8 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		return exitCode, writeOut(streams.Stdout, pf.bools["json"], report, strings.Join(lines, "\n"))
 	case "status":
-		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "help": true})
-		if err != nil || len(pf.positionals) > 1 {
-			return 1, core.NewFailure(core.ErrUsage)
-		}
-		if len(pf.positionals) == 1 {
-			id, ok := core.ParseService(pf.positionals[0])
-			if !ok {
-				return 1, core.NewFailure(core.ErrUsage)
-			}
-			st := svc.CheckService(ctx, id)
+		if target != "" {
+			st := svc.CheckService(ctx, target)
 			exitCode := 0
 			if st.State == "expired" || st.State == "unavailable" {
 				exitCode = 1
@@ -453,21 +483,6 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		return exitCode, writeOut(streams.Stdout, pf.bools["json"], summary, services.FormatStatusLines(summary.Services))
 	case "logout":
-		pf, err := parseStrictFlags(args[1:], nil, map[string]bool{"json": true, "revoke": true, "help": true})
-		if err != nil || len(pf.positionals) > 1 {
-			return 1, core.NewFailure(core.ErrUsage)
-		}
-		var target core.Service
-		if len(pf.positionals) == 1 {
-			var ok bool
-			target, ok = core.ParseService(pf.positionals[0])
-			if !ok {
-				return 1, core.NewFailure(core.ErrUsage)
-			}
-		}
-		if pf.bools["revoke"] && target != core.ServiceShuiyuan {
-			return 1, core.NewFailure(core.ErrUsage)
-		}
 		if pf.bools["revoke"] {
 			if err := svc.RevokeAndLogoutShuiyuan(ctx); err != nil {
 				return 1, err
@@ -483,18 +498,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"state": "signed_out"},
 			fmt.Sprintf("已清除%s的本机登录状态。学校和其他应用的会话保持不变。", scope))
-	case "login":
-		return 0, runLoginCommand(ctx, svc, args[1:], streams)
-	case "timetable":
-		return 0, runTimetableCommand(ctx, svc.Teaching(), args[1:], streams)
-	case "exams":
-		return 0, runExamsCommand(ctx, svc.Teaching(), args[1:], streams)
 	default:
-		for _, command := range serviceCommands {
-			if command.name == cmd {
-				return 0, command.dispatch(ctx, svc, args[1:], streams.Stdout)
-			}
-		}
 		return 1, core.NewFailure(core.ErrUsage)
 	}
 }

@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/servicetest"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
 )
 
@@ -136,6 +139,55 @@ func TestCLISearchHelpVersionConfigAndStatus(t *testing.T) {
 	}
 }
 
+func TestAccountHelpHasNoSideEffects(t *testing.T) {
+	for _, args := range [][]string{
+		{"logout", "--help"},
+		{"logout", "shuiyuan", "-h", "--json"},
+		{"logout", "shuiyuan", "--revoke", "--help"},
+		{"status", "-h"},
+		{"status", "--help", "shuiyuan", "--json"},
+		{"doctor", "--help"},
+		{"doctor", "-h", "--json"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			store := &core.Store{HomeDir: t.TempDir(), Keyring: servicetest.NewKeyring()}
+			svc := services.NewClient(store)
+			svc.HTTP.Transport = servicetest.Transport(func(r *http.Request) (*http.Response, error) {
+				t.Errorf("help requested %s %s", r.Method, r.URL.Path)
+				return servicetest.JSON(http.StatusOK, `{"success":true}`), nil
+			})
+			cred := core.ShuiyuanCredential{Key: "test-key", ClientID: "test-client"}
+			if args[0] != "doctor" {
+				if err := store.SaveShuiyuan(t.Context(), cred); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, out, stderr := runTestCLI(t, svc, args...)
+			if args[0] == "doctor" {
+				if entries, err := os.ReadDir(store.HomeDir); err != nil || len(entries) != 0 {
+					t.Errorf("doctor help touched data directory: %v, %v", entries, err)
+				}
+			} else {
+				got, err := core.WithCredential(t.Context(), store, core.ServiceShuiyuan, core.ValidateShuiyuan,
+					func(c core.ShuiyuanCredential, _ string) (core.ShuiyuanCredential, error) { return c, nil })
+				if err != nil || got != cred {
+					t.Errorf("help changed stored credential: %v", err)
+				}
+			}
+			if slices.Contains(args, "--json") {
+				var response struct{ Help string }
+				if err := json.Unmarshal([]byte(out), &response); err != nil {
+					t.Fatal(err)
+				}
+				out = response.Help
+			}
+			if code != 0 || stderr != "" || strings.TrimSpace(out) != HelpText() {
+				t.Errorf("expected help, got exit %d stdout=%q stderr=%q", code, out, stderr)
+			}
+		})
+	}
+}
+
 func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 	checkInvalidFlags(t, [][]string{
 		{"tools", "--services", ""},
@@ -153,12 +205,20 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"login", "--password", "secret-marker"},
 		{"login", "--stdin"},
 		{"logout", "canvas", "--revoke"},
+		{"logout", "canvas", "--revoke", "--help"},
+		{"logout", "--revoke", "-h"},
+		{"logout", "--help", "secret-marker"},
+		{"logout", "mail", "canvas", "--help"},
+		{"status", "secret-marker", "-h"},
+		{"status", "--revoke", "--help"},
+		{"doctor", "canvas", "--help"},
+		{"doctor", "--help", "-h"},
 	})
 }
 
 func checkInvalidFlags(t *testing.T, badCases [][]string) {
 	t.Helper()
-	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: servicetest.NewKeyring()})
 	for _, args := range badCases {
 		code, out, errOut := runTestCLI(t, svc, append(args, "--json")...)
 		if code != 1 {
