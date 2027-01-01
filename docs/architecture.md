@@ -30,7 +30,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 118 个工具并承载 stdio 传输 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 120 个工具并承载 stdio 传输 |
 | `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
@@ -137,7 +137,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 **选课社区点评**。依据[点评查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/review_query.go)和 [Dela Wiki 实测](https://github.com/Chang-Yo/Dela/wiki/Course-Community)。单课、全站、本人关注三个范围各走指定的只读接口。全站查询由服务端排除已忽略课程。单课点评可先查看有评价的学期和各星级数量。校验点评与课程编号，列表正文限 4,000 字，单条限 12,000 字，不返回作者编号、本人投票或管理备注。
 
-**选课社区个人清单**。依照 [jCourse 官方技能](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和[选课记录查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_enrollment_query.go)，显式选择 `enrolled`、`followed` 或 `ignored`。选课记录由社区一次返回，在内存中按本人的选课学期筛选后分页。关注、忽略列表分别由服务端分页。只读本人的指定清单，省略记录编号和时间，不发起教务同步。
+**选课社区个人清单**。依照 [jCourse 官方技能](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和[选课记录查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_enrollment_query.go)，显式选择 `enrolled`、`followed` 或 `ignored`。选课记录由社区一次返回，在内存中按本人的选课学期筛选后分页。关注、忽略列表分别由服务端分页。只读本人的指定清单，省略记录编号和时间，不发起教务同步。本人历史点评（`list_my_jcourse_reviews`）与积分变动（`get_my_jcourse_points`）在同一次凭据调用内通过 `auth/me` 获取内部用户编号后分别只读查询 `user/{id}/review` 和 `user/{id}/point`，不向客户端暴露用户编号、用户名或邮箱。
 
 **Canvas 文件夹**。参考 [Canvas 文件与文件夹](https://developerdocs.instructure.com/services/canvas/resources/files)与 [Dela Wiki 文件目录](https://github.com/Chang-Yo/Dela/wiki/Canvas)。仅请求 `courses/{course}/folders` 或 `courses/{course}/files`，文件夹还要核对所属课程。保留完整路径和父目录编号，按 `parent_folder_id`、`folder_id` 筛直接子项，再分页。隐藏项跳过，锁定项注明状态。文件只返回需登录的页面入口，省略带参数的链接。仍沿用最多 20 个上游分页的限制。
 

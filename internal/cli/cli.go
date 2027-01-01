@@ -1060,6 +1060,10 @@ func serviceHelpText(svcName string) string {
 		return `sjtu-mcp login jcourse  连接服务
   jcourse mine --kind enrolled|followed|ignored [--semester 学期] [--page 页码] [--limit 条数]
     查本人的社区选课记录、关注或忽略清单。仅 enrolled 支持指定学期
+  jcourse my-reviews [--query 关键词] [--semester 学期] [--rating 星级] [--order-by created_at|updated_at|like_count|rating] [--ascend] [--page 页码] [--limit 条数]
+    查看本人在选课社区发布的历史点评
+  jcourse points [--page 页码] [--limit 条数]
+    查看本人在选课社区的当前积分余额及变动记录
   jcourse filters [--scope courses|teachers|reviews] [--course 课程编号] [--query 关键词]
     列出社区当前维护的筛选项和数量
     查询 reviews 时需提供课程编号，查看点评学期与各星级的条数
@@ -1971,6 +1975,64 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 			q.Semester = &semester
 		}
 		data, text, err := svc.MyJCourseCourses(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse my-reviews":
+		pf, err := parseStrictFlags(rest, map[string]bool{"query": true, "semester": true, "page": true, "limit": true, "order-by": true, "rating": true}, map[string]bool{"json": true, "ascend": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		rating, err := intFlag(pf.values, "rating")
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.JCourseMyReviewsQuery{
+			JCourseReviewSearch: services.JCourseReviewSearch{
+				Query: pf.values["query"], Semester: pf.values["semester"],
+				Page: page, Limit: limit, OrderBy: pf.values["order-by"], Ascend: pf.bools["ascend"],
+			},
+		}
+		if rating > 0 {
+			q.Rating = &rating
+		}
+		data, text, err := svc.ListMyJCourseReviews(ctx, q)
+		if err != nil {
+			return err
+		}
+		return writeOut(streams.Stdout, pf.bools["json"], data, text)
+
+	case "jcourse points":
+		pf, err := parseStrictFlags(rest, map[string]bool{"page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		q := services.JCoursePointsQuery{}
+		if page > 0 {
+			q.Page = &page
+		}
+		if limit > 0 {
+			q.Limit = &limit
+		}
+		data, text, err := svc.GetMyJCoursePoints(ctx, q)
 		if err != nil {
 			return err
 		}

@@ -311,6 +311,10 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	}
 	addReadTool(server, "list_my_jcourse_courses", "选课社区 · 本人课程清单",
 		"仅当本人明确要求时读取选课社区的一种个人清单。可按学期查社区选课记录，或查看已关注、已忽略的课程。实际选课结果以教务网为准。", svc.MyJCourseCourses)
+	addReadTool(server, "list_my_jcourse_reviews", "选课社区 · 本人历史点评",
+		"仅当本人明确要求时查询本人在选课社区发布的点评，支持按关键词、学期、星级筛选和排序。不返回账号编号、用户名或邮箱。", svc.ListMyJCourseReviews)
+	addReadTool(server, "get_my_jcourse_points", "选课社区 · 本人积分与记录",
+		"仅当本人明确要求时查询本人在选课社区的当前积分余额及分页变动记录。只读查询，不返回账号编号、用户名或邮箱。", svc.GetMyJCoursePoints)
 	addReadTool(server, "list_jcourse_filters", "选课社区 · 课程、教师与点评筛选项",
 		"查看社区当前的课程类别、面向年级、语言、学分、院系和职称选项及收录数量。指定 reviews 和 course 可看点评学期及星级条数。查询词在本机筛选。历史开课学期仅供参考。", svc.JCourseFilters)
 	addReadTool(server, "search_jcourse_courses", "选课社区 · 课程搜索",
