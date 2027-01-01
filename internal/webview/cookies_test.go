@@ -75,6 +75,7 @@ func TestIsAllowedSchoolNav(t *testing.T) {
 	sites := map[core.Service]string{
 		core.ServiceTeaching: core.LoginURL,
 		core.ServiceActivity: services.ActivityOrigin + "/auth",
+		core.ServiceWJ:       services.WJListURL,
 		core.ServiceShare:    services.ShareOrigin + "/auth/jaccount/callback",
 	}
 	for target := range sites {
@@ -164,12 +165,26 @@ func TestActivityTokenScope(t *testing.T) {
 		{Name: "other", Domain: "activity.sjtu.edu.cn", Value: "other"},
 		{Name: activityCookie, Domain: "activity.sjtu.edu.cn", Value: "%bad%"},
 	}
-	if activityToken(cookies, now) != "" {
+	if siteCookieToken(cookies, now, activityCookie, services.ActivityOrigin) != "" {
 		t.Fatal("accepted an unrelated or stale cookie")
 	}
 	cookies = append(cookies, mygo.Cookie{Name: "IMPSA-Token", Domain: "activity.sjtu.edu.cn", Value: "a+b%2Fc%3D"})
-	if activityToken(cookies, now) != "a+b/c=" {
+	if siteCookieToken(cookies, now, activityCookie, services.ActivityOrigin) != "a+b/c=" {
 		t.Fatal("failed to decode the site's cookie")
+	}
+}
+
+func TestWJTokenScope(t *testing.T) {
+	now := time.Now()
+	cookies := []mygo.Cookie{
+		{Name: wjCookie, Domain: ".sjtu.edu.cn", Value: "parent"},
+		{Name: wjCookie, Domain: "jaccount.sjtu.edu.cn", Value: "sso"},
+		{Name: wjCookie, Domain: "wj.sjtu.edu.cn", Value: "old", Expires: now.Add(-time.Minute)},
+		{Name: activityCookie, Domain: "wj.sjtu.edu.cn", Value: "other"},
+		{Name: wjCookie, Domain: "wj.sjtu.edu.cn", Value: "wj%2Btest"},
+	}
+	if siteCookieToken(cookies, now, wjCookie, services.WJOrigin) != "wj+test" {
+		t.Fatal("wrong questionnaire session")
 	}
 }
 

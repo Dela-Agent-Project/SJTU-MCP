@@ -1,0 +1,486 @@
+package services
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+)
+
+// Mutations have a separate transport. Never follow a redirect or retry an
+// ambiguous write. The caller must read back server state before continuing.
+func (c *Client) wjWrite(ctx context.Context, token, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return core.NewFailure(core.ErrUsage)
+		}
+		body = bytes.NewReader(b)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, WJOrigin+"/api/v1/manage"+wjCreated+path, body)
+	if err != nil {
+		return core.NewFailure(core.ErrUsage)
+	}
+	req.Header.Set("auth", token)
+	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	client := core.NewManualHTTPClient()
+	client.Transport = c.httpClient().Transport
+	resp, err := client.Do(req)
+	if err != nil {
+		return core.NewFailure(core.ErrNetwork)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 401:
+		return core.NewFailure(core.ErrExpired)
+	case 403:
+		return core.NewFailure(core.ErrDenied)
+	case 429:
+		return core.NewFailure(core.ErrRateLimit)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return &core.Failure{Code: core.ErrResponse, Message: fmt.Sprintf("问卷写入返回 HTTP %d，请先核对官网状态，勿重复提交。", resp.StatusCode)}
+	}
+	data, err := core.ReadBodyLimit(resp.Body, 8<<20, core.ErrResponse)
+	if err != nil {
+		return err
+	}
+	var env struct {
+		Success bool            `json:"success"`
+		Data    json.RawMessage `json:"data"`
+	}
+	if json.Unmarshal(data, &env) != nil || !env.Success {
+		return core.NewFailure(core.ErrResponse)
+	}
+	if out != nil && json.Unmarshal(env.Data, out) != nil {
+		return core.NewFailure(core.ErrResponse)
+	}
+	return nil
+}
+
+func (c *Client) wjCreateBlank(ctx context.Context, token string) (int, error) {
+	var fresh struct {
+		ID int `json:"id"`
+	}
+	if err := c.wjWrite(ctx, token, "POST", "?archive=0", nil, &fresh); err != nil {
+		return 0, err
+	}
+	if fresh.ID <= 0 {
+		return 0, core.NewFailure(core.ErrResponse)
+	}
+	return fresh.ID, nil
+}
+
+type wjSnapshot struct {
+	Detail    map[string]json.RawMessage
+	Questions []json.RawMessage
+	Form      wjRecord
+}
+
+func (c *Client) wjReadDraft(ctx context.Context, token string, id int) (*wjSnapshot, error) {
+	if id <= 0 {
+		return nil, core.NewFailure(core.ErrUsage)
+	}
+	owned, err := c.wjOwned(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	var form *WJSummary
+	for i := range owned {
+		if owned[i].ID == id {
+			form = &owned[i]
+			break
+		}
+	}
+	if form == nil {
+		return nil, core.NewFailure(core.ErrNotFound)
+	}
+	if form.Status != "未发布" || form.Submissions == nil || *form.Submissions != 0 {
+		return nil, wjInvalid("只支持本人未发布且确认无答卷的草稿。")
+	}
+	path := wjCreated + "/" + strconv.Itoa(id)
+	snap := &wjSnapshot{}
+	var raw json.RawMessage
+	if err = c.wjGet(ctx, token, path+"/get", &raw); err != nil {
+		return nil, err
+	}
+	if json.Unmarshal(raw, &snap.Detail) != nil || json.Unmarshal(raw, &snap.Form) != nil || snap.Form.ID != id || snap.Form.Status == nil || *snap.Form.Status != 0 || snap.Form.Count != nil && *snap.Form.Count != 0 {
+		return nil, core.NewFailure(core.ErrResponse)
+	}
+	if err = c.wjGet(ctx, token, path+"/questions", &snap.Questions); err != nil {
+		return nil, err
+	}
+	return snap, nil
+}
+
+func (s *wjSnapshot) version(login string) string {
+	// Ignore server timestamps that do not affect the content the user reviews.
+	parts := []any{login, s.Form.ID, s.Form.Name, s.Form.Alias, s.Questions}
+	for _, k := range []string{"setting", "permission", "description", "attachment_ids"} {
+		parts = append(parts, s.Detail[k])
+	}
+	b, _ := json.Marshal(parts)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+type wjItem struct {
+	Value string `json:"value"`
+	Title string `json:"title"`
+	Count int    `json:"count"`
+}
+type wjCondition struct {
+	ID    int    `json:"question_id"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+type wjQuestion struct {
+	ID          int             `json:"id"`
+	New         bool            `json:"new,omitempty"`
+	Kind        int             `json:"type"`
+	Title       string          `json:"title"`
+	Required    bool            `json:"required"`
+	Row         int             `json:"row"`
+	Col         int             `json:"col"`
+	Width       int             `json:"width"`
+	Description string          `json:"description"`
+	Hint        string          `json:"hint"`
+	Option      map[string]any  `json:"option"`
+	Logic       [][]wjCondition `json:"visible_logic,omitempty"`
+}
+
+// wjQuestions serializes a draft already validated by PreviewWJ.
+func wjQuestions(d WJDraft) []wjQuestion {
+	var rows []wjQuestion
+	for i, q := range d.Questions {
+		row := wjQuestion{ID: 1000001 + i, New: true, Kind: map[string]int{"text": 1, "multiple": 2, "single": 3}[q.Kind], Title: q.Title, Required: q.Required, Row: i + 1, Col: 1, Width: 24}
+		if q.Kind == "text" {
+			row.Hint = "请输入"
+			row.Option = map[string]any{"multiline": false, "editable": true, "max_length": 0, "type": 0, "line_height": 4, "unique": false}
+		} else {
+			row.Hint = "请选择"
+			var items []wjItem
+			for j, v := range q.Options {
+				items = append(items, wjItem{Title: v, Value: "option" + strconv.Itoa(j+1)})
+			}
+			row.Option = map[string]any{"direction": 0, "items": items, "type": 1, "vertical": true}
+			if q.Kind == "multiple" {
+				row.Option["min"] = 1
+				row.Option["max"] = len(items)
+			}
+		}
+		if cond := q.ShowIf; cond != nil {
+			prev := rows[cond.Question-1]
+			op := "only_choose"
+			if prev.Kind == 2 {
+				op = "contains"
+			}
+			row.Logic = [][]wjCondition{{{ID: prev.ID, Type: op, Value: "option" + strconv.Itoa(cond.Option)}}}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (c *Client) wjFillBlank(ctx context.Context, token string, blank *wjSnapshot, d WJDraft, rows []wjQuestion) error {
+	if len(blank.Questions) != 0 || blank.Form.ID <= 0 || blank.Form.Status == nil || *blank.Form.Status != 0 {
+		return wjInvalid("目标不是空白草稿。")
+	}
+	var setting, permission map[string]any
+	if json.Unmarshal(blank.Detail["setting"], &setting) != nil || json.Unmarshal(blank.Detail["permission"], &permission) != nil || setting == nil || permission == nil || permission["not_allow_modify"] == true {
+		return core.NewFailure(core.ErrDenied)
+	}
+	permission["permission"] = 0
+	if d.RequireLogin {
+		permission["permission"] = 1
+	}
+	permission["auto_record_info"] = d.RecordIdentity
+	setting["only_allow_once"] = d.OnlyOnce
+	setting["limit_quota"] = d.Quota > 0
+	if d.Quota > 0 {
+		setting["quota"] = d.Quota
+	}
+	setting["limit_end_time"] = d.Deadline != ""
+	if d.Deadline != "" {
+		setting["end_time"] = d.Deadline
+	}
+	id := blank.Form.ID
+	path := "/" + strconv.Itoa(id)
+	update := map[string]any{"id": id, "name": d.Title, "description": "", "attachment_ids": blank.Detail["attachment_ids"], "permission": permission, "setting": setting}
+	if err := c.wjWrite(ctx, token, "PUT", path+"/questions", rows, nil); err != nil {
+		return err
+	}
+	return c.wjWrite(ctx, token, "PUT", path+"/update", update, nil)
+}
+
+type WJReview struct {
+	ID         int     `json:"id"`
+	Version    string  `json:"version"`
+	PreviewURL string  `json:"previewUrl"`
+	Review     string  `json:"review"`
+	Draft      WJDraft `json:"draft"`
+}
+
+func (s *wjSnapshot) review(ctx context.Context, login string) (*WJReview, error) {
+	// A revision detects changes after review. It cannot tell a reviewer about
+	// content the basic editor never displayed, so reject unsupported settings.
+	var description string
+	var attachments []json.RawMessage
+	if v := s.Detail["description"]; v != nil && (json.Unmarshal(v, &description) != nil || description != "" && description != "<p>邀请您填写问卷</p>") {
+		return nil, wjInvalid("请在官网审核自定义问卷说明，未发布。")
+	}
+	if v := s.Detail["attachment_ids"]; v != nil && (json.Unmarshal(v, &attachments) != nil || len(attachments) > 0) {
+		return nil, wjInvalid("请在官网审核问卷附件，未发布。")
+	}
+	var perm struct {
+		Locked        bool              `json:"not_allow_modify"`
+		Users         []json.RawMessage `json:"user_names"`
+		Organizations []json.RawMessage `json:"organization_ids"`
+		Mode          *int              `json:"permission"`
+		Record        *bool             `json:"auto_record_info"`
+	}
+	var cfg struct {
+		ViewResults   bool              `json:"can_view_result"`
+		ViewProgress  bool              `json:"can_view_progress"`
+		Progress      bool              `json:"enable_progress"`
+		API           bool              `json:"enable_api"`
+		Subscribe     bool              `json:"subscribe_notify"`
+		Disclaimer    bool              `json:"disclaimer"`
+		Revoke        bool              `json:"can_revoke"`
+		Organizations []json.RawMessage `json:"organization_ids"`
+		Once          bool              `json:"only_allow_once"`
+		Quota         int               `json:"quota"`
+		Limited       bool              `json:"limit_quota"`
+		End           string            `json:"end_time"`
+		HasEnd        bool              `json:"limit_end_time"`
+		HasStart      bool              `json:"limit_start_time"`
+		Submit        bool              `json:"show_submit_btn"`
+		Callback      string            `json:"callback_url"`
+		Redirect      string            `json:"redirect_url"`
+		Notify        string            `json:"notify_email"`
+		NotifyShared  bool              `json:"notify_shared"`
+		Watermark     bool              `json:"watermark_enable"`
+	}
+	if json.Unmarshal(s.Detail["permission"], &perm) != nil || json.Unmarshal(s.Detail["setting"], &cfg) != nil ||
+		perm.Mode == nil || *perm.Mode < 0 || *perm.Mode > 1 || perm.Record == nil || perm.Locked ||
+		len(perm.Users) > 0 || len(perm.Organizations) > 0 || len(cfg.Organizations) > 0 ||
+		!cfg.Submit || cfg.HasStart || cfg.Callback != "" || cfg.Redirect != "" || cfg.Notify != "" ||
+		cfg.NotifyShared || cfg.Watermark || cfg.ViewResults || cfg.ViewProgress || cfg.Progress || cfg.API ||
+		cfg.Subscribe || cfg.Disclaimer || cfg.Revoke || !wjAlias.MatchString(s.Form.Alias) {
+		return nil, wjInvalid("设置无法完整核对，请在官网审核，未发布。")
+	}
+	d := WJDraft{Title: s.Form.Name, RequireLogin: *perm.Mode == 1, RecordIdentity: *perm.Record, OnlyOnce: cfg.Once}
+	if cfg.HasEnd {
+		if cfg.End == "" {
+			return nil, core.NewFailure(core.ErrResponse)
+		}
+		d.Deadline = cfg.End
+	}
+	if cfg.Limited {
+		if cfg.Quota <= 0 {
+			return nil, core.NewFailure(core.ErrResponse)
+		}
+		d.Quota = cfg.Quota
+	}
+	ids := map[int]int{}
+	for i, raw := range s.Questions {
+		var r wjQuestion
+		if json.Unmarshal(raw, &r) != nil || r.ID <= 0 || ids[r.ID] != 0 || r.Row != i+1 || r.Col != 1 || r.Description != "" {
+			return nil, wjInvalid("不能完整核对第 %d 题。", i+1)
+		}
+		q := WJQuestion{Kind: map[int]string{1: "text", 2: "multiple", 3: "single"}[r.Kind], Title: r.Title, Required: r.Required}
+		hint := "请选择"
+		if r.Kind == 1 {
+			hint = "请输入"
+		}
+		if r.Option == nil || r.Option["default"] != nil || r.Option["add_other"] == true || r.Option["limit_quota"] == true ||
+			r.Option["unique"] == true || r.Option["multiline"] == true || r.Option["editable"] == false ||
+			r.Kind == 1 && (r.Option["type"] != float64(0) || r.Option["max_length"] != float64(0)) ||
+			(r.Hint != "" && r.Hint != hint) {
+			return nil, wjInvalid("第 %d 题含自定义选项，请在官网审核。", i+1)
+		}
+		if r.Kind != 1 {
+			b, _ := json.Marshal(r.Option["items"])
+			var items []wjItem
+			if json.Unmarshal(b, &items) != nil {
+				return nil, core.NewFailure(core.ErrResponse)
+			}
+			if r.Kind == 2 && (r.Option["min"] != float64(1) || r.Option["max"] != float64(len(items))) {
+				return nil, wjInvalid("第 %d 题有自定义多选数量限制，请在官网审核。", i+1)
+			}
+			for j, it := range items {
+				if it.Value != "option"+strconv.Itoa(j+1) {
+					return nil, wjInvalid("不支持此选项格式。")
+				}
+				q.Options = append(q.Options, it.Title)
+			}
+		}
+		if len(r.Logic) > 0 {
+			if len(r.Logic) != 1 || len(r.Logic[0]) != 1 {
+				return nil, wjInvalid("暂不支持复合显示条件。")
+			}
+			cond := r.Logic[0][0]
+			prev := ids[cond.ID]
+			num, err := strconv.Atoi(strings.TrimPrefix(cond.Value, "option"))
+			if err != nil || prev == 0 || cond.Value != "option"+strconv.Itoa(num) || !(cond.Type == "only_choose" && d.Questions[prev-1].Kind == "single" || cond.Type == "contains" && d.Questions[prev-1].Kind == "multiple") {
+				return nil, wjInvalid("无法确认第 %d 题的显示条件。", i+1)
+			}
+			q.ShowIf = &WJCondition{prev, num}
+		}
+		ids[r.ID] = i + 1
+		d.Questions = append(d.Questions, q)
+	}
+	_, msg, err := PreviewWJ(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	if description != "" {
+		msg += "\n\n官网默认说明 · 邀请您填写问卷"
+	}
+	return &WJReview{ID: s.Form.ID, Version: s.version(login), PreviewURL: WJOrigin + "/q/" + s.Form.Alias + "?preview=true", Review: strings.Replace(msg, "本地草稿 · 未上传、未发布", "线上草稿 · 未发布", 1), Draft: d}, nil
+}
+
+type WJCreate struct {
+	Draft         WJDraft `json:"draft" jsonschema:"已由本人审核的完整草稿。"`
+	ConfirmCreate bool    `json:"confirmCreate" jsonschema:"仅用户明确同意在官网新建一份草稿后传 true。不会发布。"`
+}
+type WJPublish struct {
+	ID             int    `json:"id" jsonschema:"本人已审核的线上草稿编号。"`
+	Version        string `json:"version" jsonschema:"由线上审核稿返回，必须与用户确认的版本完全一致。"`
+	ConfirmPublish bool   `json:"confirmPublish" jsonschema:"展示线上预览、身份记录和收集设置并收到本人明确发布确认后才可传 true。"`
+}
+type WJPublished struct {
+	ID  int    `json:"id"`
+	URL string `json:"url"`
+}
+
+func formatWJReview(out *WJReview) string {
+	return fmt.Sprintf("%s\n问卷 #%d\n预览 %s\n版本 %s", out.Review, out.ID, out.PreviewURL, out.Version)
+}
+
+func (c *Client) ReviewWJ(ctx context.Context, q WJQuery) (*WJReview, string, error) {
+	if q.ID <= 0 {
+		return nil, "", core.NewFailure(core.ErrUsage)
+	}
+	out, err := core.WithCredential(ctx, c.Store, core.ServiceWJ, core.ValidateToken, func(token, login string) (*WJReview, error) {
+		s, err := c.wjReadDraft(ctx, token, q.ID)
+		if err != nil {
+			return nil, err
+		}
+		return s.review(ctx, login)
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, formatWJReview(out), nil
+}
+
+func (c *Client) CreateWJ(ctx context.Context, q WJCreate) (*WJReview, string, error) {
+	if !q.ConfirmCreate {
+		return nil, "", wjInvalid("请先展示审核稿并确认在官网新建一份草稿。")
+	}
+	d := q.Draft
+	_, expected, err := PreviewWJ(ctx, d)
+	if err != nil {
+		return nil, "", err
+	}
+	if d.Deadline != "" {
+		end, _ := time.Parse(time.RFC3339, d.Deadline)
+		if !end.After(c.now()) {
+			return nil, "", wjInvalid("截止时间已过。")
+		}
+	}
+	rows := wjQuestions(d)
+	out, err := core.WithCredential(ctx, c.Store, core.ServiceWJ, core.ValidateToken, func(token, login string) (*WJReview, error) {
+		before, err := c.wjOwned(ctx, token)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range before {
+			if s.Name == d.Title && s.Status == "未发布" {
+				return nil, wjInvalid("已存在同名草稿，请先核对问卷 #%d。", s.ID)
+			}
+		}
+		id, err := c.wjCreateBlank(ctx, token)
+		if err != nil {
+			return nil, &core.Failure{Code: core.SafeFailure(err).Code, Message: "无法确认创建结果，请先查看问卷列表，不要重复创建。"}
+		}
+		for _, s := range before {
+			if s.ID == id {
+				return nil, core.NewFailure(core.ErrResponse)
+			}
+		}
+		partial := &core.Failure{Code: core.ErrResponse, Message: fmt.Sprintf("已新建 #%d，但未能验证全部内容。请在官网检查草稿，勿重复创建。", id)}
+		blank, err := c.wjReadDraft(ctx, token, id)
+		if err != nil || c.wjFillBlank(ctx, token, blank, d, rows) != nil {
+			return nil, partial
+		}
+		saved, err := c.wjReadDraft(ctx, token, id)
+		if err != nil {
+			return nil, partial
+		}
+		review, err := saved.review(ctx, login)
+		if err != nil {
+			return nil, partial
+		}
+		_, actual, _ := PreviewWJ(ctx, review.Draft)
+		if expected != actual {
+			return nil, partial
+		}
+		return review, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, formatWJReview(out), nil
+}
+
+func (c *Client) PublishWJ(ctx context.Context, q WJPublish) (*WJPublished, string, error) {
+	if !q.ConfirmPublish || q.ID <= 0 || len(q.Version) != 64 {
+		return nil, "", wjInvalid("请先确认线上审核稿、编号和版本，再单独授权发布。")
+	}
+	out, err := core.WithCredential(ctx, c.Store, core.ServiceWJ, core.ValidateToken, func(token, login string) (*WJPublished, error) {
+		snap, err := c.wjReadDraft(ctx, token, q.ID)
+		if err != nil {
+			return nil, err
+		}
+		if snap.version(login) != q.Version {
+			return nil, wjInvalid("草稿或登录会话已变化，未发布。请重新审核。")
+		}
+		review, err := snap.review(ctx, login)
+		if err != nil {
+			return nil, err
+		}
+		if review.Draft.Deadline != "" {
+			end, _ := time.Parse(time.RFC3339, review.Draft.Deadline)
+			if !end.After(c.now()) {
+				return nil, wjInvalid("截止时间已过，未发布。")
+			}
+		}
+		var alias string
+		err = c.wjWrite(ctx, token, "POST", "/"+strconv.Itoa(q.ID)+"/release", nil, &alias)
+		if err != nil || alias != snap.Form.Alias {
+			return nil, &core.Failure{Code: core.ErrResponse, Message: "发布结果不确定，请先核对问卷状态，勿重复发布。"}
+		}
+		return &WJPublished{ID: q.ID, URL: WJOrigin + "/q/" + alias}, nil
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, fmt.Sprintf("问卷 #%d 已发布，填写链接 %s", out.ID, out.URL), nil
+}

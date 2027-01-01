@@ -12,7 +12,7 @@
 
 ## 能力概览
 
-SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
+SJTU-MCP 提供 125 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`、`dining` 等服务标识可传给 `--services`。选中一个服务会启用它的全部工具。
 
 桌面「校园服务」中按 `/` 聚焦搜索框，输入 `Canvas 截止` 或 `日历 课表`，点击结果中的工具名即可复制。按 `Esc` 清空。搜索只查本机工具目录，结果会标明是否需要登录。
 
@@ -31,6 +31,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
+| **交大问卷** `wj` | 在本机预览草稿，登录后可创建、审核、发布问卷，查本人问卷、回收数和选项统计 | 在独立窗口登录 jAccount |
 | **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
@@ -144,6 +145,31 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 </details>
 
 <details>
+<summary>交大问卷（实验性）</summary>
+
+[问卷列表](https://wj.sjtu.edu.cn/questionnaire/list)可用来核对结果。把调研、活动报名或教务统计需求告诉 Agent，请它调用 `preview_sjtu_questionnaire_draft`。按题号复核必填项、显示条件和身份记录设置。调整后重新提交完整草稿供审核。预览不登录、不保存、不发布。仅支持纯文本填空、单选、多选和单一显示条件。标题和选项不支持尖括号。默认持链接可填写，不自动记录身份，不限回收数和截止时间。
+
+运行 `sjtu-mcp wj preview --stdin`，从标准输入传入以下 JSON。显示条件中的题号和选项均从 1 开始。
+
+```json
+{"title":"毕业去向统计","questions":[{"kind":"single","title":"毕业去向","required":true,"options":["升学","就业","待定"]},{"kind":"text","title":"录取院校","showIf":{"question":1,"option":1}}]}
+```
+
+运行 `sjtu-mcp login wj` 连接后用 `sjtu-mcp wj list` 或 `list_sjtu_questionnaires` 查本人创建的问卷。用 `sjtu-mcp wj get --id 编号` 或 `get_sjtu_questionnaire` 查状态、回收数及问卷入口。问卷标题和链接可能发送给模型服务商，请勿转发。不读取个人答卷。
+
+用户明确要求查看统计时，用 `sjtu-mcp wj stats --id 编号` 或 `get_sjtu_questionnaire_choice_stats` 查询前 20 道基础单选、多选题各选项的票数。跳过填空题，不查询单份答卷。多选题各项票数之和可能超过回收数。样本很少时，汇总也可能透露个人选择。
+
+**发布前需要人工审核。** 启用 `wj` 也会启用新建、发布工具。只接入可信客户端。以下命令要求使用者分别确认创建和发布。
+
+1. 在本地审核完整草稿。用 `sjtu-mcp wj create --stdin --confirm-create` 或 `create_sjtu_questionnaire_draft` 新建并回读，仅对本次新建的空白问卷写入。出错时先查看列表，不自动重试。
+2. 用 `sjtu-mcp wj review --id 编号` 或 `review_sjtu_questionnaire` 核对实际题目、显示条件、填写范围、身份记录、回收上限和截止时间。请本人检查官网预览页面。
+3. 用户确认本次线上版本后，才可用 `sjtu-mcp wj publish --id 编号 --revision 审核版本 --confirm-publish` 或 `publish_sjtu_questionnaire` 发布。任何审核内容或登录会话变化都需要重新核对。确认字段由客户端传递，不能替代客户端本身的授权控制。版本检查和远端发布是两个请求，发布期间请勿在其他窗口同时修改草稿。
+
+不覆盖已有问卷。自定义说明、附件、结果公开、回调等功能请在官网核对和发布。登录使用问卷网站的 jAccount 会话，无需生成 API Key。网站接口如有变化，工具可能暂时不可用。
+
+</details>
+
+<details>
 <summary>传承交大的往年资料</summary>
 
 在桌面端「传承交大」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login share`。在[传承交大](https://share.dyweb.sjtu.cn/)页面选择「使用 jAccount 登录」，按提示完成认证。验证通过后窗口自动关闭，运行 `sjtu-mcp share courses --query 高等数学` 可以搜索课程。
@@ -252,11 +278,11 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 ### 校园网址
 
-`directory` 提供校园网址搜索。桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 50 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
+`directory` 提供校园网址搜索。桌面端的「校园网址」、`search_sjtu_services` 和 `sjtu-mcp search` 共用 51 个入口，分为课程与教务、学校与资讯、图书与写作、校园生活与出行、办事与协作、软件与网络、学生社区。
 
-可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂和传承交大也支持登录后查询。学生社区内容请与学校通知对照。
+可以搜分类、站名或用途，空格隔开的词要同时匹配。例如 `sjtu-mcp search 图书馆 查书` 可以直达馆藏检索。搜索完全在本机完成，打开站点后可能需要登录。第二课堂、交大问卷和传承交大也支持登录后查询。学生社区内容请与学校通知对照。
 
-工具支持查询、传承交大单份资料兑换、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
+工具支持查询、交大问卷创建与发布、传承交大单份资料兑换、下载和本机日历导出，不提供选课、提交作业、发帖、发信或删信操作。
 
 ---
 
@@ -481,7 +507,7 @@ sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、交大问卷、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
 
 ---
 
@@ -492,7 +518,8 @@ sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flag
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
 - **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。客户端可指定本机保存路径，默认目录为 `~/.sjtu-mcp/downloads/`。文件明文保存，不覆盖同名文件，也不会自动打开或解压。请核对上传来源和使用权限。
-- **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
+- **交大问卷**。连接后，客户端能新建和发布问卷。请逐次确认写操作。题目、预览链接、选项统计可能发给模型服务商。请避免在题目或选项中放入真实个人信息。
+- **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmCreate`、`confirmPublish`、`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
 
 ---
@@ -511,8 +538,8 @@ internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 账号服务、公开查询与校园网址目录
 ├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
-├── mcpserver/      # 基于官方 Go MCP SDK 注册的 118 个 stdio 工具
-├── webview/        # 教务网、第二课堂和传承交大的独立 jAccount 登录窗口与诊断
+├── mcpserver/      # 基于官方 Go MCP SDK 注册的 125 个 stdio 工具
+├── webview/        # 教务网、第二课堂、交大问卷和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
 └── gui/            # MyGO 桌面窗口、Go RPC 绑定与内嵌静态前端（go:embed）
 ```

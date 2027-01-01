@@ -292,6 +292,9 @@ func TestDirectorySearchNFKC(t *testing.T) {
 		"软件与网络 Ｓｌｕｒｍ": "超算平台用户手册",
 		"辅修 主修":       "本科培养计划",
 		"第二课堂":        "校园活动平台",
+		"办事与协作 问卷":    "交大问卷",
+		"智能问卷服务平台":    "交大问卷",
+		"Ｓｕｒｖｅｙ":      "交大问卷",
 		"Ｏｖｅｒｌｅａｆ":    "交大 LaTeX",
 	} {
 		if res := SearchDirectory(query); len(res) != 1 || res[0].Name != want || res[0].Category == "" {
@@ -319,7 +322,7 @@ func TestDirectoryCategoriesAndLinks(t *testing.T) {
 			t.Fatalf("unexpected grouping or URL handling for %s", site.Name)
 		}
 	}
-	if len(all) != 50 || len(groups) != 7 {
+	if len(all) != 51 || len(groups) != 7 {
 		t.Fatalf("%d sites, %d categories", len(all), len(groups))
 	}
 	attachments := []DirectoryEntry{{Name: "图一", URL: "a"}, {Name: "图二", URL: "b"}}

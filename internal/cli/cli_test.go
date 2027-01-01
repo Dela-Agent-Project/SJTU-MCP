@@ -37,6 +37,7 @@ func TestJAccountLoginCLI(t *testing.T) {
 		{[]string{"login", "--role=student"}, core.ServiceTeaching, "student"},
 		{[]string{"login", "--role=undergraduate"}, core.ServiceTeaching, "student"},
 		{[]string{"login", "--role=graduate"}, core.ServiceTeaching, "graduate"},
+		{[]string{"login", "wj"}, core.ServiceWJ, ""},
 		{[]string{"login", "activity"}, core.ServiceActivity, ""},
 		{[]string{"login", "share"}, core.ServiceShare, ""},
 	} {

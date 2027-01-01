@@ -30,8 +30,8 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 | `internal/core/` | 本地安装与 PATH 注册、错误处理、系统钥匙串与加密凭据存储、Cookie 管理、教务网请求与 901 续期 |
 | `internal/services/` | 账号服务、公开查询与本地校园网址目录，负责参数校验、筛选返回字段与纯文本格式化 |
 | `internal/agents/` | 14 款 AI 客户端（含 Trae CN、Trae，Qoder 两版并存时另列 Qoder CN）的路径探测与 JSON / JSONC / TOML / YAML 无损合并导入 |
-| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 118 个工具并承载 stdio 传输 |
-| `internal/webview/` | 教务网、第二课堂、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
+| `internal/mcpserver/` | 基于官方 Go MCP SDK（`github.com/modelcontextprotocol/go-sdk/mcp`）注册 125 个工具并承载 stdio 传输 |
+| `internal/webview/` | 教务网、第二课堂、交大问卷、传承交大的 jAccount 登录窗口，按站点限制跳转、读取登录结果与环境诊断 |
 | `internal/cli/` | 命令行参数解析、无回显终端输入与子命令分发 |
 | `internal/gui/` | MyGO 桌面窗口、Go 端 RPC 绑定（`mygo.Bind`）与通过 `go:embed` 打进二进制的静态前端 |
 
@@ -65,11 +65,11 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 ### 2. 在独立窗口中使用 jAccount 登录
 
-桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
+桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂、交大问卷或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
 
 本科生和教师从 `i.sjtu.edu.cn` 登录，通过 `make-https` 规则和 `OnWillNavigate` 把该站的 HTTP 回调升级为 HTTPS。研究生从 `yjs.sjtu.edu.cn` 的课表应用登录。两个平台的登录窗口分别限制跳转范围，只允许所选站点和 jAccount。返回后通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie。研究生连接只保留 jAccount 和交大父域的 Cookie，验证和日常查询都用这些 Cookie 临时进入研究生平台。验证通过后，身份和凭据一起加密保存。教学信息服务网遇到 `901` 时会尝试续期一次。两个平台的 HTTP 403 均按拒绝访问处理。
 
-第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
+第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。交大问卷从 `https://wj.sjtu.edu.cn/questionnaire/list` 开始，只读取问卷域名的 `sjtu_token` Cookie。三个站点都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
 
 **教务身份**。登录和刷新状态共用 `checkTeaching`。本科生（`student`）和研究生（`graduate`）分别用对应平台的本人课表验证，课表为空时也接受结构正确的响应。旧版没有 `role` 的登录沿用本科生默认值，查询续期只更新 Cookie。成功重新登录才会替换原来的一份凭据。
 
@@ -207,6 +207,8 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 - **往年课程笔记**。离线目录来自 [AI-SJTU](https://github.com/aisjtu/aisjtu.github.io)、[glimmeringlight](https://github.com/glimmeringlight/sjtu-notes)、[HengtaoWu](https://github.com/HengtaoWu/sjtu-cs-archive)、[UNIkeEN](https://github.com/UNIkeEN/course-notes)、[YanjieZe](https://github.com/YanjieZe/SJTU_Course_Notes)、[Galaxies99](https://github.com/Galaxies99/SJTU-course-notes)、[kxxwz](https://github.com/kxxwz/SJTU-Courses)。只保留学科、课名、来源、核对过的提交和文件或目录路径，不保存笔记正文。更新时用 [Git Trees](https://docs.github.com/en/rest/git/trees#get-a-tree) 对照路径，排除空目录与占位页。学生资料可能过时，请尊重原作者的使用条件。
 - **校园经验目录**。从 [SJTU Wiki 导航](https://sjtu.wiki/navigation)的侧栏和[生存手册公开目录](https://survivesjtu.gitbook.io/survivesjtumanual/llms.txt)提取章节层级。按[手册声明](https://survivesjtu.gitbook.io/survivesjtumanual/xu/sheng-ming)只提供检索和原文入口，不复制正文。忽略标题中明确标注 TODO 的草稿入口，保留其已命名的子章节。某个来源暂不可用时，结果标注缺失来源。
+
+**交大问卷**。账号由独立的学校窗口验证。只在问卷站点读取本站登录结果，状态检查只解析角色。列表、详情和统计限本人创建的问卷。统计只请求前 20 道基础选择题的选项计数，跳过填空题，不获取答卷明细。输入受限为基础题型，先在本机检查草稿，确认新建后再按顺序创建、填题、保存设置、回读。创建不自动发布。线上审核版本绑定本地登录会话、问卷编号、题目及主要设置。发布前重新核对，状态不明、已有答卷、版本变化或不支持的配置都停止。写请求不跟随重定向，失败后先检查线上状态。公开范围、回收上限和是否记录身份必须在发布前展示。
 
 **校园网址**。命令行、桌面端与 `search_sjtu_services` 都读取 `internal/services/directory.go`。搜索在本机完成，返回分类、名称和链接。新增校外入口（馆藏检索、传承交大、SJTU Wiki、生存手册）只能按目录中的完整 HTTPS 地址从桌面端打开，不能追加参数或改用同域其他地址。更新下载链接另行检查。这些链接由用户点击后交给默认浏览器处理，后续跳转和站点登录由浏览器管理。
 

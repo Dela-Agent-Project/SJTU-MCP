@@ -109,8 +109,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != 7 {
-		t.Fatalf("expected 7 services in Meta, got %d", len(meta.Services))
+	if len(meta.Services) != 8 {
+		t.Fatalf("expected 8 services in Meta, got %d", len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -181,7 +181,7 @@ func TestInstalledAgentCommand(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -382,8 +382,8 @@ func TestAPICheckUpdate(t *testing.T) {
 func TestAPISearchDirectoryAndDoctor(t *testing.T) {
 	api := newTestAPI(t, nil, "")
 	all := api.SearchDirectory("")
-	if len(all) != 50 {
-		t.Fatalf("expected 50 directory entries, got %d", len(all))
+	if len(all) != 51 {
+		t.Fatalf("expected 51 directory entries, got %d", len(all))
 	}
 	hits := api.SearchDirectory("课表")
 	if len(hits) == 0 || hits[0].URL != "https://i.sjtu.edu.cn/" {
@@ -459,7 +459,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		t.Fatal("invalid login reached the network")
 		return nil, nil
 	}), "services")
-	for _, id := range []string{"teaching", "activity", "share"} {
+	for _, id := range []string{"teaching", "activity", "share", "wj"} {
 		if _, err := api.LoginToken(t.Context(), id, "manual"); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted manual GUI input: %v", id, err)
 		}
@@ -470,7 +470,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ id, role string }{
-		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"},
+		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"}, {"wj", "teacher"},
 	} {
 		if _, err := api.LoginJAccount(t.Context(), tc.id, tc.role); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted role %q: %v", tc.id, tc.role, err)
@@ -723,7 +723,7 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
-				loginOK, err := win.Page().Eval(`['teaching','activity','share','canvas','jcourse'].every(id => {
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','canvas','jcourse'].every(id => {
 					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
 					toggle();
 					const editor = document.querySelector('[data-editor="' + id + '"]');
@@ -852,7 +852,8 @@ func runLiveWebViewSmoke() error {
 					return
 				}
 				for _, step := range []struct{ query, condition string }{
-					{"", `document.querySelectorAll('#directory-list .section-head').length===7 && document.querySelectorAll('#directory-list button').length===50`},
+					{"", `document.querySelectorAll('#directory-list .section-head').length===7 && document.querySelectorAll('#directory-list button').length===51`},
+					{"交大问卷", `document.querySelector('#directory-list button')?.dataset.openUrl==='https://wj.sjtu.edu.cn/questionnaire/list'`},
 					{"学生社区 传承", `document.querySelectorAll('#directory-list .section-head').length===1 && document.querySelector('#directory-list .label')?.textContent==='学生社区' && document.querySelectorAll('#directory-list button').length===1 && document.querySelector('#directory-list button')?.dataset.openUrl==='https://share.dyweb.sjtu.cn/'`},
 					{"查书 交大邮箱", `!!document.querySelector('#directory-list .empty-row')`},
 				} {
@@ -950,7 +951,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != 7 || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != 8 || agentRows < 14 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

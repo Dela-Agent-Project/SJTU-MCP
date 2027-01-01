@@ -133,7 +133,7 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 	if err := json.Unmarshal([]byte(statusOut), &statusPayload); err != nil {
 		t.Fatalf("invalid status JSON: %v\n%s", err, statusOut)
 	}
-	if statusPayload.State != "signed_out" || len(statusPayload.Services) != 7 {
+	if statusPayload.State != "signed_out" || len(statusPayload.Services) != 8 {
 		t.Fatalf("unexpected status payload: %+v", statusPayload)
 	}
 
@@ -202,8 +202,8 @@ func TestBinaryCLIAndStdioMCP(t *testing.T) {
 						t.Fatalf("%s should be unregistered: %v %+v", name, err, res)
 					}
 				}
-			} else if len(tools.Tools) != 118 {
-				t.Fatalf("expected 118 MCP tools, got %d", len(tools.Tools))
+			} else if len(tools.Tools) != 125 {
+				t.Fatalf("expected 125 MCP tools, got %d", len(tools.Tools))
 			}
 			if _, err := os.Stat(filepath.Join(agentHome, "bin")); !os.IsNotExist(err) {
 				t.Fatalf("MCP startup must not install: %v", err)

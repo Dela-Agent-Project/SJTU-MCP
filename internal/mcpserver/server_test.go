@@ -146,17 +146,17 @@ func TestMCPServerRegistersCampusToolsAndEnforcesSignedOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 118 {
-		t.Fatalf("expected 118 MCP tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 125 {
+		t.Fatalf("expected 125 MCP tools, got %d", len(listed.Tools))
 	}
 	for _, tool := range listed.Tools {
-		purchase := tool.Name == "purchase_sjtu_share_material"
-		wantReadOnly := !purchase && tool.Name != "download_sjtu_share_material" && tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
+		destructive := tool.Name == "purchase_sjtu_share_material" || tool.Name == "publish_sjtu_questionnaire"
+		wantReadOnly := !destructive && tool.Name != "create_sjtu_questionnaire_draft" && tool.Name != "download_sjtu_share_material" && tool.Name != "download_sjtu_mail_attachment" && tool.Name != "download_plan" && tool.Name != "read_canvas_page" && tool.Name != "download_canvas_file" && tool.Name != "export_sjtu_timetable_calendar" && tool.Name != "export_sjtu_exam_calendar" && tool.Name != "export_canvas_deadline_calendar"
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
 			t.Fatalf("tool %s readOnlyHint mismatch: %+v", tool.Name, tool.Annotations)
 		}
-		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != purchase {
-			t.Fatalf("tool %s destructiveHint should be %v", tool.Name, purchase)
+		if tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint != destructive {
+			t.Fatalf("tool %s destructiveHint should be %v", tool.Name, destructive)
 		}
 	}
 

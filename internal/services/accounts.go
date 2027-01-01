@@ -121,6 +121,8 @@ func (c *Client) checkToken(ctx context.Context, svc core.Service, token string)
 		return c.CheckJCourse(ctx, token)
 	case core.ServiceShare:
 		return c.checkShare(ctx, token)
+	case core.ServiceWJ:
+		return c.checkWJ(ctx, token)
 	case core.ServiceActivity:
 		return c.checkActivity(ctx, token)
 	}

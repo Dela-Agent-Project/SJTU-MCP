@@ -86,11 +86,12 @@ func HelpText() string {
   it                 查交大信息服务指南和常见问题（无需登录）
   hpc                检索交我算超算平台用户手册（无需登录）
   guides             搜索课程笔记、SJTU Wiki 和交大生存手册的目录（无需登录）
-  login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
+  login [服务]        默认登录教务网。教务网、第二课堂、交大问卷、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科或研究生课表、每日空档和上课时间表
   exams              查本人考试安排（本科支持明文日历导出）
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
+  wj                 交大问卷预览、创建、审核、发布和选项统计
   share              查询传承交大资料、赞踩和评论，兑换或下载单份资料
   canvas             查课程、作业、测验安排、章节、公告和文件
   jcourse            查课程、点评和教师
@@ -100,7 +101,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / wj / share / activity / canvas / jcourse / shuiyuan / mail
   sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
   sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
   sjtu-mcp login canvas
@@ -359,6 +360,8 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 			return 1, core.NewFailure(core.ErrUsage)
 		}
 		return 0, writeOut(streams.Stdout, pf.bools["json"], map[string]string{"name": core.AppName, "version": core.Version}, core.Version)
+	case "wj":
+		return 0, runWJ(ctx, svc, args[1:], streams)
 	case "activity", "share", "canvas", "jcourse", "shuiyuan", "mail", "news", "jwc", "curriculum", "graduate", "templates", "lectures", "career", "map", "library", "study", "bus", "dining", "sports", "gates", "software", "mirrors", "it", "hpc", "guides":
 		return 0, runServiceSubcommand(ctx, svc, args, streams)
 	case "search":
@@ -512,7 +515,7 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	}
 	if pf.bools["help"] {
 		h := HelpText()
-		if target == core.ServiceActivity || target == core.ServiceShare {
+		if target == core.ServiceActivity || target == core.ServiceShare || target == core.ServiceWJ {
 			h = serviceHelpText(string(target))
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
@@ -828,6 +831,8 @@ func parsePosInt(v string) (int, error) {
 
 func serviceHelpText(svcName string) string {
 	switch svcName {
+	case "wj":
+		return wjHelp
 	case "share":
 		return `sjtu-mcp login share  在独立窗口使用 jAccount 登录传承交大
   share courses --query 课名或课号

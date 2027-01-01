@@ -48,6 +48,8 @@ func loginOrigin(target core.Service, role string) string {
 			return core.GraduateOrigin
 		}
 		return core.TeachingOrigin
+	case core.ServiceWJ:
+		return services.WJOrigin
 	case core.ServiceActivity:
 		return services.ActivityOrigin
 	case core.ServiceShare:
@@ -166,6 +168,8 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		if rules != nil {
 			pageOpts.ContentRules = []*mygo.ContentRules{rules}
 		}
+	} else if target == core.ServiceWJ {
+		startURL = services.WJListURL
 	} else if target == core.ServiceActivity {
 		startURL = origin + "/auth"
 	}
@@ -264,7 +268,7 @@ func loginStopped(ctx context.Context) error {
 	return core.NewFailure(core.ErrCancelled)
 }
 
-// Both sites finish the exchange asynchronously, after navigation. Read only
+// These sites finish the exchange asynchronously, after navigation. Read only
 // the selected site's login result, never storage on the jAccount page.
 func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page, sess *mygo.Session) (string, error) {
 	ticker := time.NewTicker(500 * time.Millisecond)
@@ -275,13 +279,18 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 			return "", loginStopped(ctx)
 		case <-ticker.C:
 		}
-		if httpsOrigin(page.URL()) != loginOrigin(target, "") {
+		origin := loginOrigin(target, "")
+		if httpsOrigin(page.URL()) != origin {
 			continue
 		}
 		switch target {
-		case core.ServiceActivity:
+		case core.ServiceActivity, core.ServiceWJ:
+			name := activityCookie
+			if target == core.ServiceWJ {
+				name = wjCookie
+			}
 			cookies, err := sess.Cookies.List(mygo.CookieFilter{
-				URL: services.ActivityOrigin + "/", Name: activityCookie,
+				URL: origin + "/", Name: name,
 			})
 			if err != nil {
 				if ctx.Err() != nil {
@@ -289,7 +298,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 				}
 				return "", core.NewFailure(core.ErrWebView)
 			}
-			if token := activityToken(cookies, time.Now()); token != "" {
+			if token := siteCookieToken(cookies, time.Now(), name, origin); token != "" {
 				return token, nil
 			}
 		case core.ServiceShare:
