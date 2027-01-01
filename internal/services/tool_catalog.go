@@ -34,6 +34,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/study"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/teaching"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/templates"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/wj"
 )
 
 // SelectServices validates a comma-separated selection. Only nil selects all services.
@@ -118,5 +119,6 @@ func AccountServices() []shared.ServiceMeta {
 		mail.Meta(),
 		activity.Meta(),
 		share.Meta(),
+		wj.Meta(),
 	}
 }

@@ -40,6 +40,20 @@ func addReadTool[In, Out any](server *toolSet, name, title, description string, 
 	})
 }
 
+func addWriteTool[In, Out any](server *toolSet, name, title, description string, destructive bool, run func(context.Context, In) (*Out, string, error)) {
+	addTool(server, &mcp.Tool{
+		Name: name, Title: title, Description: description,
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: boolPtr(destructive), OpenWorldHint: boolPtr(true)},
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, q In) (*mcp.CallToolResult, *Out, error) {
+		data, text, err := run(ctx, q)
+		if err != nil {
+			res, _ := errResult(err)
+			return res, nil, nil
+		}
+		return textResult(text), data, nil
+	})
+}
+
 func addCalendarTool[In any](server *toolSet, name, title, description string, run func(context.Context, In) (*account.CalendarExport, string, error)) {
 	addTool(server, &mcp.Tool{
 		Name: name, Title: title, Description: description,
@@ -94,6 +108,7 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	addJWCTools(server, public)
 	addActivityTools(server, svc.Activity())
 	addShareTools(server, svc.Share())
+	addWJTools(server, svc.WJ())
 	addCanvasTools(server, svc.Canvas())
 	addJCourseTools(server, svc.JCourse())
 	addShuiyuanTools(server, svc.Shuiyuan())

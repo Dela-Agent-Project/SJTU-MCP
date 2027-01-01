@@ -60,12 +60,12 @@ func (ioCfg *IO) defaults() IO {
 	return out
 }
 
-type commandAction[T any] func(context.Context, T, string, []string, io.Writer) error
+type commandAction func(context.Context, *services.Client, string, []string, IO) error
 
 // Only pass the command its own service client, or the transport for public queries.
-func bindCommand[T any](selectClient func(*services.Client) T, run commandAction[T]) commandAction[*services.Client] {
-	return func(ctx context.Context, svc *services.Client, action string, rest []string, out io.Writer) error {
-		return run(ctx, selectClient(svc), action, rest, out)
+func bindCommand[T any](selectClient func(*services.Client) T, run func(context.Context, T, string, []string, io.Writer) error) commandAction {
+	return func(ctx context.Context, svc *services.Client, action string, rest []string, streams IO) error {
+		return run(ctx, selectClient(svc), action, rest, streams.Stdout)
 	}
 }
 
@@ -75,7 +75,7 @@ type serviceCommand struct {
 	name    string
 	summary string
 	help    string
-	run     commandAction[*services.Client]
+	run     commandAction
 }
 
 var serviceCommands = []serviceCommand{
@@ -83,14 +83,14 @@ var serviceCommands = []serviceCommand{
 	lecturesCommand, careerCommand, mapCommand, libraryCommand, studyCommand,
 	busCommand, diningCommand, sportsCommand, gatesCommand, softwareCommand,
 	mirrorsCommand, itCommand, hpcCommand, guidesCommand,
-	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand,
+	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand,
 }
 
-func (cmd serviceCommand) dispatch(ctx context.Context, svc *services.Client, args []string, out io.Writer) error {
+func (cmd serviceCommand) dispatch(ctx context.Context, svc *services.Client, args []string, streams IO) error {
 	if len(args) == 0 || slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		return writeOut(out, slices.Contains(args, "--json"), map[string]string{"help": cmd.help}, cmd.help)
+		return writeOut(streams.Stdout, slices.Contains(args, "--json"), map[string]string{"help": cmd.help}, cmd.help)
 	}
-	return cmd.run(ctx, svc, args[0], args[1:], out)
+	return cmd.run(ctx, svc, args[0], args[1:], streams)
 }
 
 // HelpText returns top-level CLI usage documentation.
@@ -113,7 +113,7 @@ func HelpText() string {
   mcp                启动本地 MCP 服务，默认启用全部，可加 --services public
   search [关键词]    本地按分类、站名或用途搜校园网址，留空分组列出全部
 %s
-  login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
+  login [服务]        默认登录教务网。教务网、第二课堂、交大问卷、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本科生、研究生或教师本人的课表、每日空档和上课时间表
   exams              查本人考试安排（本科支持明文日历导出）
@@ -122,7 +122,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail
+需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj
   sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
   sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
   sjtu-mcp login canvas
@@ -418,7 +418,7 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 	default:
 		for _, command := range serviceCommands {
 			if command.name == cmd {
-				return 0, command.dispatch(ctx, svc, args[1:], streams.Stdout)
+				return 0, command.dispatch(ctx, svc, args[1:], streams)
 			}
 		}
 		return 1, core.NewFailure(core.ErrUsage)
@@ -529,6 +529,8 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 	if pf.bools["help"] {
 		h := HelpText()
 		switch target {
+		case core.ServiceWJ:
+			h = wjCommand.help
 		case core.ServiceActivity:
 			h = activityCommand.help
 		case core.ServiceShare:

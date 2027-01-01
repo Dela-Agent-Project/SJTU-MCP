@@ -14,6 +14,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shuiyuan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/teaching"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/wj"
 )
 
 // Client bundles dependencies for campus service operations so tests can inject mocks.
@@ -71,4 +72,8 @@ func (c *Client) Share() *share.Client {
 
 func (c *Client) Activity() *activity.Client {
 	return &activity.Client{Session: c.session()}
+}
+
+func (c *Client) WJ() *wj.Client {
+	return &wj.Client{Session: c.session()}
 }

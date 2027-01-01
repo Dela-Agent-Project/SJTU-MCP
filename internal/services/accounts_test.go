@@ -198,7 +198,7 @@ func TestTeacherPortalPermissionAndRenewal(t *testing.T) {
 }
 
 func TestSiteLoginKeepsPreviousCredentialOnFailureOrCancel(t *testing.T) {
-	for _, id := range []core.Service{core.ServiceActivity, core.ServiceShare} {
+	for _, id := range []core.Service{core.ServiceActivity, core.ServiceShare, core.ServiceWJ} {
 		c := NewClient(&core.Store{HomeDir: t.TempDir(), Keyring: servicetest.NewKeyring()})
 		if err := c.Store.SaveToken(t.Context(), id, "previous"); err != nil {
 			t.Fatal(err)
@@ -210,6 +210,9 @@ func TestSiteLoginKeepsPreviousCredentialOnFailureOrCancel(t *testing.T) {
 			}
 			// Simulate closing the login window during the online check.
 			cancel()
+			if id == core.ServiceWJ {
+				return servicetest.JSON(200, `{"success":true,"data":{"role":0}}`), nil
+			}
 			if id == core.ServiceActivity {
 				return servicetest.JSON(200, `{"code":200,"data":{"id":1}}`), nil
 			}
