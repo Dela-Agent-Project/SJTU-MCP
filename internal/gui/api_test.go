@@ -478,7 +478,13 @@ func runLiveWebViewSmoke() error {
 		return err
 	}
 	store := &core.Store{HomeDir: dir, Keyring: &memKeyring{}}
+	updateWindow := os.Getenv("SJTU_MCP_UPDATE_TEST") == "window"
+	if updateWindow {
+		store.HomeDir = os.Getenv("SJTU_MCP_HOME")
+		store.InstallLocal()
+	}
 	api := NewAPI(services.NewClient(store), "services")
+	defer api.stopUpdate()
 	mygo.SetFrontend(sub)
 	mygo.Bind(api)
 
@@ -739,6 +745,34 @@ func runLiveWebViewSmoke() error {
 				if err := checkTitleBar(win, opts); err != nil {
 					evalErr = err
 					return
+				}
+				if updateWindow {
+					timeout := time.Now().Add(10 * time.Second)
+					for {
+						ready, err := win.Page().Eval(`!!document.querySelector('[data-set-action="restart-updated"]')`)
+						if err != nil || time.Now().After(timeout) {
+							evalErr = fmt.Errorf("automatic startup update did not reach restart: %v", err)
+							return
+						}
+						if ready == true {
+							break
+						}
+						time.Sleep(50 * time.Millisecond)
+					}
+					ok, err := win.Page().Eval(`(() => {
+						document.querySelector('#nav button[data-tab="settings"]').click();
+						const enabled = value => document.querySelector('[data-auto-update="' + value + '"]');
+						if (enabled(true)?.getAttribute('aria-pressed') !== 'true') return false;
+						enabled(false).click();
+						return enabled(false).getAttribute('aria-pressed') === 'true' &&
+							localStorage.getItem('sjtu-mcp:auto-update') === 'false' &&
+							document.querySelector('.update-hint').textContent.includes('1.0.1') &&
+							!document.querySelector('[data-set-action="install-update"]');
+					})()`)
+					if err != nil || ok != true {
+						evalErr = fmt.Errorf("update controls: result=%v error=%v", ok, err)
+						return
+					}
 				}
 				if captureDir != "" {
 					capture := func(name, script string) {

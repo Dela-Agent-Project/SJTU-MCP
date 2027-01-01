@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"mime"
+	"os/exec"
 	"runtime"
 
 	"github.com/egoist/mygo"
@@ -56,19 +57,37 @@ func mainWindowOptions() mygo.WindowOptions {
 func Run(svc *services.Client, initialTab string) error {
 	releaseStandaloneConsole()
 
-	// A downloaded executable and the installed copy must use the same lock.
 	mygo.App.SetName(core.DisplayName)
+	mygo.App.SetVersion(core.Version)
+	svc.Store.InstallLocal()
+	// Run release GUIs from our own directory. MyGo replaces the application
+	// beside its running executable, never the download or npm's cached copy.
+	if mygo.App.IsPackaged() && !mygo.IsDev() {
+		if path, running := svc.Store.InstalledGUI(); path != "" && !running {
+			arg := "gui"
+			if initialTab == "agents" {
+				arg = "install"
+			}
+			cmd := exec.Command(path, arg)
+			if err := cmd.Start(); err == nil {
+				return cmd.Process.Release()
+			}
+			svc.Store.InstallWarning = "无法打开本机安装的程序，已改用当前文件。请手动更新。"
+		}
+	}
+	// Take the single-instance lock in the process that owns the window.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
-	svc.Store.InstallLocal()
 
 	sub, err := fs.Sub(webAssets, "web")
 	if err != nil {
 		return err
 	}
 	mygo.SetFrontend(sub)
-	mygo.Bind(NewAPI(svc, initialTab))
+	api := NewAPI(svc, initialTab)
+	mygo.Bind(api)
+	mygo.App.OnQuit(api.stopUpdate)
 
 	mygo.App.OnReady(func() {
 		// On Windows amd64 MyGO loads the multi-size icon from the executable.

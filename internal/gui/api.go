@@ -54,6 +54,8 @@ type UpdateInfo struct {
 	CurrentVersion string `json:"currentVersion"`
 	LatestVersion  string `json:"latestVersion,omitempty"`
 	Available      bool   `json:"available"`
+	CanInstall     bool   `json:"canInstall"`
+	Installed      bool   `json:"installed"`
 	Configured     bool   `json:"configured"`
 	DownloadURL    string `json:"downloadUrl,omitempty"`
 	Message        string `json:"message"`
@@ -89,6 +91,7 @@ type AppMeta struct {
 	ConfigSnippet    string                 `json:"configSnippet"`
 	InstallWarning   string                 `json:"installWarning,omitempty"`
 	UpdateBlocked    bool                   `json:"updateBlocked"`
+	AutoUpdate       bool                   `json:"autoUpdate"`
 	DataHome         string                 `json:"dataHome"`
 	Services         []services.ServiceMeta `json:"services"`
 	PublicServices   []services.ServiceMeta `json:"publicServices"`
@@ -116,13 +119,25 @@ type API struct {
 
 	mu            sync.Mutex
 	shuiyuanState *services.ShuiyuanChallenge
+
+	autoUpdate bool
+	updateMu   sync.Mutex
+	pending    *mygo.Update
+	installed  string
+	updateCtx  context.Context
+	stop       context.CancelFunc
 }
 
 func NewAPI(svc *services.Client, initialTab string) *API {
 	if initialTab == "" {
 		initialTab = "services"
 	}
-	return &API{svc: svc, initialTab: initialTab}
+	ctx, cancel := context.WithCancel(context.Background())
+	auto := false
+	if mygo.Updater.Enabled() {
+		_, auto = svc.Store.InstalledGUI()
+	}
+	return &API{svc: svc, initialTab: initialTab, autoUpdate: auto, updateCtx: ctx, stop: cancel}
 }
 
 func (a *API) Meta() AppMeta {
@@ -153,6 +168,7 @@ func (a *API) Meta() AppMeta {
 		ConfigSnippet:    string(pretty),
 		InstallWarning:   a.svc.Store.InstallWarning,
 		UpdateBlocked:    a.svc.Store.UpdateBlocked,
+		AutoUpdate:       a.autoUpdate,
 		DataHome:         dataHome,
 		PublicServices:   services.PublicServices(),
 		DirectoryService: services.DirectoryService(),
@@ -395,8 +411,8 @@ func isAllowedDownloadURL(rawURL string) (string, bool) {
 	return "", false
 }
 
-// CheckUpdate checks the R2 release manifest served through sjtumcp.changyo.me.
-func (a *API) CheckUpdate(ctx context.Context) UpdateInfo {
+// Check the public download manifest when signed updates are unavailable.
+func (a *API) checkDownload(ctx context.Context) UpdateInfo {
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 

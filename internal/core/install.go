@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"golang.org/x/mod/semver"
 )
 
@@ -62,7 +63,11 @@ func (s *Store) installLocal(source, version string, register func(string) error
 		target += ".exe"
 	}
 	return s.exclusive(context.Background(), bin, func() error {
-		if err := s.installExecutable(source, target, version); err != nil {
+		install := s.installExecutable
+		if runtime.GOOS == "darwin" && mygo.App.IsPackaged() {
+			install = s.installBundle
+		}
+		if err := install(source, target, version); err != nil {
 			return err
 		}
 		s.localExecutable = target
@@ -98,6 +103,71 @@ func executableDigest(path string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
+func installedVersion(target string) (string, string, error) {
+	for _, path := range []string{target, target + ".version"} {
+		if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+			return "", "", errUnmanagedBinary
+		}
+	}
+	raw, err := os.ReadFile(target + ".version")
+	version, hash, ok := strings.Cut(string(raw), " ")
+	if err != nil || !ok || !semver.IsValid(version) {
+		return "", "", errUnmanagedBinary
+	}
+	digest, err := executableDigest(target)
+	if err != nil || digest != hash {
+		return "", "", errUnmanagedBinary
+	}
+	return version, hash, nil
+}
+
+// InstalledGUI returns only the verified local copy. An outside launcher (even
+// a hard link in Downloads) must never let MyGo swap files in its own folder.
+func (s *Store) InstalledGUI() (path string, running bool) {
+	if s.localExecutable == "" || s.UpdateBlocked {
+		return "", false
+	}
+	bin := filepath.Dir(s.localExecutable)
+	realBin, err := filepath.EvalSymlinks(bin)
+	if err != nil {
+		return "", false
+	}
+	expected := filepath.Join(realBin, filepath.Base(s.localExecutable))
+	if runtime.GOOS == "darwin" {
+		expected = filepath.Join(realBin, bundleCommand)
+	}
+	path, err = filepath.EvalSymlinks(s.localExecutable)
+	if err != nil || path != expected {
+		return "", false
+	}
+	version, _, err := installedVersion(path)
+	if err != nil {
+		return "", false
+	}
+	running = path == currentExecutable()
+	if running && version != "v"+strings.TrimPrefix(Version, "v") {
+		return "", false
+	}
+	return path, running
+}
+
+// UpdateLocal keeps the GUI updater and a second installer from replacing the
+// same files concurrently. Check the receipt again after taking the lock.
+func (s *Store) UpdateLocal(ctx context.Context, install func() error) error {
+	if s.localExecutable == "" {
+		return errUnmanagedBinary
+	}
+	return s.exclusive(ctx, filepath.Dir(s.localExecutable), func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, running := s.InstalledGUI(); !running {
+			return errUnmanagedBinary
+		}
+		return install()
+	})
+}
+
 // Only replace a copy we installed and whose contents still match our receipt.
 // Running the installed command itself takes the fast path without hashing.
 func (s *Store) installExecutable(source, target, version string) error {
@@ -114,14 +184,9 @@ func (s *Store) installExecutable(source, target, version string) error {
 		if sameExecutable(source, target) {
 			return nil
 		}
-		raw, err := os.ReadFile(receipt)
-		previous, hash, ok := strings.Cut(string(raw), " ")
-		if err != nil || !ok || !semver.IsValid(previous) {
-			return errUnmanagedBinary
-		}
-		installed, err := executableDigest(target)
-		if err != nil || installed != hash {
-			return errUnmanagedBinary
+		previous, installed, err := installedVersion(target)
+		if err != nil {
+			return err
 		}
 		// On Windows a running MCP child can prevent replacement. Keep the
 		// verified installation path even if updating the file fails.

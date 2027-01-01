@@ -5,6 +5,7 @@ const STORAGE_KEYS = {
   theme: "sjtu-mcp:theme",
   accent: "sjtu-mcp:accent",
   zoom: "sjtu-mcp:zoom",
+  autoUpdate: "sjtu-mcp:auto-update",
 };
 
 export const THEMES = [
@@ -35,6 +36,7 @@ export const state = {
     theme: "system",
     accent: "graphite",
     zoom: null,
+    autoUpdate: true,
   },
 
   serviceStates: {},
@@ -64,6 +66,7 @@ export const state = {
   doctorReport: null,
   updateInfo: null,
   checkingUpdate: false,
+  installingUpdate: false,
 };
 
 function readStorage(key, fallback) {
@@ -90,9 +93,15 @@ export function loadPreferences() {
 
   const zoom = Number(readStorage(STORAGE_KEYS.zoom, null));
   state.prefs.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : null;
+  state.prefs.autoUpdate = readStorage(STORAGE_KEYS.autoUpdate, "true") !== "false";
 
   applyTheme(state.prefs.theme, false);
   applyAccent(state.prefs.accent, false);
+}
+
+export function setAutoUpdate(enabled) {
+  state.prefs.autoUpdate = enabled;
+  writeStorage(STORAGE_KEYS.autoUpdate, enabled);
 }
 
 export function applyTheme(theme, persist = true) {

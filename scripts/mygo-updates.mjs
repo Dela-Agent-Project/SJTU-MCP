@@ -1,0 +1,116 @@
+// Keep the standalone executables used by the website, npm and stdio. Use
+// MyGo's release flags and signed archive format for the installed GUI.
+// See github.com/egoist/mygo v1.0.0-beta.19, cmd/mygo/updates.go and
+// internal/update/update.go. The latter is not an importable Go package.
+import { execFileSync } from "node:child_process";
+import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const app = "me.changyo.sjtumcp";
+const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
+const digest = (bytes) => createHash("sha256").update(bytes).digest();
+const executable = (target) => target.startsWith("windows-") ? "sjtu-mcp.exe" : "sjtu-mcp";
+
+export function buildArgs(version, target, base, publicKey) {
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(publicKey)) throw new Error("Invalid MyGo update public key");
+  const ldflags = [
+    "-s -w",
+    `-X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}`,
+    ...Object.entries({
+      production: "1",
+      packageName: "SJTU-MCP",
+      packageIdentifier: app,
+      packageVersion: version,
+      packageUpdateTarget: target,
+      packageUpdateKey: publicKey,
+      packageUpdateFeed: `${base}/update-${target}.json`,
+    }).map(([k, v]) => `-X github.com/egoist/mygo.${k}=${v}`),
+  ];
+  return ["-trimpath", "-tags=mygo_updates", `-ldflags=${ldflags.join(" ")}`];
+}
+
+export function updateKey(text, publicKey) {
+  // A MyGo key is base64(seed || public key). Check both halves against
+  // the key pinned in the executable before signing any release.
+  const raw = Buffer.from(text || "", "base64");
+  if (raw.length !== 64 || raw.subarray(32).toString("base64") !== publicKey) {
+    throw new Error("Missing or mismatched MYGO_UPDATER_PRIVATE_KEY");
+  }
+  const x = raw.subarray(32).toString("base64url");
+  const d = raw.subarray(0, 32).toString("base64url");
+  const key = createPrivateKey({ format: "jwk", key: { kty: "OKP", crv: "Ed25519", x, d } });
+  if (createPublicKey(key).export({ format: "jwk" }).x !== x) throw new Error("Invalid MyGo key pair");
+  return key;
+}
+
+export function packUpdate(binary, output, version, target, base, key) {
+  const name = executable(target);
+  const stage = mkdtempSync(join(tmpdir(), "sjtu-mcp-update-"));
+  const file = `sjtu-mcp-v${version}-${target}.update.tar.gz`;
+  const archive = join(output, file);
+  try {
+    const mac = target.startsWith("darwin-");
+    const directory = mac ? join(stage, "SJTU-MCP.app/Contents/MacOS") : stage;
+    mkdirSync(directory, { recursive: true });
+    if (mac) {
+      const plist = readFileSync("internal/core/Info.plist", "utf8").replaceAll("VERSION", version);
+      writeFileSync(join(directory, "../Info.plist"), plist);
+    }
+    const path = join(directory, name);
+    copyFileSync(binary, path);
+    chmodSync(path, 0o755);
+    // MyGo installs and rolls the receipt back alongside the executable.
+    writeFileSync(path + ".version", `v${version} ${digest(readFileSync(path)).toString("hex")}`);
+    const entries = mac ? ["SJTU-MCP.app"] : [name, name + ".version"];
+    // Release jobs run on Linux. An upload retry must not change the hash
+    // of an archive that has already been cached at its versioned URL.
+    const reproducible = process.platform === "linux"
+      ? ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"]
+      : [];
+    execFileSync("tar", [...reproducible, "-czf", archive, "-C", stage, ...entries]);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+  const bytes = readFileSync(archive);
+  const hash = digest(bytes);
+  const statement = `mygo-update-file-2\napp ${app}\nkind archive\ntarget ${target}\nversion ${version}\nfrom \nsha256 ${hash.toString("hex")}\n`;
+  const manifest = {
+    version, date: new Date().toISOString(), url: `${base}/${file}`, size: bytes.length,
+    signature: sign(null, hash, key).toString("base64"),
+    signature2: sign(null, Buffer.from(statement), key).toString("base64"),
+  };
+  writeFileSync(join(output, `update-${target}.json`), JSON.stringify(manifest, null, 2) + "\n");
+  return manifest;
+}
+
+if (import.meta.main) {
+  const [, , step, workspace] = process.argv;
+  const version = process.env.VERSION;
+  const base = `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
+  if (!["build", "sign"].includes(step) || !workspace || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ||
+      base !== "https://sjtumcp.changyo.me/download/sjtumcp") throw new Error("Invalid release settings");
+  const publicKey = readFileSync("scripts/mygo-update.pub", "utf8").trim();
+  const key = step === "sign" ? updateKey(process.env.MYGO_UPDATER_PRIVATE_KEY, publicKey) : null;
+  delete process.env.MYGO_UPDATER_PRIVATE_KEY;
+  const updates = join(workspace, "updates");
+  mkdirSync(key ? updates : "dist");
+  for (const target of targets) {
+    const [GOOS, GOARCH] = target.split("-");
+    const stage = join(workspace, target);
+    const name = executable(target);
+    const binary = join(stage, name);
+    if (key) {
+      packUpdate(binary, updates, version, target, base, key);
+      continue;
+    }
+    mkdirSync(stage);
+    execFileSync("go", ["build", ...buildArgs(version, target, base, publicKey), "-o", binary, "./cmd/sjtu-mcp"], {
+      env: { ...process.env, GOOS, GOARCH, CGO_ENABLED: "0" }, stdio: "inherit",
+    });
+    const asset = resolve("dist", `sjtu-mcp-v${version}-${target}`);
+    if (GOOS === "windows") copyFileSync(binary, asset + ".exe");
+    else execFileSync("tar", ["-czf", asset + ".tar.gz", "-C", stage, name]);
+  }
+}

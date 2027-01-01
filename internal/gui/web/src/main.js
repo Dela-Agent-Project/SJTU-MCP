@@ -7,7 +7,7 @@ import { mountHeader, setActiveNav, setHeaderScrolled, positionThumb } from "./c
 import { mountServices, refreshServices, closeOpenService } from "./views/services.js";
 import { mountAgents, loadAgents, setAgentsSnippet } from "./views/agents.js";
 import { mountDirectory, loadDirectory } from "./views/directory.js";
-import { mountSettings, renderSettings, loadDoctor } from "./views/settings.js";
+import { mountSettings, renderSettings, loadDoctor, checkUpdate } from "./views/settings.js";
 
 const TAB_ORDER = ["services", "agents", "directory", "settings"];
 
@@ -156,6 +156,7 @@ async function boot() {
     if (meta.installWarning) showStatus(meta.installWarning, "err");
     void refreshServices();
     void loadAgents();
+    if (meta.autoUpdate && state.prefs.autoUpdate) void checkUpdate(true);
   } catch (err) {
     showStatus(errText(err), "err");
   }

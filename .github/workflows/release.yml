@@ -76,29 +76,13 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Cross-compile release binaries
+      - name: Cross-compile release binaries with MyGo updates
+        run: node scripts/mygo-updates.mjs build "$RUNNER_TEMP"
+
+      - name: Sign the five MyGo archives
         env:
-          CGO_ENABLED: "0"
-        run: |
-          set -euo pipefail
-          mkdir dist
-          stage=$(mktemp -d)
-          LDFLAGS="-s -w -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${VERSION}"
-
-          # Windows amd64 (raw executable)
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" \
-            -o "dist/sjtu-mcp-${TAG}-windows-amd64.exe" ./cmd/sjtu-mcp
-
-          # macOS & Linux archives
-          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
-            os="${target%/*}"
-            arch="${target#*/}"
-            GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="$LDFLAGS" \
-              -o "${stage}/sjtu-mcp" ./cmd/sjtu-mcp
-            tar -czf "dist/sjtu-mcp-${TAG}-${os}-${arch}.tar.gz" -C "$stage" sjtu-mcp
-          done
-
-          ls -lh dist
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: node scripts/mygo-updates.mjs sign "$RUNNER_TEMP"
 
       - name: Generate checksums and manifest from the same files
         run: |
@@ -192,8 +176,15 @@ jobs:
           for f in dist/*.tar.gz; do
             put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
           done
-          # Only stable builds update the website and in-app updater. Publish the pointer last.
+          # Make every signed archive available before publishing any pointer.
+          # Keep the five user downloads separate from the update payloads.
           if [[ "$TAG" != *-* ]]; then
+            for f in "$RUNNER_TEMP"/updates/*.tar.gz; do
+              put_r2 "$f" "application/gzip" "public, max-age=31536000, immutable"
+            done
+            for f in "$RUNNER_TEMP"/updates/update-*.json; do
+              put_r2 "$f" "application/json; charset=utf-8" "public, max-age=60"
+            done
             put_r2 "dist/SHA256SUMS.txt" "text/plain; charset=utf-8" "public, max-age=60"
             put_r2 "dist/latest.json" "application/json; charset=utf-8" "public, max-age=60"
           fi

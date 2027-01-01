@@ -1,0 +1,103 @@
+// Exercise the published file format with MyGo itself, without access to a
+// production signing key, a real installation or the public download site.
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
+import { buildArgs, packUpdate, updateKey } from "./mygo-updates.mjs";
+
+const run = promisify(execFile);
+const home = mkdtempSync(join(tmpdir(), "sjtu-mcp-updates-"));
+const target = execFileSync("go", ["env", "GOOS", "GOARCH"], { encoding: "utf8" }).trim().split(/\s+/).join("-");
+const suffix = process.platform === "win32" ? ".exe" : "";
+const download = join(home, "SJTU MCP v1.0.0" + suffix);
+const installed = join(home, "bin", "sjtu-mcp" + suffix);
+const next = join(home, "release" + suffix);
+const env = { ...process.env, CGO_ENABLED: "0", SJTU_MCP_HOME: home, SJTU_MCP_LIVE_WEBVIEW: "0" };
+const { d, x } = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" });
+const publicKey = Buffer.from(x, "base64url").toString("base64");
+const raw = Buffer.concat([Buffer.from(d, "base64url"), Buffer.from(x, "base64url")]).toString("base64");
+const key = updateKey(raw, publicKey);
+assert.throws(() => updateKey(raw, "different key"));
+
+let scenario, manifest, archive;
+let downloads = 0;
+const server = createServer((req, res) => {
+  if (req.url === `/update-${target}.json`) {
+    const version = scenario === "old" ? "0.9.0" : scenario === "wrong-version" ? "1.0.2" : manifest.version;
+    res.end(JSON.stringify({ ...manifest, version }));
+  } else if (req.url === new URL(manifest.url).pathname) {
+    downloads++;
+    const body = Buffer.from(archive);
+    if (scenario === "tampered") body[0] ^= 1;
+    res.end(scenario === "truncated" ? body.subarray(0, 1000) : body);
+  } else {
+    res.writeHead(404).end();
+  }
+});
+
+try {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  execFileSync("go", ["test", "-c", ...buildArgs("1.0.0", target, base, publicKey), "-o", download, "./internal/gui"], { env, stdio: "inherit" });
+  execFileSync("go", ["build", ...buildArgs("1.0.1", target, base, publicKey), "-o", next, "./cmd/sjtu-mcp"], { env, stdio: "inherit" });
+  manifest = packUpdate(next, home, "1.0.1", target, base, key);
+  archive = readFileSync(join(home, basename(manifest.url)));
+  const exercise = async (step, root = home) => {
+    scenario = step;
+    const cmd = step === "download" ? download : join(root, "bin", basename(installed));
+    try {
+      await run(cmd, ["-test.run=^TestMyGoUpdate$", "-test.v"], {
+        env: { ...env, SJTU_MCP_HOME: root, SJTU_MCP_UPDATE_TEST: step, SJTU_MCP_LIVE_WEBVIEW: step === "window" ? "1" : "0" },
+        timeout: 30000, windowsHide: true,
+      });
+    } catch (err) {
+      console.error(err.stdout, err.stderr);
+      throw err;
+    }
+    console.log(`${target} MyGo ${step} passed`);
+  };
+  // Start with the old plain file layout even on macOS.
+  mkdirSync(join(home, "bin"));
+  writeFileSync(installed, "legacy");
+  writeFileSync(installed + ".version", "v0.9.0 " + createHash("sha256").update("legacy").digest("hex"));
+  await exercise("download");
+  const neighbour = join(home, "bin", "keep.txt");
+  writeFileSync(neighbour, "leave alone");
+  for (const step of ["old", "tampered", "truncated", "wrong-version", "success"]) await exercise(step);
+  assert.equal(downloads, 4);
+  // On macOS MyGo's helper installs the staged .app only after the test exits.
+  const hash = createHash("sha256").update(readFileSync(next)).digest("hex");
+  const receipt = `v1.0.1 ${hash}`;
+  function updated() {
+    if (!existsSync(installed)) return false;
+    const path = realpathSync(installed) + ".version";
+    return existsSync(path) && readFileSync(path, "utf8") === receipt;
+  }
+  for (let i = 0; i < 100 && !updated(); i++) await delay(100);
+  assert.ok(updated(), "receipt did not follow the executable");
+  const { stdout } = await run(installed, ["--version"], { env, windowsHide: true });
+  assert.equal(stdout.trim(), "1.0.1");
+  await exercise("download"); // Old launcher must keep the newer installation.
+  assert.ok(updated());
+  assert.equal(readFileSync(neighbour, "utf8"), "leave alone");
+  const config = await run(installed, ["config", "--json"], { env, windowsHide: true });
+  assert.equal(JSON.parse(config.stdout).mcpServers.sjtu.command, installed);
+  if (process.platform === "win32") {
+    const desktop = join(home, "desktop");
+    await exercise("download", desktop);
+    await exercise("window", desktop);
+    assert.equal(downloads, 5);
+    const result = await run(join(desktop, "bin", basename(installed)), ["--version"], { env: { ...env, SJTU_MCP_HOME: desktop }, windowsHide: true });
+    assert.equal(result.stdout.trim(), "1.0.1");
+  }
+  console.log(`${target} updated CLI and Agent path verified`);
+} finally {
+  server.close();
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+}

@@ -1,6 +1,6 @@
 // Settings view: appearance (theme + accent), native zoom, updates, links, and environment diagnostics.
 import { api } from "../api.js";
-import { state, THEMES, ACCENTS, applyTheme, applyAccent, applyZoom } from "../store.js";
+import { state, THEMES, ACCENTS, applyTheme, applyAccent, applyZoom, setAutoUpdate } from "../store.js";
 import { $, esc, errText, copyText } from "../utils/dom.js";
 import { ICONS } from "../utils/icons.js";
 import { showStatus } from "../components/status.js";
@@ -32,6 +32,37 @@ export function mountSettings() {
   });
   host.addEventListener("click", handleSettingsClick);
   renderSettings();
+}
+
+export async function checkUpdate(automatic = false) {
+  if (state.checkingUpdate || state.installingUpdate || state.updateInfo?.installed) return;
+  state.checkingUpdate = true;
+  state.updateInfo = null;
+  renderSettings();
+  try {
+    state.updateInfo = await api.checkUpdate();
+  } catch (err) {
+    if (!automatic) showStatus(errText(err), "err");
+  } finally {
+    state.checkingUpdate = false;
+    renderSettings();
+  }
+  if (automatic && state.prefs.autoUpdate && state.updateInfo?.canInstall) await installUpdate();
+}
+
+async function installUpdate() {
+  if (!state.updateInfo?.canInstall || state.installingUpdate) return;
+  state.installingUpdate = true;
+  renderSettings();
+  try {
+    state.updateInfo = await api.installUpdate();
+    if (state.updateInfo.installed) showStatus(state.updateInfo.message);
+  } catch (err) {
+    showStatus(errText(err), "err");
+  } finally {
+    state.installingUpdate = false;
+    renderSettings();
+  }
 }
 
 export async function loadDoctor() {
@@ -109,9 +140,23 @@ function renderGeneralTab(meta) {
   }).join("");
 
   const versionLine = meta ? `版本 ${meta.version} · ${meta.os}/${meta.arch}` : "版本信息加载中…";
-  const updateMsg = state.updateInfo?.message
-    ? `<div class="update-hint ${state.updateInfo.available ? "avail" : ""}">${esc(state.updateInfo.message)}</div>`
-    : "";
+  const update = state.updateInfo;
+  const updateMsg = state.installingUpdate ? `正在下载并安装 v${update.latestVersion}…` : update?.message;
+  let updateAction = "";
+  if (update?.installed) {
+    updateAction = '<button type="button" class="pill-btn primary" data-set-action="restart-updated">立即重启</button>';
+  } else if (state.installingUpdate) {
+    updateAction = `<button type="button" class="pill-btn btn-spin" disabled>${ICONS.refresh}<span>安装中…</span></button>`;
+  } else {
+    if (update?.canInstall) {
+      updateAction = `<button type="button" class="pill-btn primary" data-set-action="install-update">${ICONS.download}<span>安装新版</span></button>`;
+    } else if (update?.available && update.downloadUrl) {
+      updateAction = `<button type="button" class="pill-btn primary" data-set-action="open-download">${ICONS.download}<span>手动下载</span></button>`;
+    }
+    updateAction += `<button type="button" class="pill-btn ${state.checkingUpdate ? "btn-spin" : ""}" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
+      ${state.checkingUpdate ? `${ICONS.refresh}<span>检查中…</span>` : "<span>检查更新</span>"}
+    </button>`;
+  }
 
   const hasWebsite = Boolean(meta?.websiteUrl);
 
@@ -146,19 +191,21 @@ function renderGeneralTab(meta) {
         <div class="who">
           <div class="name">${esc(meta?.name || document.title)}</div>
           <div class="sub" id="about-version">${esc(versionLine)}</div>
-          ${updateMsg}
+          ${updateMsg ? `<div role="status" class="update-hint ${update?.available || update?.installed ? "avail" : ""}">${esc(updateMsg)}</div>` : ""}
         </div>
-        <div class="head-actions">
-          ${
-            state.updateInfo?.available && state.updateInfo?.downloadUrl
-              ? `<button type="button" class="pill-btn primary" data-set-action="open-download">${ICONS.download}<span>下载 v${esc(state.updateInfo.latestVersion)}</span></button>`
-              : ""
-          }
-          <button type="button" class="pill-btn ${state.checkingUpdate ? "btn-spin" : ""}" data-set-action="check-update" ${state.checkingUpdate ? "disabled" : ""}>
-            ${state.checkingUpdate ? `${ICONS.refresh}<span>检查中…</span>` : "<span>检查更新</span>"}
-          </button>
-        </div>
+        <div class="head-actions">${updateAction}</div>
       </div>
+
+      ${meta?.autoUpdate ? `
+        <div class="row pref-row">
+          <div class="who">
+            <div class="name">启动时自动更新</div>
+            <div class="sub">后台安装正式版，下次启动生效。</div>
+          </div>
+          <div class="choice-seg" role="group" aria-label="启动时自动更新">
+            ${[true, false].map((enabled) => `<button type="button" data-auto-update="${enabled}" aria-pressed="${state.prefs.autoUpdate === enabled}" class="${state.prefs.autoUpdate === enabled ? "on" : ""}" ${state.installingUpdate ? "disabled" : ""}>${enabled ? "开" : "关"}</button>`).join("")}
+          </div>
+        </div>` : ""}
 
       <div class="row pref-row link-row">
         <div class="who">
@@ -350,6 +397,13 @@ async function handleSettingsClick(e) {
     return;
   }
 
+  const auto = e.target.closest("[data-auto-update]");
+  if (auto) {
+    setAutoUpdate(auto.dataset.autoUpdate === "true");
+    renderSettings();
+    return;
+  }
+
   const actionBtn = e.target.closest("[data-set-action]");
   if (!actionBtn) return;
   const action = actionBtn.dataset.setAction;
@@ -357,16 +411,11 @@ async function handleSettingsClick(e) {
   if (action === "run-doctor") {
     void loadDoctor();
   } else if (action === "check-update") {
-    state.checkingUpdate = true;
-    renderSettings();
-    try {
-      state.updateInfo = await api.checkUpdate();
-    } catch (err) {
-      showStatus(errText(err), "err");
-    } finally {
-      state.checkingUpdate = false;
-      renderSettings();
-    }
+    void checkUpdate();
+  } else if (action === "install-update") {
+    void installUpdate();
+  } else if (action === "restart-updated") {
+    void api.restartUpdated().catch((err) => showStatus(errText(err), "err"));
   } else if (action === "open-download") {
     const dl = state.updateInfo?.downloadUrl;
     if (dl) void api.openExternal(dl).catch((err) => showStatus(errText(err), "err"));

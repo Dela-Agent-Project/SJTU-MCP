@@ -57,6 +57,10 @@ Windows 版保留控制台程序的启动方式，让终端能等待命令执行
 
 同一时间只有一个进程能更新本地副本。更新前核对版本和 SHA-256 摘要，保留较新版本和用户修改过的文件。旧版被占用时沿用已验证的安装路径。首次安装失败或发现其他同名文件时，程序会提示并临时使用当前可执行文件。
 
+正式版桌面端从下载目录或 npm 启动时，会把窗口交给校验过的本机副本。MyGo 以当前进程所在目录为更新目标，因此只允许在这个副本中安装更新。macOS 的安装目录内有一个 `SJTU-MCP.app`，`bin/sjtu-mcp` 是指向包内可执行文件的相对符号链接。旧版普通文件只有在安装记录与文件内容匹配时才会迁移，原有 Agent 命令路径保持不变。
+
+桌面页面加载后按本机偏好启动一次后台检查。`internal/gui/update.go` 通过 [MyGo Updater](https://github.com/egoist/mygo/blob/v1.0.0-beta.19/docs/updates.md) 检查并保留这次的更新对象。页面不能指定安装地址或路径。安装前重新取得安装目录的锁，核对版本记录。MyGo 校验并替换程序和对应的 `.version` 记录，保留上一版供首次启动失败时恢复。macOS 退出后由 MyGo 替换整个包。手动重启由用户触发，运行中的 MCP 进程不受打断。未配置更新的开发版和无法更新的安装仍可查 `latest.json` 并手动下载。
+
 ### 2. 原生临时 WebView 完成教务网登录
 
 教学信息服务网没有对个人开放的 OAuth 接口，需要完整走完 jAccount 网页认证并取得包含 `HttpOnly` 在内的受限域 Cookie。过去依赖外部 Playwright / Chrome 既重又脆弱；改成 MyGO 后，登录直接在系统自带的原生 WebView 中完成：
@@ -200,8 +204,11 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 - Linux 统一检查 Go 格式、依赖文件、模块完整性和工作流语法。
 - Linux、Windows 和 macOS 分别运行 `go test -count=1 -vet=all ./...`。其中 `TestBinaryCLIAndStdioMCP` 会关闭 CGO，编译本机程序并运行命令行和 MCP 测试。
 - Windows 还会设置 `SJTU_MCP_LIVE_WEBVIEW=1`，在常规测试之后用真实窗口验证页面加载、导航和缩放。
+- 三个平台均用 Node.js 24 运行 `node scripts/test-updates.mjs`。它在临时目录和本机回环地址上测试真实签名升级、拒绝异常包、保留新版与 Agent 路径。Windows 还会用隐藏窗口验证后台自动安装和偏好设置。测试使用一次性密钥。
 
-推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程生成五个目标平台的文件，并从同一批文件生成校验值和下载清单。只有正式版会更新官网和应用内检查更新使用的 `latest.json`。
+推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的检查记录。检查尚未完成时等待，只有成功才能打包。发布流程用同一批程序生成五份手动下载包、校验值、官网 `latest.json` 和五份独立的 MyGo 更新包。只有正式版会更新下载站的清单。先上传全部文件，再发布 `update-<系统>-<架构>.json` 和 `latest.json`，清单缓存 60 秒。
+
+[scripts/mygo-updates.mjs](../scripts/mygo-updates.mjs) 复用 MyGo 的 `mygo_updates` 编译参数和签名格式，以兼容单文件命令、npm 和已有下载地址。升级 MyGo 时，需用上述测试一起核对编译参数和签名格式。公钥固定在 `scripts/mygo-update.pub`，GitHub Actions 只在签名步骤读取 `MYGO_UPDATER_PRIVATE_KEY`。发布时核对密钥是否配对，缺失或不匹配就中止。**请单独备份私钥，禁止提交。** 已安装的程序只接受原密钥签名的包。丢失原密钥时用户需要手动安装带新公钥的版本。
 
 `scripts/pack-npm.mjs` 将同一批 Go 程序装进 `sjtu-mcp` 包，`scripts/sjtu-mcp.cjs` 按本机平台启动程序并转发参数和输入输出。发布前先在独立目录安装并核对版本。GitHub Release 完成后，独立任务通过 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/) 上传验证过的包。正式版使用 `latest`，预发布版使用 `next`。重试时若同一版本已存在，必须与待发布包的校验值一致。
 
