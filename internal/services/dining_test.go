@@ -157,6 +157,9 @@ func TestCompareDiningIndices(t *testing.T) {
 	if err != nil || len(p.Items) != 3 || p.WithIndex != 2 || len(p.Unavailable) != 1 || p.Unavailable[0].ID != 300 || checked != 1 || calls.Load() != 5 {
 		t.Fatal(p, text, err, checked, calls.Load())
 	}
+	if len(p.Lowest) != 1 || p.Lowest[0].CanteenID != 200 || p.Lowest[0].Index != 0 || p.Lowest[0].Area != "一楼" || !strings.Contains(text, "指数最低") {
+		t.Fatal(p.Lowest, text)
+	}
 	for i, id := range []int{700, 1000, 200} {
 		r := p.Items[i]
 		if r.Canteen.ID != id || r.CheckedAt != "2027-01-01T12:12:00+08:00" || r.Items[1].Index != nil {
@@ -168,6 +171,17 @@ func TestCompareDiningIndices(t *testing.T) {
 	}
 	if strings.Contains(text, "33.3") || strings.Contains(text, "secret") || !strings.Contains(text, "读取失败") || strings.Index(text, "[700]") > strings.Index(text, "[200]") {
 		t.Fatal(text)
+	}
+}
+
+func TestLowestDiningAreasKeepsTies(t *testing.T) {
+	rows := []*DiningResult{
+		{Canteen: Canteen{ID: 1}, Items: []DiningArea{{Index: new(21.0)}, {Name: "一楼", Index: new(8.0)}}},
+		{Canteen: Canteen{ID: 2}, Items: []DiningArea{{}, {Name: "二楼", Index: new(8.0)}, {Index: new(12.0)}}},
+	}
+	got := lowestDiningAreas(rows)
+	if len(got) != 2 || got[0].Area != "一楼" || got[1].Area != "二楼" {
+		t.Fatal(got)
 	}
 }
 

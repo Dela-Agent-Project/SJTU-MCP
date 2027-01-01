@@ -376,6 +376,7 @@ sjtu-mcp dining list --campus 闵行 --query 二餐
 sjtu-mcp dining guide --campus 闵行 --query 面馆   # 查后勤原文，留意指南发布日期
 sjtu-mcp dining guide --query "二餐 二楼 陈香贵"  # 单独写二楼、2楼或 2F 可限定楼层
 sjtu-mcp dining index --id 200        # 查看分区和供餐餐次，指数不能推算空座
+# 至少两家有当前指数时，另列所选餐厅中指数最低的分区，保留并列及统计时间。
 sjtu-mcp dining compare --ids 200,700 # 比较闵行二餐与七餐，缺数据不等于零
 sjtu-mcp sports types --campus 徐汇    # 查平台项目名称
 sjtu-mcp sports list --campus 徐汇 --sport 羽毛球
