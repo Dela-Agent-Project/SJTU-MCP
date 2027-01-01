@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	docURL     = "/files/43/download?download_frd=1&verifier=secret-marker"
-	storageURL = "https://s3.jcloud.sjtu.edu.cn/course/file?X-Amz-Expires=3600&X-Amz-Signature=secret-marker"
-	docPath    = "/api/v1/courses/8/files/43"
-	pdfSample  = "%PDF-1.7\nsample\n%%EOF"
+	docURL        = "/files/43/download?download_frd=1&verifier=secret-marker"
+	storageURL    = "https://s3.jcloud.sjtu.edu.cn/course/file?X-Amz-Expires=3600&X-Amz-Signature=secret-marker"
+	docPath       = "/api/v1/courses/8/files/43"
+	assignmentURL = canvasOrigin + "/api/v1/courses/8/assignments?assignment_ids%5B%5D=6&override_assignment_dates=true"
+	pdfSample     = "%PDF-1.7\nsample\n%%EOF"
 )
 
 func canvasDocMeta(name string, n int) string {
@@ -44,7 +45,7 @@ func canvasDownloadClient(t *testing.T, handler rtFunc) *Client {
 			t.Fatal("unexpected header or method")
 		}
 		switch r.URL.String() {
-		case canvasOrigin + docPath, canvasOrigin + docURL:
+		case canvasOrigin + docPath, canvasOrigin + docURL, assignmentURL:
 			if r.Header.Get("Authorization") != "Bearer fixture-canvas" {
 				t.Fatal("missing token")
 			}
@@ -124,6 +125,66 @@ func TestDownloadCanvasDocuments(t *testing.T) {
 	}
 }
 
+func TestCanvasAssignmentDownloadRechecksLink(t *testing.T) {
+	const linked = `[{"id":6,"course_id":8,"name":"作业","published":true,"locked_for_user":true,
+		"lock_info":{"can_view":true},"description":"<a href='/courses/8/files/43?wrap=1'>题目</a>"}]`
+	meta := strings.Replace(canvasDocMeta("doc.pdf", len(pdfSample)), `"hidden_for_user":false`, `"hidden_for_user":true`, 1)
+	for _, tc := range []struct {
+		name, assignment, file string
+		calls                  int
+		wantErr                core.FailureCode
+	}{
+		{"linked hidden file", linked, meta, 4, ""},
+		{"unreadable", strings.Replace(linked, `"can_view":true`, `"can_view":false`, 1), meta, 1, core.ErrDenied},
+		{"unpublished", strings.Replace(linked, `"published":true`, `"published":false`, 1), meta, 1, core.ErrDenied},
+		{"wrong assignment", strings.Replace(linked, `"id":6`, `"id":7`, 1), meta, 1, core.ErrResponse},
+		{"other course", strings.Replace(linked, "/courses/8/", "/courses/9/", 1), meta, 1, core.ErrDenied},
+		{"replaced link", strings.Replace(linked, "/files/43", "/files/44", 1), meta, 1, core.ErrDenied},
+		{"hidden link", strings.Replace(linked, "<a ", "<a style='display:none' ", 1), meta, 1, core.ErrDenied},
+		{"locked file", linked, strings.Replace(meta, `"locked_for_user":false`, `"locked_for_user":true`, 1), 2, core.ErrDenied},
+		{"missing visibility", linked, strings.Replace(meta, "hidden_for_user", "hidden", 1), 2, core.ErrResponse},
+		{"wrong file", linked, strings.Replace(meta, `"id":43`, `"id":44`, 1), 2, core.ErrResponse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			c := canvasDownloadClient(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				switch r.URL.String() {
+				case assignmentURL:
+					return jsonResp(200, tc.assignment), nil
+				case canvasOrigin + docPath:
+					return jsonResp(200, tc.file), nil
+				case canvasOrigin + docURL:
+					resp := jsonResp(302, "")
+					resp.Header.Set("Location", storageURL)
+					return resp, nil
+				default:
+					resp := jsonResp(200, pdfSample)
+					resp.ContentLength = int64(len(pdfSample))
+					return resp, nil
+				}
+			})
+			q := CanvasDownloadQuery{Course: 8, Assignment: new(6), File: 43, ConfirmSave: true}
+			out, text, err := c.DownloadCanvasFile(t.Context(), q)
+			if calls != tc.calls || strings.Contains(text, "secret-marker") {
+				t.Fatal(calls, text, err)
+			}
+			if tc.wantErr != "" {
+				if !core.IsFailureCode(err, tc.wantErr) || out != nil || text != "" {
+					t.Fatal(out, text, err)
+				}
+				return
+			}
+			if err != nil || out == nil || out.File != 43 {
+				t.Fatal(out, err)
+			}
+			if data, err := os.ReadFile(out.Path); err != nil || string(data) != pdfSample {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestCanvasDownloadScope(t *testing.T) {
 	q := CanvasDownloadQuery{Course: 8, File: 43}
 	if got := canvasDownloadURL(canvasOrigin+"/courses/8"+docURL, q); got != canvasOrigin+"/courses/8"+docURL {
@@ -135,8 +196,11 @@ func TestCanvasDownloadScope(t *testing.T) {
 		}
 	}
 	c := canvasDownloadClient(t, func(*http.Request) (*http.Response, error) { t.Fatal("unconfirmed network request"); return nil, nil })
-	if out, text, err := c.DownloadCanvasFile(t.Context(), q); out != nil || text != "" || !core.IsFailureCode(err, core.ErrUsage) {
-		t.Fatal("missing confirmation accepted")
+	for _, assignment := range []*int{nil, new(6)} {
+		q.Assignment = assignment
+		if out, text, err := c.DownloadCanvasFile(t.Context(), q); out != nil || text != "" || !core.IsFailureCode(err, core.ErrUsage) {
+			t.Fatal("missing confirmation accepted")
+		}
 	}
 }
 

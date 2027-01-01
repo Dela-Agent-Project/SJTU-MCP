@@ -971,7 +971,7 @@ func serviceHelpText(svcName string) string {
   canvas assignments --course <值> [--query <值>] [--page <值>] [--limit <值>]
     查询课程作业与提交状态
   canvas assignment --course 编号 --assignment 作业编号
-    查看单份作业的提交方式、格式、日期、要求和评分标准，不读提交内容
+    查看可读作业的提交方式、日期、要求、评分标准和说明中的文件编号，不读提交内容
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -986,8 +986,9 @@ func serviceHelpText(svcName string) string {
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
     查课程文件链接，指定目录时只列直接包含的文件
-  canvas download --course 编号 --file 文件编号 --confirm-save
-    将 files 列出的一份课件明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
+  canvas download --course 编号 --file 文件编号 [--assignment 作业编号] --confirm-save
+    课件编号来自 files。下载作业说明中的附件时，使用 assignment 返回的文件编号并加 --assignment 复核链接。
+    文件将明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
     支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
@@ -1616,7 +1617,7 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], data, text)
 	case "canvas download":
-		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true}, map[string]bool{"json": true, "confirm-save": true})
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "file": true, "assignment": true}, map[string]bool{"json": true, "confirm-save": true})
 		if err != nil || len(pf.positionals) > 0 {
 			return core.NewFailure(core.ErrUsage)
 		}
@@ -1628,7 +1629,15 @@ func runServiceSubcommand(ctx context.Context, svc *services.Client, args []stri
 		if err != nil {
 			return err
 		}
-		data, text, err := svc.DownloadCanvasFile(ctx, services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]})
+		q := services.CanvasDownloadQuery{Course: course, File: file, ConfirmSave: pf.bools["confirm-save"]}
+		if value, ok := pf.values["assignment"]; ok {
+			id, err := parsePosInt(value)
+			if err != nil {
+				return err
+			}
+			q.Assignment = &id
+		}
+		data, text, err := svc.DownloadCanvasFile(ctx, q)
 		if err != nil {
 			return err
 		}

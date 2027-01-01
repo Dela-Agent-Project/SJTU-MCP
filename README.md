@@ -75,6 +75,10 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“这份作业交什么格式，什么时候关闭”先用 `list_canvas_assignments` 找到作业编号，再用 `get_canvas_assignment_requirements` 查询。它会把作业要求和评分标准的文字返回给客户端，不读取你的答案或成绩。只有 Canvas 自带的在线提交方式才列作业次数设置。个人剩余次数、测验和外部工具的限制、图片和附件请在原页核对。
 
+作业关闭后，如果 Canvas 仍允许你查看说明，`get_canvas_assignment_requirements` 会返回要求并标注 `locked=true`。能查看说明不代表还能提交。找附件时看 `linkedFiles`，它按出现顺序列出说明中直接链接的前 30 个本课程文件，链接文字可能与文件名不同。
+
+老师可以设置文件仅通过链接访问，所以有些附件在 `list_canvas_files` 中查不到。确认保存后，调用 `download_canvas_file` 时把 `courseId`、`assignmentId` 和所选 `linkedFiles` 条目的 `id` 分别传给 `course`、`assignment` 和 `file`。程序会重新核对作业说明中的链接和文件本身的权限。链接已撤下或文件被锁定时会停止下载。
+
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
 只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
@@ -88,7 +92,7 @@ SJTU-MCP 提供 108 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
-保存指定课件前，先核对课程、文件名与编号。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
+保存指定课件前，先核对课程、文件编号和文件名或作业中的链接文字。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
 
 用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
@@ -384,7 +388,8 @@ sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接
 sjtu-mcp canvas groups --course 123   # 分组权重和舍弃规则，不推算总评
 sjtu-mcp canvas assignments --course 123   # 作业编号、要求摘要和提交状态
-sjtu-mcp canvas assignment --course 123 --assignment 456  # 提交格式、时间和评分标准
+sjtu-mcp canvas assignment --course 123 --assignment 456 --json  # 查看要求、评分标准和 linkedFiles
+sjtu-mcp canvas download --course 123 --assignment 456 --file 789 --confirm-save  # 确认后保存该作业链接的文件
 sjtu-mcp canvas grades --course 123 --query 期中  # 仅查本人已公布作业评分
 sjtu-mcp canvas summary               # 按状态统计，不列出作业名和分数。可加 --course 123
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业

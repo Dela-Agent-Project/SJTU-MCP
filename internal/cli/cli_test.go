@@ -61,6 +61,16 @@ func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
 	}
 }
 
+func TestCanvasDownloadCLIRequiresLogin(t *testing.T) {
+	svc := services.NewClient(&core.Store{HomeDir: t.TempDir()})
+	for _, extra := range [][]string{nil, {"--assignment", "6"}} {
+		args := append([]string{"canvas", "download", "--course", "8", "--file", "43", "--confirm-save"}, extra...)
+		if code, out, stderr := runTestCLI(t, svc, args...); code != 1 || !strings.Contains(out+stderr, "login canvas") {
+			t.Fatal(code, out, stderr)
+		}
+	}
+}
+
 func TestCLISearchHelpVersionConfigAndStatus(t *testing.T) {
 	store := &core.Store{HomeDir: t.TempDir()}
 	svc := services.NewClient(store)
@@ -203,6 +213,8 @@ func TestCLIRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"canvas", "folders", "--course", "2", "--folder", "0"},
 		{"canvas", "files", "--course", "2", "--folder", "secret-marker"},
 		{"canvas", "download", "--course", "2", "--file", "5"},
+		{"canvas", "download", "--course", "2", "--file", "5", "--assignment", "0", "--confirm-save"},
+		{"canvas", "download", "--course", "2", "--file", "5", "--assignment", "3"},
 		{"canvas", "download", "--course", "2", "--file", "0", "--confirm-save"},
 		{"canvas", "download", "--file", "5", "--confirm-save"},
 		{"canvas", "download", "--course", "2", "--file", "5", "--confirm-save", "--url", "secret-marker"},
