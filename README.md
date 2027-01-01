@@ -29,7 +29,7 @@
 | **教务系统** `teaching` | 本科生和研究生按各自平台查课表和考试，教师查本人本科授课课表。三种身份均可查空档、导出课表日历。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
-| **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
+| **水源社区** `shuiyuan` | 按分类或标签查主题、搜索与分页读帖、查本人书签和通知 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
 | **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
@@ -134,7 +134,9 @@
 <details>
 <summary>水源社区的主题与回复</summary>
 
-使用非官方客户端前，先按[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)取得书面许可。用 `list_shuiyuan_categories` 查看当前账号能访问的分类，`list_shuiyuan_topics` 可按分类列出最新主题。按关键词找帖用 `search_shuiyuan_topics`，需要正文和回复时再将主题编号传给 `read_shuiyuan_topic` 分页阅读。
+使用非官方客户端前，先按[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)取得书面许可。用 `list_shuiyuan_categories` 查看当前账号能访问的分类，用 `list_shuiyuan_tags` 查标签与话题数。`list_shuiyuan_topics` 可按分类编号或标签原名筛选最新主题，二者互斥。按关键词找帖用 `search_shuiyuan_topics`，需要正文和回复时再将主题编号传给 `read_shuiyuan_topic` 分页阅读。
+
+`list_shuiyuan_bookmarks` 分页列出本人的主题书签、备注和提醒时间。`list_shuiyuan_notifications` 只查最近一页通知，略去私信、聊天和未知类型，使用静默请求，不标记已读。传 `unreadOnly=true` 会在这一页中筛选未读通知，结果为空时仍可能有更早的未读通知。
 
 </details>
 
@@ -472,6 +474,10 @@ sjtu-mcp jcourse reviews --course 123 --rating 4 --order-by like_count
 sjtu-mcp jcourse feed --query 小组项目 --order-by created_at
 sjtu-mcp jcourse review --id 456       # 用点评编号阅读较长的正文
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
+sjtu-mcp shuiyuan tags --query 经验
+sjtu-mcp shuiyuan topics --tag 经验分享
+sjtu-mcp shuiyuan bookmarks --page 1
+sjtu-mcp shuiyuan notifications --unread
 sjtu-mcp activity types
 sjtu-mcp activity list --type 1 --available
 sjtu-mcp activity detail --id 123
