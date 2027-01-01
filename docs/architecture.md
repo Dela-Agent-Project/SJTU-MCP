@@ -216,7 +216,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 `internal/services/tool_catalog.go` 复用桌面端已有的分类、服务标识和工具说明。`tools` 离线列出目录，`config --services` 仅打印含启动参数的配置。`public` 包含公开服务和校园网址。账号服务单独选择，`teaching` 与公开的 `jwc` 各自独立。
 
-桌面「接入 Agent」默认选中「仅账号」，用 `AccountServices()` 提供的全部账号服务标识生成 `--services` 参数，与当前登录状态无关。选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。已有同名但启动参数不同的配置会保留并提示新范围未生效。
+桌面「接入 Agent」默认选中「仅账号」，用 `AccountServices()` 提供的全部账号服务标识生成 `--services` 参数，与当前登录状态无关。选择仅保留在窗口内。预览和复制使用同一段 JSON。点击写入时，后端重新校验预览中的服务列表，命令行与桌面共用 `ScopedServerCommand`。只有明确选择全部才写入无筛选参数的启动命令。自选为空、标识无效或本机更新未完成时不能生成限定范围的配置。
 
 `mcp --services` 在启动时校验服务列表并得到允许的工具名。只有命中的工具才传给[官方 Go SDK 的 AddTool](https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp#AddTool)，其余工具在该进程内既不会出现在列表里，也不能按名字调用。未传范围时保留原行为。该参数不改变钥匙串权限、命令行能力或其他进程。
 
@@ -224,7 +224,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 
 桌面预览、客户端导入和 `sjtu-mcp config` 共用 `Store.ServerCommand()`，默认返回安装后的绝对路径和参数 `["mcp"]`。Agent 启动服务时无需查找 PATH，移动或删除下载文件也不会影响调用。
 
-导入器只修改用户勾选的客户端配置，支持 JSON、JSONC、TOML 和 YAML。已有的同名 `sjtu` 条目会保留。
+导入器只修改用户勾选的客户端配置，支持 JSON、JSONC、TOML 和 YAML。已有的 `sjtu` 使用相同程序且参数是 `mcp` 或 `mcp --services <有效列表>` 时，可更新工具范围。写入前重新解析并校验其他配置不变。程序路径不同、额外启动参数或无法识别的同名条目会保留。
 
 ### 7. 自动检查与发布
 

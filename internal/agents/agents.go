@@ -17,10 +17,12 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 	"github.com/tailscale/hujson"
 	"gopkg.in/yaml.v3"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 )
 
 // Target describes one supported AI Agent client configuration location.
@@ -200,6 +202,34 @@ func parseJSONObjectNoDup(raw []byte, keys []string) (map[string]any, *hujson.Va
 	return parsed, &v, nil
 }
 
+// Only the two launch forms emitted by ServerCommand and ScopedServerCommand
+// are eligible for a scope change. Never drop custom flags.
+func scopeArgs(args []any) bool {
+	if len(args) == 1 {
+		return args[0] == "mcp"
+	}
+	if len(args) != 3 || args[0] != "mcp" || args[1] != "--services" {
+		return false
+	}
+	scope, ok := args[2].(string)
+	if !ok {
+		return false
+	}
+	_, err := services.SelectServices(&scope)
+	return err == nil
+}
+
+func yamlField(node *yaml.Node, key string) *yaml.Node {
+	if node != nil && node.Kind == yaml.MappingNode {
+		for i := 0; i < len(node.Content); i += 2 {
+			if node.Content[i].Value == key {
+				return node.Content[i+1]
+			}
+		}
+	}
+	return nil
+}
+
 func editHarnessYAML(original *string, spec core.ServerSpec) (string, *string, error) {
 	args := slices.Clone(spec.Args)
 	if args == nil {
@@ -235,7 +265,8 @@ func editHarnessYAML(original *string, spec core.ServerSpec) (string, *string, e
 	if err := doc.Decode(&before); err != nil {
 		return "", nil, err
 	}
-	for _, row := range before {
+	result := "已导入"
+	for i, row := range before {
 		m, ok := row.(map[string]any)
 		if !ok {
 			return "", nil, errors.New("invalid row")
@@ -244,17 +275,45 @@ func editHarnessYAML(original *string, spec core.ServerSpec) (string, *string, e
 		if ins, ok := m["insert"].([]any); ok {
 			candidates = append(candidates, ins...)
 		}
-		for _, entry := range candidates {
+		for j, entry := range candidates {
 			em, ok := entry.(map[string]any)
 			if !ok {
 				return "", nil, errors.New("invalid entry")
 			}
 			cfg, _ := em["config"].(map[string]any)
 			if em["id"] == "mcp-sjtu" || (cfg != nil && cfg["serverName"] == "sjtu") {
+				if result == "已更新" {
+					return "", nil, errors.New("duplicate sjtu entry")
+				}
 				if em["name"] == "@deepseek-ai/dsh-mcp-client" && reflect.DeepEqual(cfg, wantCfg) {
 					return "已存在", nil, nil
 				}
-				return "同名，已保留", nil, nil
+				old, _ := cfg["args"].([]any)
+				if em["id"] != "mcp-sjtu" || em["name"] != "@deepseek-ai/dsh-mcp-client" ||
+					cfg["serverName"] != "sjtu" || cfg["transport"] != "stdio" ||
+					cfg["command"] != spec.Command || cfg["url"] != nil || !scopeArgs(old) || !scopeArgs(toAnySlice(args)) {
+					return "同名，已保留", nil, nil
+				}
+				if reflect.DeepEqual(old, wantCfg["args"]) {
+					return "已存在", nil, nil
+				}
+				node := seq.Content[i]
+				if j > 0 {
+					insert := yamlField(node, "insert")
+					if insert == nil || insert.Kind != yaml.SequenceNode || j > len(insert.Content) {
+						return "同名，已保留", nil, nil
+					}
+					node = insert.Content[j-1]
+				}
+				field := yamlField(yamlField(node, "config"), "args")
+				if field == nil || field.Kind != yaml.SequenceNode || field.Anchor != "" {
+					return "同名，已保留", nil, nil
+				}
+				if err := field.Encode(args); err != nil {
+					return "", nil, err
+				}
+				cfg["args"] = wantCfg["args"]
+				result = "已更新"
 			}
 		}
 	}
@@ -268,12 +327,14 @@ func editHarnessYAML(original *string, spec core.ServerSpec) (string, *string, e
 			},
 		},
 	}
-	var patchNode yaml.Node
-	if err := patchNode.Encode(patchObj); err != nil {
-		return "", nil, err
+	if result == "已导入" {
+		var patchNode yaml.Node
+		if err := patchNode.Encode(patchObj); err != nil {
+			return "", nil, err
+		}
+		seq.Style = 0
+		seq.Content = append(seq.Content, &patchNode)
 	}
-	seq.Style = 0
-	seq.Content = append(seq.Content, &patchNode)
 
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -298,10 +359,13 @@ func editHarnessYAML(original *string, spec core.ServerSpec) (string, *string, e
 	if err := yaml.Unmarshal([]byte(next), &after); err != nil {
 		return "", nil, err
 	}
-	if !reflect.DeepEqual(after, append(before, patchObj)) {
+	if result == "已导入" {
+		before = append(before, patchObj)
+	}
+	if !reflect.DeepEqual(after, before) {
 		return "", nil, errors.New("semantic mismatch")
 	}
-	return "已导入", &next, nil
+	return result, &next, nil
 }
 
 func toAnySlice(s []string) []any {
@@ -310,6 +374,108 @@ func toAnySlice(s []string) []any {
 		out[i] = v
 	}
 	return out
+}
+
+// Find only the args array in the Codex table we write. Re-encoding the
+// entire TOML document would remove comments and unrelated formatting.
+func codexArgs(text string) (int, int, bool) {
+	var p unstable.Parser
+	p.Reset([]byte(text))
+	inServer := false
+	for p.NextExpression() {
+		expr := p.Expression()
+		switch expr.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			keys := expr.Key()
+			inServer = expr.Kind == unstable.Table && keys.Next() && string(keys.Node().Data) == "mcp_servers" &&
+				keys.Next() && string(keys.Node().Data) == "sjtu" && !keys.Next()
+		case unstable.KeyValue:
+			keys := expr.Key()
+			if !inServer || !keys.Next() || string(keys.Node().Data) != "args" || keys.Next() || expr.Value().Kind != unstable.Array {
+				continue
+			}
+			raw := p.Raw(expr.Raw)
+			start := bytes.IndexByte(raw, '[')
+			if start < 0 || bytes.Contains(raw, []byte("#")) {
+				break
+			}
+			return int(expr.Raw.Offset) + start, int(expr.Raw.Offset) + len(raw), true
+		}
+	}
+	return 0, 0, false
+}
+
+func updateScope(target Target, spec core.ServerSpec, text string, root, servers map[string]any, keys []string, doc *hujson.Value) (string, *string, error) {
+	existing, ok := servers["sjtu"].(map[string]any)
+	if !ok {
+		return "同名，已保留", nil, nil
+	}
+	server := serverObjectFor(target, spec)
+	if reflect.DeepEqual(existing["command"], normalizeJSON(server["command"])) &&
+		reflect.DeepEqual(existing["args"], normalizeJSON(server["args"])) {
+		return "已存在", nil, nil
+	}
+	field := "args"
+	old, _ := existing[field].([]any)
+	sameCommand := existing["command"] == spec.Command
+	if target.Name == "OpenCode" {
+		field = "command"
+		cmd, _ := existing[field].([]any)
+		sameCommand = len(cmd) > 0 && cmd[0] == spec.Command && existing["type"] == "local" && existing["args"] == nil
+		if sameCommand {
+			old = cmd[1:]
+		}
+	}
+	if !sameCommand || spec.Command == "" || existing["url"] != nil || !scopeArgs(old) || !scopeArgs(toAnySlice(spec.Args)) {
+		return "同名，已保留", nil, nil
+	}
+	if kind, ok := existing["type"]; ok && kind != "stdio" && kind != "local" {
+		return "同名，已保留", nil, nil
+	}
+
+	var start, end int
+	if doc == nil {
+		start, end, ok = codexArgs(text)
+		if !ok {
+			return "同名，已保留", nil, nil
+		}
+	} else {
+		path := "/" + strings.Join(keys, "/")
+		// hujson.Find resolves the first match, encoding/json keeps the last.
+		// Reject ambiguous paths before selecting any bytes to replace.
+		if len(doc.Find(path).Value.(*hujson.Object).Members) != len(servers) {
+			return "", nil, errors.New("duplicate server name")
+		}
+		entry := doc.Find(path + "/sjtu")
+		if len(entry.Value.(*hujson.Object).Members) != len(existing) {
+			return "", nil, errors.New("duplicate server field")
+		}
+		value := entry.Find("/" + field)
+		if value == nil {
+			return "", nil, errors.New("missing args")
+		}
+		start, end = value.StartOffset, value.EndOffset
+		if strings.Contains(text[start:end], "//") || strings.Contains(text[start:end], "/*") {
+			// Do not erase comments embedded in a custom argument list.
+			return "同名，已保留", nil, nil
+		}
+	}
+	args, err := json.Marshal(server[field])
+	if err != nil {
+		return "", nil, err
+	}
+	next := text[:start] + string(args) + text[end:]
+	var after map[string]any
+	if doc == nil {
+		err = toml.Unmarshal([]byte(next), &after)
+	} else {
+		after, _, err = parseJSONObjectNoDup([]byte(next), keys)
+	}
+	existing[field] = normalizeJSON(server[field])
+	if err != nil || !reflect.DeepEqual(root, after) {
+		return "", nil, errors.New("scope update mismatch")
+	}
+	return "已更新", &next, nil
 }
 
 func editConfig(target Target, original *string, spec core.ServerSpec) (string, *string, error) {
@@ -328,7 +494,6 @@ func editConfig(target Target, original *string, spec core.ServerSpec) (string, 
 	default:
 		keys = []string{"mcpServers"}
 	}
-	server := serverObjectFor(target, spec)
 	text := "{}\n"
 	if isTOML {
 		text = ""
@@ -387,16 +552,11 @@ func editConfig(target Target, original *string, spec core.ServerSpec) (string, 
 		}
 	}
 
-	if existing, ok := servers["sjtu"]; ok {
-		em, ok := existing.(map[string]any)
-		same := ok && reflect.DeepEqual(em["command"], normalizeJSON(server["command"])) &&
-			reflect.DeepEqual(em["args"], normalizeJSON(server["args"]))
-		if same {
-			return "已存在", nil, nil
-		}
-		return "同名，已保留", nil, nil
+	if _, ok := servers["sjtu"]; ok {
+		return updateScope(target, spec, text, root, servers, keys, huVal)
 	}
 
+	server := serverObjectFor(target, spec)
 	eol := "\n"
 	if strings.Contains(text, "\r\n") {
 		eol = "\r\n"
@@ -598,6 +758,9 @@ func ImportServer(target Target, spec core.ServerSpec) string {
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "未写入，请检查权限或占用"
+	}
+	if bytes.HasPrefix(originalBytes, []byte{0xEF, 0xBB, 0xBF}) {
+		*next = "\uFEFF" + *next
 	}
 	_, wErr := f.WriteString(*next)
 	cErr := f.Close()

@@ -103,6 +103,61 @@ func TestImportAllClientsIdempotently(t *testing.T) {
 	}
 }
 
+func TestUpdateServiceScope(t *testing.T) {
+	for _, target := range DiscoverTargets(t.TempDir(), func(string) string { return "" }) {
+		t.Run(target.Name, func(t *testing.T) {
+			spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp", "--services", "share"}}
+			if got := ImportServer(target, spec); got != "已导入" {
+				t.Fatal(got)
+			}
+			for _, scope := range []string{"guides", "", "public", "teaching,canvas"} {
+				spec.Args = []string{"mcp"}
+				if scope != "" {
+					spec.Args = append(spec.Args, "--services", scope)
+				}
+				if got := ImportServer(target, spec); got != "已更新" {
+					t.Fatalf("scope %q: %s", scope, got)
+				}
+				if got := ImportServer(target, spec); got != "已存在" {
+					t.Fatalf("repeat scope %q: %s", scope, got)
+				}
+			}
+		})
+	}
+}
+
+func TestDelaScopeUpdatePreservesOtherSettings(t *testing.T) {
+	target := Target{Name: "Dela", File: filepath.Join(t.TempDir(), ".dela", "mcp.json")}
+	before := "\uFEFF{\r\n  // keep\r\n  \"mcpServers\": {" +
+		`"other":{"command":"other","args":["mcp","--services","share"]},` +
+		`"sjtu":{"args":["mcp","--services","share"],"command":"sjtu-mcp","disabled":true}}` + "\r\n}\r\n"
+	saveFile(t, target.File, before)
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp", "--services", "guides"}}
+	if got := ImportServer(target, spec); got != "已更新" {
+		t.Fatal(got)
+	}
+	want := strings.Replace(before, `"share"],"command"`, `"guides"],"command"`, 1)
+	if after, err := os.ReadFile(target.File); err != nil || string(after) != want {
+		t.Fatalf("unexpected config after update: %s %v", after, err)
+	}
+}
+
+func TestCodexScopeOnlyChangesTargetArray(t *testing.T) {
+	target := Target{Name: "Codex", File: filepath.Join(t.TempDir(), "config.toml")}
+	before := "# keep\r\n[mcp_servers.other]\r\nargs = [\"mcp\"]\r\n" +
+		"[mcp_servers.sjtu]\r\ncommand = 'sjtu-mcp'\r\nargs = [ 'mcp' ] # keep\r\n" +
+		"enabled = false\r\n[mcp_servers.sjtu.env]\r\nEXAMPLE = 'untouched'\r\n"
+	saveFile(t, target.File, before)
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp", "--services", "public"}}
+	if got := ImportServer(target, spec); got != "已更新" {
+		t.Fatal(got)
+	}
+	want := strings.Replace(before, "[ 'mcp' ]", `["mcp","--services","public"]`, 1)
+	if after, err := os.ReadFile(target.File); err != nil || string(after) != want {
+		t.Fatalf("unexpected TOML: %s %v", after, err)
+	}
+}
+
 func TestTraeProfilesAreIndependent(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -271,6 +326,13 @@ func TestImportNeverOverwritesConflictsOrMalformedConfigs(t *testing.T) {
 		{"Trae CN", `{"mcpServers":{}, "mcpServers":{}}`, "格式不兼容，已跳过"},
 		{"ZCode", `{"mcp":{"servers":[]}}`, "格式不兼容，已跳过"},
 		{"Dela", `{"mcpServers":{}, "mcpServers":{}}`, "格式不兼容，已跳过"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"other","args":["mcp","--services","share"]}}}`, "同名，已保留"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"sjtu-mcp","args":["mcp","--custom","share"]}}}`, "同名，已保留"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"sjtu-mcp","args":["mcp","--services","unknown"]}}}`, "同名，已保留"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"sjtu-mcp","args":["mcp","--services","share","--custom"]}}}`, "同名，已保留"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"sjtu-mcp","args":["mcp","--services","share"],"url":"https://example.org"}}}`, "同名，已保留"},
+		{"Dela", `{"mcpServers":{"sjtu":{"command":"other","command":"sjtu-mcp","args":["mcp","--services","share"]}}}`, "格式不兼容，已跳过"},
+		{"Dela", `{"mcpServers":{"sjtu":{},"sjtu":{"command":"sjtu-mcp","args":["mcp","--services","share"]}}}`, "格式不兼容，已跳过"},
 		{"WorkBuddy", `{"mcpServers":{`, "格式不兼容，已跳过"},
 		{"DeepSeek Harness", "unexpected: true\n", "格式不兼容，已跳过"},
 	}
