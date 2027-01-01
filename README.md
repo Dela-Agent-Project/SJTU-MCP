@@ -26,7 +26,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 | 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
-| **教学信息服务网** `teaching` | 学生和教师按权限查询开课信息、教学大纲、教学进度及培养方案等。学生另可查本科和研究生课表、考试、成绩、GPA、排名与修业进度 | 选择学生或教师，在独立窗口登录 jAccount |
+| **教务系统** `teaching` | 本科生和研究生按各自平台查课表、空档和考试。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 查看分类、最新主题、关键词搜索与分页读帖 | Discourse 只读授权（需先取得社区书面许可） |
@@ -34,16 +34,22 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 | **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
-**教师登录**。在「校园服务 → 教学信息服务网 → 连接」选择「教师」，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。教师通过教务主页验证登录，可尝试使用 8 个通用教务工具，具体查询权限由学校决定。教师个人授课课表、监考和班级成绩尚未接入。命令行可用 `sjtu-mcp login --role teacher`，再用 `sjtu-mcp status teaching` 核对身份。
+**选择教务身份**。在「校园服务 → 教务系统 → 连接」选择身份，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。连接后用 `sjtu-mcp status teaching` 核对当前身份。
 
-教务网只保留一份登录。新登录成功后替换原连接，取消或验证失败会保留原连接。默认和旧版登录均按学生处理，本科生和研究生都选「学生」。身份选择仅影响教务网，其他服务沿用各自的登录方式。
+| 身份 | 登录命令 | 验证方式和工具范围 |
+| --- | --- | --- |
+| 本科生 | `sjtu-mcp login` | 用[教学信息服务网](https://i.sjtu.edu.cn/)的个人课表验证，可使用 17 个工具 |
+| 研究生 | `sjtu-mcp login --role graduate` | 直接用[研究生应用管理平台](https://yjs.sjtu.edu.cn/)的个人课表验证，可查课表、查空档、导出课表和查考试，无需本科课表权限 |
+| 教师 | `sjtu-mcp login --role teacher` | 用教学信息服务网主页验证，可按学校授权使用 8 个通用工具。个人授课课表、监考和班级成绩尚未接入 |
+
+教务系统只保留一份登录。新身份通过验证后才会替换原连接，取消或失败时沿用原连接。旧版「学生」或没有身份记录的连接默认按本科生查询。研究生请重新连接一次，此后查课表和考试都可省略 `--graduate`。其他服务的登录独立保留。
 
 <details>
 <summary>课表、空档与考试</summary>
 
 课表和考试安排属于 `teaching`，查学校校历只需启用 `jwc`。
 
-**研究生查课表**时，请在提问中说明“查我的研究生课表”。从 v1.1.1 起，`get_sjtu_timetable`、`list_sjtu_free_periods` 和 `export_sjtu_timetable_calendar` 都支持 `graduate=true`，命令行加 `--graduate`。默认查询本科课表。两种课表共用本机的 jAccount 登录。公开服务 `graduate` 用于查询研究生院通知和表格。
+`get_sjtu_timetable`、`list_sjtu_free_periods`、`export_sjtu_timetable_calendar` 和 `exam_schedule` 默认使用登录时选择的平台。保留本科生连接时，也可传 `graduate=true` 或在命令行加 `--graduate`，仅本次改查研究生平台。查询为空或无权限时不会自动切换平台。公开服务 `graduate` 用于查询研究生院通知和表格。
 
 研究生课表按[研究生应用管理平台](https://yjs.sjtu.edu.cn/)的排课周次和首次上课日期计算。日期无法核对时，可用 `sjtu-mcp timetable --graduate --week 2` 查具体教学周，按日期查询和日历导出会暂停。非全日制等特殊安排请核对研究生院和院系通知。
 
@@ -51,14 +57,14 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“明天哪几节没课”用 `list_sjtu_free_periods`。结果只列排课条数和空档，不带课程名、教室或教师。已知调课日取教务网当天与调课参考表的共同空档。考试、实践课、医学院和院系特殊安排需要另行确认。
 
-用 `exam_schedule` 查本人的考试安排（CLI：`sjtu-mcp exams`）。研究生传 `graduate: true` 或使用 `sjtu-mcp exams --graduate`，查询研究生应用管理平台已发布的本人考试、时间、个人考场与考试类型，可另传学期和页码（每页 10 条，本科 30 条）。研究生考试日历暂不支持导出。需要保存一学期的本科考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
+用 `exam_schedule` 或 `sjtu-mcp exams` 查本人考试，可指定学期和页码。本科每页 30 条。研究生每页 10 条，列出「我的考试」中已发布的课程、时间、个人考场和考试类型。考试日历仅支持本科生，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对学校平台和老师通知。
 
 </details>
 
 <details>
 <summary>成绩、培养计划与开课信息</summary>
 
-只在本人明确要求查分时使用 `grades`、`grade_details` 和 `gpa`。查分项成绩时，先用 `grade_details` 指定学期列出课程，再传入同页的课程代码。同一门课有多个教学班时还要核对班名。查询绩点时客户端也可能收到排名和计入统计的课程。
+成绩和修业进度仅支持本科生。只在本人明确要求查分时使用 `grades`、`grade_details` 和 `gpa`。查分项成绩时，先用 `grade_details` 指定学期列出课程，再传入同页的课程代码。同一门课有多个教学班时还要核对班名。查询绩点时客户端也可能收到排名和计入统计的课程。
 
 用 `study_progress` 看本人各模块已修学分。`training_plan` 可查建议修读学期，`course_equivalences` 可核对课程替代关系及启用状态。替代方向和个人认定结果请以教务处答复为准。
 
@@ -337,7 +343,9 @@ sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与�
 
 # 登录、状态与退出
 sjtu-mcp login [服务]                  # 默认教务网，可选 activity / share / canvas / jcourse / shuiyuan / mail
-sjtu-mcp login --role teacher         # 教务网教师登录，学生可用 --role student 或省略
+sjtu-mcp login --role student         # 本科生，默认身份，也可写 --role undergraduate
+sjtu-mcp login --role graduate        # 研究生，此后课表和考试默认使用研究生平台
+sjtu-mcp login --role teacher         # 教师，验证教务主页
 sjtu-mcp status teaching --json       # 核对连接状态和 role
 sjtu-mcp status [服务]                 # 在线检查各服务连接状态（支持 --json）
 sjtu-mcp logout [服务]                 # 清除单项或全部本机凭据（水源远端撤销加 --revoke）

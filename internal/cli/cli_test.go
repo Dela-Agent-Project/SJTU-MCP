@@ -35,6 +35,8 @@ func TestJAccountLoginCLI(t *testing.T) {
 		{[]string{"login"}, core.ServiceTeaching, "student"},
 		{[]string{"login", "teaching", "--role", "teacher"}, core.ServiceTeaching, "teacher"},
 		{[]string{"login", "--role=student"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "--role=undergraduate"}, core.ServiceTeaching, "student"},
+		{[]string{"login", "--role=graduate"}, core.ServiceTeaching, "graduate"},
 		{[]string{"login", "activity"}, core.ServiceActivity, ""},
 		{[]string{"login", "share"}, core.ServiceShare, ""},
 	} {
@@ -77,6 +79,7 @@ func TestInvalidTeachingLoginRole(t *testing.T) {
 		{"login", "canvas", "--role=teacher"},
 		{"login", "activity", "--role=student"},
 		{"login", "share", "--role=teacher"},
+		{"login", "canvas", "--role=graduate"},
 		{"login", "--role=teacher", "--role=student"},
 	} {
 		var out bytes.Buffer
@@ -558,8 +561,8 @@ func TestToolCatalogAndSelection(t *testing.T) {
 		"校园网址": "search_sjtu_services", "ddl": "list_canvas_deadlines",
 		"巴士 时刻表": "get_sjtu_bus_timetable", "校车 徐汇": "get_sjtu_commute_timetable",
 		"空教室": "list_sjtu_study_rooms", "校园卡": "list_sjtu_it_guides",
-		"研究生课表": "get_sjtu_timetable",
-		"生存手册":  "search_sjtu_student_guides", "校园网 VPN": "list_sjtu_it_guides",
+		"研究生课表": "get_sjtu_timetable", "研究生 考试": "exam_schedule", "教学信息服务网 教师 开课": "offerings",
+		"生存手册": "search_sjtu_student_guides", "校园网 VPN": "list_sjtu_it_guides",
 	} {
 		if code, text, _ := runTestCLI(t, svc, "tools", "--query", query); code != 0 || !strings.Contains(text, want) || strings.Contains(text, "list_canvas_files") {
 			t.Fatalf("tool search %q: %d %s", query, code, text)
@@ -621,5 +624,14 @@ func TestGraduateExamsCLI(t *testing.T) {
 		if len(extra) > 0 && !json.Valid([]byte(out)) {
 			t.Fatal("invalid JSON")
 		}
+	}
+	if err := store.SaveTeachingSession(t.Context(), &core.CookieJar{Role: core.RoleGraduate}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, stderr := runTestCLI(t, svc, "exams", "--semester", "2026-2027-1", "--page", "2"); code != 0 || !strings.Contains(out, "个人考场") {
+		t.Fatal("unexpected default graduate exam result", code, stderr)
+	}
+	if code, _, stderr := runTestCLI(t, svc, "exams", "--export-ics"); code == 0 || !strings.Contains(stderr, "研究生考试暂不支持") {
+		t.Fatal("unexpected graduate exam calendar result", code, stderr)
 	}
 }

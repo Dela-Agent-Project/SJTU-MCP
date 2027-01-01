@@ -339,6 +339,18 @@ func TestGraduateTimetableFiltersAndCalendar(t *testing.T) {
 			t.Fatal(file)
 		}
 	}
+	if err := c.ConnectTeaching(ctx, &core.CookieJar{Role: core.RoleGraduate}); err != nil {
+		t.Fatal(err)
+	}
+	if tt, err := c.FetchTimetable(ctx, TimetableQuery{Date: "today"}); err != nil || !tt.Graduate || len(tt.Items) != 3 {
+		t.Fatal(tt, err)
+	}
+	if defaults, _, err := c.FreePeriods(ctx, FreePeriodsQuery{Date: "2026-09-20"}); err != nil || !defaults.Graduate || len(defaults.Items) != len(free.Items) {
+		t.Fatal(defaults, err)
+	}
+	if out, _, err := c.ExportTimetableCalendar(ctx, TimetableCalendarQuery{Week: "all", ConfirmSave: true}); err != nil || out.Events != 8 {
+		t.Fatal(out, err)
+	}
 	meta = strings.Replace(courses, "2026-10-02", "2026-10-09", 1)
 	if _, err := c.FetchTimetable(ctx, TimetableQuery{Graduate: true, Date: "today"}); !core.IsFailureCode(err, core.ErrWrongDate) {
 		t.Fatal(err)

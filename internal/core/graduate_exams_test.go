@@ -71,14 +71,14 @@ func TestGraduateExamPageUsesScopedTemporarySession(t *testing.T) {
 			if r.URL.Host != "jaccount.sjtu.edu.cn" || cookie != "auth=login" {
 				t.Fatal("incorrect login scope")
 			}
-			return fakeResp(302, "", map[string]string{"Location": graduateOrigin + "/gsapp/callback"}), nil
+			return fakeResp(302, "", map[string]string{"Location": GraduateOrigin + "/gsapp/callback"}), nil
 		case 3:
 			if r.URL.Host != "yjs.sjtu.edu.cn" || cookie != "" {
 				t.Fatal("incorrect app scope")
 			}
 			return fakeResp(200, `<script>var userId="fixture01";</script>`, map[string]string{"Set-Cookie": "sid=graduate; Domain=yjs.sjtu.edu.cn; Path=/gsapp/; Secure; HttpOnly"}), nil
 		case 4:
-			if r.Method != http.MethodPost || r.URL.String() != graduateExamURL || cookie != "sid=graduate" || r.Referer() != graduateExamEntry || r.Header.Get("Origin") != graduateOrigin || r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
+			if r.Method != http.MethodPost || r.URL.String() != graduateExamURL || cookie != "sid=graduate" || r.Referer() != graduateExamEntry || r.Header.Get("Origin") != GraduateOrigin || r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
 				t.Fatal("incorrect exam request")
 			}
 			want, _ := graduateExamForm("202609", "fixture01", 2)

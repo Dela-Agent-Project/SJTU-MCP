@@ -133,7 +133,7 @@ func (j *CookieJar) ApplySetCookies(reqURL *url.URL, cookies []*http.Cookie, now
 				continue
 			}
 			// Reject public suffixes / overly broad domains outside sjtu.edu.cn.
-			if dom != "i.sjtu.edu.cn" && dom != "jaccount.sjtu.edu.cn" && dom != "sjtu.edu.cn" && "https://"+dom != graduateOrigin {
+			if dom != "i.sjtu.edu.cn" && dom != "jaccount.sjtu.edu.cn" && dom != "sjtu.edu.cn" && "https://"+dom != GraduateOrigin {
 				continue
 			}
 			rec.Domain = dom

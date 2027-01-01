@@ -41,9 +41,12 @@ func getHTTPSRules() (*mygo.ContentRules, error) {
 	return compiledRules, nil
 }
 
-func loginOrigin(target core.Service) string {
+func loginOrigin(target core.Service, role string) string {
 	switch target {
 	case core.ServiceTeaching:
+		if role == core.RoleGraduate {
+			return core.GraduateOrigin
+		}
 		return core.TeachingOrigin
 	case core.ServiceActivity:
 		return services.ActivityOrigin
@@ -55,7 +58,7 @@ func loginOrigin(target core.Service) string {
 
 // SupportsJAccount reports whether this service has a built-in login page.
 func SupportsJAccount(target core.Service) bool {
-	return loginOrigin(target) != ""
+	return loginOrigin(target, "") != ""
 }
 
 func httpsOrigin(rawURL string) string {
@@ -66,15 +69,14 @@ func httpsOrigin(rawURL string) string {
 	return "https://" + strings.ToLower(u.Host)
 }
 
-func isAllowedSchoolNav(target core.Service, rawURL string) (allowed bool, upgraded string) {
-	site := loginOrigin(target)
+func isAllowedSchoolNav(site, rawURL string) (allowed bool, upgraded string) {
 	if site == "" {
 		return false, ""
 	}
 	if rawURL == "" || rawURL == "about:blank" {
 		return true, ""
 	}
-	if target == core.ServiceTeaching {
+	if site == core.TeachingOrigin {
 		u, err := url.Parse(rawURL)
 		if err == nil && u.Scheme == "http" && strings.EqualFold(u.Host, "i.sjtu.edu.cn") && u.User == nil {
 			u.Scheme = "https"
@@ -85,13 +87,15 @@ func isAllowedSchoolNav(target core.Service, rawURL string) (allowed bool, upgra
 	return origin == site || origin == core.JAccountOrigin, ""
 }
 
-func isTeachingPortalLanding(rawURL string) bool {
+func isTeachingPortalLanding(site, rawURL string) bool {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.User != nil {
+	if err != nil || u.User != nil || !strings.EqualFold(u.Scheme+"://"+u.Host, site) {
 		return false
 	}
-	origin := strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host)
-	return origin == core.TeachingOrigin && u.Path != "" &&
+	if site == core.GraduateOrigin {
+		return strings.HasPrefix(u.Path, "/gsapp/")
+	}
+	return site == core.TeachingOrigin && u.Path != "" &&
 		u.Path != "/jaccountlogin" && u.Path != "/xtgl/login_slogin.html"
 }
 
@@ -99,10 +103,10 @@ func allowSharePopup(opener string, req mygo.WindowOpenRequest) bool {
 	return req.UserInitiated && httpsOrigin(opener) == services.ShareOrigin && httpsOrigin(req.URL) == core.JAccountOrigin
 }
 
-func restrictLoginWindow(win *mygo.Window, target core.Service) {
+func restrictLoginWindow(win *mygo.Window, site, name string) {
 	page := win.Page()
 	page.OnWillNavigate(func(e *mygo.NavigateEvent) {
-		allowed, upgraded := isAllowedSchoolNav(target, e.URL)
+		allowed, upgraded := isAllowedSchoolNav(site, e.URL)
 		if !allowed {
 			e.PreventDefault()
 		}
@@ -114,7 +118,7 @@ func restrictLoginWindow(win *mygo.Window, target core.Service) {
 	// title, without any callback parameters or page-controlled title text.
 	page.OnPageTitleUpdated(func(e *mygo.TitleEvent) { e.PreventDefault() })
 	page.OnDidNavigate(func(raw string) {
-		title := "登录" + core.ServiceNames[target]
+		title := "登录" + name
 		if origin := httpsOrigin(raw); origin != "" {
 			title += " · " + origin
 		}
@@ -125,7 +129,7 @@ func restrictLoginWindow(win *mygo.Window, target core.Service) {
 // LoginInApp lets the selected site complete its own jAccount flow. Every
 // attempt gets a new, untrusted session, separate from the desktop UI.
 func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, role string, onStep func(message string, checking bool)) error {
-	origin := loginOrigin(target)
+	origin := loginOrigin(target, role)
 	if target == core.ServiceTeaching {
 		if !core.ValidTeachingRole(role) {
 			return core.NewFailure(core.ErrUsage)
@@ -150,7 +154,9 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 
 	startURL := origin + "/"
 	pageOpts := mygo.PageOptions{Untrusted: true}
-	if target == core.ServiceTeaching {
+	if origin == core.GraduateOrigin {
+		startURL = core.GraduateLoginURL
+	} else if target == core.ServiceTeaching {
 		startURL = core.LoginURL
 		// Older engines still get the OnWillNavigate upgrade below.
 		rules, err := getHTTPSRules()
@@ -166,6 +172,9 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 	sess := mygo.NewEphemeralSession()
 	pageOpts.Session = sess
 	name := core.ServiceNames[target]
+	if target == core.ServiceTeaching {
+		name += "（" + core.TeachingRoleName(role) + "）"
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Title:  "登录" + name + " · jAccount",
 		Width:  980,
@@ -179,11 +188,11 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 	}()
 	win.OnClose(func(_ *mygo.CloseEvent) { cancel() })
 	win.OnClosed(cancel)
-	restrictLoginWindow(win, target)
+	restrictLoginWindow(win, origin, name)
 	landedCh := make(chan struct{}, 1)
 	if target == core.ServiceTeaching {
 		win.Page().OnDidNavigate(func(u string) {
-			if isTeachingPortalLanding(u) {
+			if isTeachingPortalLanding(origin, u) {
 				select {
 				case landedCh <- struct{}{}:
 				default:
@@ -196,7 +205,7 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		// via BroadcastChannel. Keep the child under the same restrictions.
 		off := mygo.App.OnWindowCreated(func(child *mygo.Window) {
 			if child.Parent() == win {
-				restrictLoginWindow(child, target)
+				restrictLoginWindow(child, origin, name)
 			}
 		})
 		defer off()
@@ -235,7 +244,7 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 	if role == core.RoleTeacher {
 		report("已返回教学信息服务网，正在验证教师登录状态…", true)
 	} else {
-		report("已返回教学信息服务网，正在验证学生课表访问权限…", true)
+		report("正在验证"+core.TeachingRoleName(role)+"课表访问权限…", true)
 	}
 	// Briefly wait for the final portal response cookies to settle in the native cookie store.
 	time.Sleep(150 * time.Millisecond)
@@ -244,8 +253,7 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 	if err != nil {
 		return core.NewFailure(core.ErrWebView)
 	}
-	jar := FilterSchoolCookies(cookies, time.Now())
-	jar.Role = role
+	jar := FilterSchoolCookies(cookies, time.Now(), role)
 	return svc.ConnectTeaching(loginCtx, jar)
 }
 
@@ -267,7 +275,7 @@ func waitForSiteToken(ctx context.Context, target core.Service, page *mygo.Page,
 			return "", loginStopped(ctx)
 		case <-ticker.C:
 		}
-		if httpsOrigin(page.URL()) != loginOrigin(target) {
+		if httpsOrigin(page.URL()) != loginOrigin(target, "") {
 			continue
 		}
 		switch target {

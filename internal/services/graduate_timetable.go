@@ -92,6 +92,9 @@ func graduateSemesterCode(semester string) string {
 func graduateTimetable(s teachingSession, tt Timetable, anchor string) (*Timetable, error) {
 	term := graduateSemesterCode(tt.Semester)
 	schedule, details, err := core.GraduateTimetable(s.ctx, s.client, s.jar, term)
+	if core.IsFailureCode(err, core.ErrExpired) && s.jar.Role == core.RoleGraduate {
+		return nil, teachingError(core.ErrExpired, "研究生登录已失效。请以研究生身份重新连接，或运行 sjtu-mcp login --role graduate。")
+	}
 	if err != nil {
 		return nil, err
 	}

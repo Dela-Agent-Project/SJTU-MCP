@@ -67,15 +67,17 @@ macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/i
 
 桌面端和命令行共用 `internal/webview/login.go`。用户选择教务网、第二课堂或传承交大后，程序只加载内置站点地址。每次创建一个 `mygo.NewEphemeralSession()` 临时会话，并设置 `Untrusted`，禁止外部网页调用桌面端 Go 方法。主窗口只允许跳转到当前站点和 jAccount。窗口关闭时清理临时数据，取消或验证失败时保留原来的连接。
 
-教务网通过 `make-https` 规则和 `OnWillNavigate` 把 `http://i.sjtu.edu.cn/` 回调升级为 HTTPS。返回教务网后，通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie，按所选身份验证成功后，将身份和 Cookie 一起加密保存。日常查询遇到 `901` 时，`TeachingPost` 会使用教务网会话中的 jAccount Cookie 尝试续期一次。
+本科生和教师从 `i.sjtu.edu.cn` 登录，通过 `make-https` 规则和 `OnWillNavigate` 把该站的 HTTP 回调升级为 HTTPS。研究生从 `yjs.sjtu.edu.cn` 的课表应用登录。两个平台的登录窗口分别限制跳转范围，只允许所选站点和 jAccount。返回后通过 `sess.Cookies.List` 取得含 `HttpOnly` 的受限域 Cookie。研究生连接只保留 jAccount 和交大父域的 Cookie，验证和日常查询都用这些 Cookie 临时进入研究生平台。验证通过后，身份和凭据一起加密保存。教学信息服务网遇到 `901` 时会尝试续期一次。两个平台的 HTTP 403 均按拒绝访问处理。
 
 第二课堂从 `https://activity.sjtu.edu.cn/auth` 开始，等站点完成认证并写入本站的 `IMPSA-Token` Cookie。传承交大从 `https://share.dyweb.sjtu.cn/` 开始，允许用户点击后打开受相同限制的 jAccount 子窗口。程序只在传承交大原页面读取 `localStorage` 的 `token`。两站都由网页自行完成授权码交换，随后调用 `LoginToken` 在线验证，按服务分别加密保存站点令牌。桌面界面只收到登录进度和结果。
 
-**教务身份**。登录和刷新状态共用 `checkTeaching`。学生沿用个人课表校验。教师请求 [教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，身份选择不会授予权限。教师页面的实际结构和各项查询权限仍需实测。旧版凭据没有 `role` 时按学生读取，查询续期仅更新 Cookie。成功重新登录才会替换原来的唯一一份凭据。
+**教务身份**。登录和刷新状态共用 `checkTeaching`。本科生（`student`）和研究生（`graduate`）分别用对应平台的本人课表验证，课表为空时也接受结构正确的响应。旧版没有 `role` 的登录沿用本科生默认值，查询续期只更新 Cookie。成功重新登录才会替换原来的一份凭据。
 
-MCP 工具目录保持稳定，学生专用工具在说明中标注身份限制。每次查询都从本次读取的教务会话判断身份，教师模式在联网前拦下学生课表、考试、成绩和修业信息，空档和日历导出沿用相同检查。其他服务独立认证。
+教师（`teacher`）请求[教务主页](https://i.sjtu.edu.cn/xtgl/index_initMenu.html)，根据 [pysjtu 主页样例](https://github.com/PhotonQuantum/pysjtu/blob/570889f73ab783fb85b8d6a923ae5a19dafb3188/tests/resources/website/index_initMenu.html) 检查非空的 `sessionUserKey`，若角色菜单明确选中学生则提示核对身份。主页只用于确认登录，实际权限由学校决定。教师页面的实际结构和各项查询权限仍需实测。
 
-**研究生课表**。仅在 `teaching` 的课表、空档或课表日历查询指定 `graduate=true` 时，用现有登录状态的临时副本进入[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)。登录跳转仅限 `yjs.sjtu.edu.cn` 和 `jaccount.sjtu.edu.cn`，全程使用 HTTPS，临时 Cookie 随查询结束丢弃。课表只查本人，沿用原有的退出和换号检查。
+`TeachingToolRoles` 给桌面连接面板、离线搜索和 MCP 工具说明提供统一的身份范围。MCP 工具列表保持稳定，每次调用重新核对已保存的身份。教师不能调用学生个人查询。研究生连接在 `teachingRequest` 发出请求前拦截所有本科平台工具，包括成绩、培养方案下载和开课信息。研究生考试日历导出会在请求前单独说明限制。
+
+**研究生课表**。研究生连接默认查询[研究生应用管理平台](https://www.gs.sjtu.edu.cn/zwgk/glxxxtczzn)，本科生也可通过 `graduate=true` 单次指定该平台。课表、空档和课表日历共用 `FetchTimetableWithJar`，使用当前登录的临时副本，查询结束即丢弃临时 Cookie。课表只查本人，沿用原有的退出和换号检查。
 
 第二课堂使用独立站点令牌，登录只拿 `profile` 的 ID 核验会话。服务端可能在 HTTP 200 中返回业务码 401。普通列表的总数在顶层，热门列表用 `activity_id`，详情拆成 `base_info` 和 `sign_up_info`。只发送固定站点的 GET 请求，不返回联系人、报名表或跳转报名链接。参考 [Dela 接口记录](https://github.com/Chang-Yo/Dela/wiki/Activity) 和 [思源极客的第二课堂实现](https://github.com/SJTU-Geek/sjtu-mcp-contrib/blob/main/scripts/sjtu_activity.py)。
 
@@ -120,7 +122,7 @@ CLI、MCP Server 与 GUI 全部共用 `internal/services` 和 `internal/core`。
 **课表日历**。指定周用教务网返回的日期。全学期用同一次登录状态查询学期课表与第一周周一，分段展开单双周，去重后写入 [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) 日历。遇到不支持的周次或节次则停止导出。[golang-ical](https://github.com/arran4/golang-ical) 处理中文折行和文本转义，时间按上海时区转换成 UTC。仅接受本次确认，沿用培养方案的下载目录与独占文件创建机制。文件明文保存，不导入、不发布订阅链接。仅导出普通授课日程，单列的实践课只报告条数。
 
 **研究生考试安排**。
-`exam_schedule` 的 `graduate: true` 使用研究生应用管理平台 My Exams 的独立应用入口及 `wdksxxcx.do`，借用现有 jAccount 会话，临时 Cookie 不写回。查询只限定登录页面本人的学号、指定学期、已发布且存在考试安排的记录；核对返回学号、学期、发布状态及分页。只输出课名、课程号、日期时间、个人考场（`JASMC`，不是所有考场 `KSDDMS`）和考试类型。不返回身份、其他考场或记录编号。研究生暂不支持考试日历导出。
+研究生连接或学生指定 `graduate=true` 时，`exam_schedule` 使用研究生应用管理平台[「我的考试」](https://www.gs.sjtu.edu.cn/post/detail/Z3MzODQ5)的独立应用入口及 `wdksxxcx.do`，借用现有 jAccount 会话，临时 Cookie 不写回。查询限定登录页面本人的学号、指定学期、已发布且存在考试安排的记录，并核对返回学号、学期、发布状态及分页。只输出课名、课程号、日期时间、个人考场（`JASMC`）和考试类型。不返回身份、其他考场或记录编号。研究生暂不支持考试日历导出。
 
 **本科考试日历**。沿用 `exam_schedule` 的教务网查询，同一次登录读取一个学期的所有页，核对页数、总条数和返回的学年学期标记。换号、学期冲突、重复场次或日期异常时停止。参考 [Dela 日历实践](https://github.com/Chang-Yo/Dela/wiki/Recipe-Calendar)、[pysjtu 考试字段](https://github.com/PhotonQuantum/pysjtu/blob/master/pysjtu/models/exam.py)和[社区考试日历转换](https://github.com/youyeyejie/SJTU-Exam-Schedule-to-ICS-Converter)。按上海时间解析 `kssj` 中的 `YYYY-MM-DD(HH:MM-HH:MM)`，不推算时长。未排时间的记录单独计数。沿用课表日历的确认和文件保存方式，日历正文只含课名（缺失时用考试名称）、起止时间、校区与考场，不含学号、座位号或教学班编号。
 

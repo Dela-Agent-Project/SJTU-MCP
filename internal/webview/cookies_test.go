@@ -26,7 +26,7 @@ func TestFilterSchoolCookiesScopeAndExpiry(t *testing.T) {
 		{Name: "parent", Value: "x", Domain: ".edu.cn", Path: "/", Secure: true},
 		{Name: "expired", Value: "x", Domain: "i.sjtu.edu.cn", Path: "/", Secure: true, Expires: past},
 		{Name: "foreign", Value: "x", Domain: "sjtu.edu.cn.bad.example", Path: "/", Secure: true},
-	}, now)
+	}, now, core.RoleStudent)
 
 	keysFor := func(raw string) []string {
 		u, _ := url.Parse(raw)
@@ -62,11 +62,11 @@ func TestTeachingLoginPageIsNotALanding(t *testing.T) {
 		"https://i.sjtu.edu.cn/jaccountlogin?code=example",
 		"https://jaccount.sjtu.edu.cn/jaccount/jalogin",
 	} {
-		if isTeachingPortalLanding(u) {
+		if isTeachingPortalLanding(core.TeachingOrigin, u) {
 			t.Error("premature login check", u)
 		}
 	}
-	if !isTeachingPortalLanding("https://i.sjtu.edu.cn/xtgl/index_initMenu.html") {
+	if !isTeachingPortalLanding(core.TeachingOrigin, "https://i.sjtu.edu.cn/xtgl/index_initMenu.html") {
 		t.Fatal("signed-in menu not recognized")
 	}
 }
@@ -78,12 +78,13 @@ func TestIsAllowedSchoolNav(t *testing.T) {
 		core.ServiceShare:    services.ShareOrigin + "/auth/jaccount/callback",
 	}
 	for target := range sites {
+		origin := loginOrigin(target, "")
 		for site, raw := range sites {
-			if ok, up := isAllowedSchoolNav(target, raw); ok != (target == site) || up != "" {
+			if ok, up := isAllowedSchoolNav(origin, raw); ok != (target == site) || up != "" {
 				t.Fatalf("%s navigating to %s: ok=%v up=%q", target, site, ok, up)
 			}
 		}
-		if ok, up := isAllowedSchoolNav(target, core.JAccountOrigin+"/jaccount/jalogin"); !ok || up != "" {
+		if ok, up := isAllowedSchoolNav(origin, core.JAccountOrigin+"/jaccount/jalogin"); !ok || up != "" {
 			t.Fatalf("%s rejected jAccount", target)
 		}
 		for _, raw := range []string{
@@ -92,19 +93,49 @@ func TestIsAllowedSchoolNav(t *testing.T) {
 			"https://api-v2.share.dyweb.sjtu.cn/", "http://activity.sjtu.edu.cn/auth",
 			"http://share.dyweb.sjtu.cn/", "javascript:void(0)", "file:///foo",
 		} {
-			if ok, up := isAllowedSchoolNav(target, raw); ok || up != "" {
+			if ok, up := isAllowedSchoolNav(origin, raw); ok || up != "" {
 				t.Fatalf("%s allowed %s", target, raw)
 			}
 		}
-		if ok, up := isAllowedSchoolNav(target, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || (up != "") != (target == core.ServiceTeaching) {
+		if ok, up := isAllowedSchoolNav(origin, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || (up != "") != (target == core.ServiceTeaching) {
 			t.Fatalf("%s unexpected upgrade: ok=%v up=%q", target, ok, up)
 		}
 	}
-	if ok, up := isAllowedSchoolNav(core.ServiceTeaching, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || up != "https://i.sjtu.edu.cn/portal?ticket=abc" {
+	if ok, up := isAllowedSchoolNav(core.TeachingOrigin, "http://i.sjtu.edu.cn/portal?ticket=abc"); ok || up != "https://i.sjtu.edu.cn/portal?ticket=abc" {
 		t.Fatalf("http i.sjtu.edu.cn should upgrade to https: ok=%v up=%q", ok, up)
 	}
-	if ok, _ := isAllowedSchoolNav(core.ServiceCanvas, core.JAccountOrigin); ok {
+	if ok, _ := isAllowedSchoolNav(loginOrigin(core.ServiceCanvas, ""), core.JAccountOrigin); ok {
 		t.Fatal("unsupported login target accepted")
+	}
+}
+
+func TestGraduateLoginScope(t *testing.T) {
+	site := loginOrigin(core.ServiceTeaching, core.RoleGraduate)
+	if site != core.GraduateOrigin || !isTeachingPortalLanding(site, core.GraduateLoginURL) ||
+		!isTeachingPortalLanding(site, site+"/gsapp/sys/yjsrzfwapp/oauth_sjtu/callback.do") {
+		t.Fatal("graduate portal login not recognized")
+	}
+	for _, raw := range []string{core.LoginURL, core.TeachingOrigin + core.TeachingHome,
+		"http://i.sjtu.edu.cn/portal", "https://yjs.sjtu.edu.cn.example.org/gsapp/",
+		"http://yjs.sjtu.edu.cn/gsapp/", "https://user@yjs.sjtu.edu.cn/gsapp/"} {
+		if ok, up := isAllowedSchoolNav(site, raw); ok || up != "" || isTeachingPortalLanding(site, raw) {
+			t.Fatal("unexpected graduate navigation", raw)
+		}
+	}
+	if ok, _ := isAllowedSchoolNav(site, core.JAccountOrigin); !ok || isTeachingPortalLanding(site, core.JAccountOrigin) {
+		t.Fatal("jAccount must be allowed but cannot finish login")
+	}
+	if ok, _ := isAllowedSchoolNav(core.TeachingOrigin, core.GraduateLoginURL); ok {
+		t.Fatal("unexpected cross-portal navigation")
+	}
+	jar := FilterSchoolCookies([]mygo.Cookie{
+		{Name: "sid", Domain: "i.sjtu.edu.cn"},
+		{Name: "app", Domain: "yjs.sjtu.edu.cn"},
+		{Name: "sso", Domain: "jaccount.sjtu.edu.cn"},
+		{Name: "wide", Domain: ".sjtu.edu.cn"},
+	}, time.Now(), core.RoleGraduate)
+	if jar.Role != core.RoleGraduate || len(jar.Cookies) != 2 || jar.Cookies[0].Name != "sso" || jar.Cookies[1].Name != "wide" {
+		t.Fatal("graduate login retained unexpected cookies")
 	}
 }
 

@@ -36,8 +36,11 @@ func (c *Client) checkTeaching(ctx context.Context, jar *core.CookieJar) error {
 	if jar == nil || !core.ValidTeachingRole(jar.Role) {
 		return core.NewFailure(core.ErrUsage)
 	}
-	if jar.Role == core.RoleStudent {
+	if jar.Role != core.RoleTeacher {
 		_, err := FetchTimetableWithJar(ctx, c.httpClient(), jar, TimetableQuery{}, c.now())
+		if core.IsFailureCode(err, core.ErrDenied) {
+			return teachingError(core.ErrDenied, core.TeachingRoleName(jar.Role)+"课表访问被拒绝。请核对所选身份和学校平台的访问权限。")
+		}
 		return err
 	}
 	raw, err := core.TeachingGet(ctx, c.httpClient(), jar, core.TeachingHome)
@@ -62,8 +65,12 @@ func (c *Client) checkTeaching(ctx context.Context, jar *core.CookieJar) error {
 		case "jsNav":
 			// The site may offer several roles. Only the checked menu item is active.
 			for icon := range n.Descendants() {
-				if strings.Contains(" "+attr(icon, "class")+" ", " glyphicon-ok ") && strings.Contains(nodeText(icon.Parent), "学生") {
-					return teachingError(core.ErrDenied, "教务网当前选中的是学生身份。请在学校页面确认身份，或选择学生重新连接。")
+				if !strings.Contains(" "+attr(icon, "class")+" ", " glyphicon-ok ") {
+					continue
+				}
+				selected := nodeText(icon.Parent)
+				if strings.Contains(selected, "学生") || selected == "本科生" || selected == "研究生" {
+					return teachingError(core.ErrDenied, "教务网当前选中的是学生身份。请在学校页面确认身份，或选择本科生、研究生重新连接。")
 				}
 			}
 		}
@@ -380,7 +387,7 @@ func (s teachingSession) examPage(term string, form url.Values, page *int) (teac
 type ExamScheduleQuery struct {
 	Semester string `json:"semester,omitempty" jsonschema:"学期，如 2025-2026-1，末位 1 秋、2 春、3 夏。"`
 	Page     *int   `json:"page,omitempty" jsonschema:"页码，从 1 开始，本科每页 30 条，研究生每页 10 条。"`
-	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生应用管理平台的本人考试安排；默认查询本科教务网。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询。传 true 可指定研究生平台。"`
 }
 
 func (c *Client) ExamSchedule(ctx context.Context, q ExamScheduleQuery) (map[string]any, error) {
@@ -391,11 +398,8 @@ func (c *Client) ExamSchedule(ctx context.Context, q ExamScheduleQuery) (map[str
 	if err != nil {
 		return nil, err
 	}
-	return c.withTeaching(ctx, func(s teachingSession) (map[string]any, error) {
-		if q.Graduate {
-			if s.jar.Role == core.RoleTeacher {
-				return nil, studentOnlyError()
-			}
+	return c.withStudent(ctx, func(s teachingSession) (map[string]any, error) {
+		if s.jar.Role == core.RoleGraduate || q.Graduate {
 			return graduateExamSchedule(s, term, q.Page)
 		}
 		g, err := s.examPage(term, form, q.Page)

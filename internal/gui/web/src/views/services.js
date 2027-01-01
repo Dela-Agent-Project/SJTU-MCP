@@ -6,8 +6,15 @@ import { ICONS } from "../utils/icons.js";
 import { showStatus, statusIndicatorHTML } from "../components/status.js";
 import { setRefreshing } from "../components/header.js";
 
+const teachingRoles = { student: "本科生", graduate: "研究生", teacher: "教师" };
+const teachingRoleLabel = (tool) => tool.roles?.map(id => teachingRoles[id]).join("、") || "";
+
 const jAccountAccess = {
-  teaching: "本人的本科或研究生课表、成绩和排名",
+  teaching: {
+    student: "本人的本科课表、考试、成绩和排名，也可以指定研究生平台查课表和考试",
+    graduate: "研究生应用管理平台的本人课表、空档和考试安排，也可导出课表。暂不支持研究生成绩和考试日历导出",
+    teacher: "学校授权的开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩",
+  },
   activity: "活动安排和本人的报名状态",
   share: "课程资料、赞踩、评论和本人的兑换状态，也能直接花积分兑换资料并下载到指定位置。请只接入可信客户端",
 };
@@ -158,8 +165,13 @@ export function renderServices() {
       const teaching = svc.id === "teaching";
       const choosingRole = teaching && isOpen && (!isConn || state.openServiceMode === "connect");
       const role = teaching ? (choosingRole && teachingRoleDraft) || st.role || "student" : "";
-      if (role === "teacher") {
-        svc = { ...svc, tags: "开课信息 · 教学大纲与进度 · 培养方案", tools: svc.tools.filter(t => !t.studentOnly) };
+      if (teaching && (choosingRole || st.role)) {
+        const tags = {
+          student: "本科课表 · 考试 · 成绩与学业 · 开课信息",
+          graduate: "研究生课表 · 空档 · 课表日历 · 考试安排",
+          teacher: "开课信息 · 教学大纲与进度 · 培养方案",
+        };
+        svc = { ...svc, tags: tags[role], tools: svc.tools.filter(t => t.roles.includes(role)) };
       }
       const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
       const subText = showErr ? st.message : svc.tags;
@@ -172,7 +184,7 @@ export function renderServices() {
           <span class="row-ic" aria-hidden="true">${ICONS[svc.id] || ICONS.globe}</span>
           <div class="who">
             <div class="svc-title">
-              <div class="name">${esc(svc.name)}${isConn && st.role && !choosingRole ? (st.role === "teacher" ? " · 教师" : " · 学生") : ""}</div>
+              <div class="name">${esc(svc.name)}${isConn && st.role && !choosingRole ? " · " + teachingRoles[st.role] : ""}</div>
               <span class="tool-count">${svc.tools.length} 个工具</span>
             </div>
             <div class="${subClass}">${esc(subText)}</div>
@@ -231,9 +243,9 @@ function renderToolSearch() {
   let total = 0;
   const rows = [];
   for (const svc of catalog) {
-    const label = `${svc.group} ${svc.id} ${svc.name}`;
+    const label = `${svc.group} ${svc.id} ${svc.name} ${svc.id === "teaching" ? "教学信息服务网" : ""}`;
     const tools = svc.tools.filter((t) => {
-      const text = normalize(`${label} ${t.name} ${t.description}`);
+      const text = normalize(`${label} ${t.name} ${t.description} ${teachingRoleLabel(t)}`);
       return terms.every((term) => text.includes(term));
     });
     if (!tools.length) continue;
@@ -256,7 +268,7 @@ function renderTools(svc, searchHeading) {
           .map(
             (tool) => `
           <dt><code role="button" tabindex="0" data-copy-tool="${esc(tool.name)}" title="点击复制工具名">${esc(tool.name)}</code></dt>
-          <dd>${searchHeading && tool.studentOnly ? "仅限学生 · " : ""}${esc(tool.description)}</dd>
+          <dd>${searchHeading && tool.roles ? teachingRoleLabel(tool) + " · " : ""}${esc(tool.description)}</dd>
         `
           )
           .join("")}
@@ -312,14 +324,12 @@ function renderEditor(svc, st, isPublic, role) {
 
   if (Object.hasOwn(jAccountAccess, svc.id)) {
     const instructions = svc.id === "share" ? "在传承交大页面点击「使用 jAccount 登录」。" : "在独立窗口完成 jAccount 登录。";
-    const access = role === "teacher"
-      ? "学校授权的开课信息、教学大纲、培养方案等。暂不支持教师授课课表和班级成绩"
-      : jAccountAccess[svc.id];
+    const access = role ? jAccountAccess.teaching[role] : jAccountAccess[svc.id];
     const rolePicker = role ? `
       <div class="teaching-role">
         <span class="ed-note">登录身份</span>
         <div class="choice-seg" role="group" aria-label="登录身份">
-          ${["student", "teacher"].map(id => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${id === "teacher" ? "教师" : "学生"}</button>`).join("")}
+          ${Object.entries(teachingRoles).map(([id, name]) => `<button type="button" data-teaching-role="${id}" aria-pressed="${role === id}" class="${role === id ? "on" : ""}" ${busy ? "disabled" : ""}>${name}</button>`).join("")}
         </div>
       </div>` : "<span></span>";
     return `
@@ -560,7 +570,7 @@ async function runJAccountLogin(id, role) {
     delete state.serviceMsg[id];
     state.openService = null;
     state.openServiceMode = "auto";
-    const identity = res.role ? (res.role === "teacher" ? "（教师）" : "（学生）") : "";
+    const identity = res.role ? `（${teachingRoles[res.role]}）` : "";
     showStatus(`${state.meta.services.find((s) => s.id === id)?.name || id}已连接${identity}`, "ok");
   } catch (err) {
     state.serviceMsg[id] = { tone: "err", text: errText(err) };

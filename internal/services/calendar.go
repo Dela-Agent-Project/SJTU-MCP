@@ -81,6 +81,9 @@ func (c *Client) ExportExamCalendar(ctx context.Context, q ExamCalendarQuery) (*
 	// Keep all pages under one login. Do not write a partial calendar if
 	// the server rotates accounts, returns a repeated page or changes the count.
 	rows, err := core.WithTeachingSession(ctx, c.Store, func(jar *core.CookieJar) ([]teachingRow, error) {
+		if jar.Role == core.RoleGraduate {
+			return nil, teachingError(core.ErrDenied, "研究生考试暂不支持导出日历，请使用 exam_schedule 或 sjtu-mcp exams 查询。")
+		}
 		s := teachingSession{ctx, c.httpClient(), jar}
 		var rows []teachingRow
 		pages, total := 1, 0
@@ -174,7 +177,7 @@ func (c *Client) ExportExamCalendar(ctx context.Context, q ExamCalendarQuery) (*
 }
 
 type TimetableCalendarQuery struct {
-	Graduate    bool   `json:"graduate,omitempty" jsonschema:"导出研究生课表时传 true。默认导出本科课表。"`
+	Graduate    bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份导出。传 true 可指定研究生平台。"`
 	Week        any    `json:"week" jsonschema:"必填。教学周数 1 至 30、current、next 或 all。all 按全学期常规周次展开。"`
 	Semester    string `json:"semester,omitempty" jsonschema:"学期，如 2026-2027-1。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	ConfirmSave bool   `json:"confirmSave" jsonschema:"先告知文件含明文课名、时间和教室。仅在用户同意本次保存后传 true。"`

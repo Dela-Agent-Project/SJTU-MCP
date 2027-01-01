@@ -180,7 +180,7 @@ func TestGraduateTimetableUsesScopedTemporarySession(t *testing.T) {
 		cookie := r.Header.Get("Cookie")
 		switch calls {
 		case 1:
-			if r.URL.String() != graduateLogin || cookie != "" {
+			if r.URL.String() != GraduateLoginURL || cookie != "" {
 				t.Fatal(r.URL, cookie)
 			}
 			return fakeResp(302, "", map[string]string{"Location": JAccountOrigin + "/oauth2/authorize"}), nil
@@ -195,7 +195,7 @@ func TestGraduateTimetableUsesScopedTemporarySession(t *testing.T) {
 			}
 			return fakeResp(200, "ok", map[string]string{"Set-Cookie": "sid=graduate; Domain=yjs.sjtu.edu.cn; Path=/gsapp/; Secure; HttpOnly"}), nil
 		}
-		if r.Method != http.MethodPost || r.URL.Host != "yjs.sjtu.edu.cn" || cookie != "sid=graduate" || r.Referer() != graduateLogin ||
+		if r.Method != http.MethodPost || r.URL.Host != "yjs.sjtu.edu.cn" || cookie != "sid=graduate" || r.Referer() != GraduateLoginURL ||
 			r.Header.Get("X-Requested-With") != "XMLHttpRequest" || r.PostFormValue("XNXQDM") != "202609" || !r.PostForm.Has("XH") || r.PostForm.Get("XH") != "" {
 			t.Fatal(r.URL, cookie, r.PostForm)
 		}
@@ -229,7 +229,7 @@ func TestGraduateTimetableRejectsUntrustedRedirects(t *testing.T) {
 			t.Fatal(target, err)
 		}
 	}
-	if _, err := SchoolURL(graduateLogin, TeachingOrigin); !IsFailureCode(err, ErrExpired) {
+	if _, err := SchoolURL(GraduateLoginURL, TeachingOrigin); !IsFailureCode(err, ErrExpired) {
 		t.Fatal("unexpected undergraduate redirect", err)
 	}
 }

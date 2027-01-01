@@ -14,19 +14,32 @@ import (
 )
 
 const (
-	RoleStudent    = "student"
-	RoleTeacher    = "teacher"
-	TeachingOrigin = "https://i.sjtu.edu.cn"
-	JAccountOrigin = "https://jaccount.sjtu.edu.cn"
-	LoginURL       = TeachingOrigin + "/jaccountlogin"
-	TeachingHome   = "/xtgl/index_initMenu.html"
-	graduateOrigin = "https://yjs.sjtu.edu.cn"
-	graduateApp    = graduateOrigin + "/gsapp/sys/wdkbapp/"
-	graduateLogin  = graduateApp + "*default/index.do?THEME=purple&EMAP_LANG=zh"
+	RoleStudent      = "student" // Keep the existing value for undergraduate logins and older clients.
+	RoleGraduate     = "graduate"
+	RoleTeacher      = "teacher"
+	TeachingOrigin   = "https://i.sjtu.edu.cn"
+	JAccountOrigin   = "https://jaccount.sjtu.edu.cn"
+	LoginURL         = TeachingOrigin + "/jaccountlogin"
+	TeachingHome     = "/xtgl/index_initMenu.html"
+	GraduateOrigin   = "https://yjs.sjtu.edu.cn"
+	graduateApp      = GraduateOrigin + "/gsapp/sys/wdkbapp/"
+	GraduateLoginURL = graduateApp + "*default/index.do?THEME=purple&EMAP_LANG=zh"
 )
 
 func ValidTeachingRole(role string) bool {
-	return role == RoleStudent || role == RoleTeacher
+	return TeachingRoleName(role) != ""
+}
+
+func TeachingRoleName(role string) string {
+	switch role {
+	case RoleStudent:
+		return "本科生"
+	case RoleGraduate:
+		return "研究生"
+	case RoleTeacher:
+		return "教师"
+	}
+	return ""
 }
 
 var (
@@ -173,17 +186,17 @@ func GraduateTimetable(ctx context.Context, client *http.Client, jar *CookieJar,
 	jar = jar.Clone()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := visitSchoolPortal(ctx, manual, jar, graduateOrigin, graduateLogin); err != nil {
+	if err := visitSchoolPortal(ctx, manual, jar, GraduateOrigin, GraduateLoginURL); err != nil {
 		return nil, nil, err
 	}
 	headers := http.Header{
 		"X-Requested-With": {"XMLHttpRequest"},
 		"Content-Type":     {"application/x-www-form-urlencoded; charset=UTF-8"},
-		"Referer":          {graduateLogin},
+		"Referer":          {GraduateLoginURL},
 	}
 	form := url.Values{"XNXQDM": {term}, "XH": {""}}
 	post := func(action string) ([]byte, error) {
-		target, err := schoolURL(graduateApp+"modules/xskcb/"+action+".do", "", graduateOrigin)
+		target, err := schoolURL(graduateApp+"modules/xskcb/"+action+".do", "", GraduateOrigin)
 		if err != nil {
 			return nil, err
 		}
@@ -228,6 +241,10 @@ func TeachingPost(ctx context.Context, client *http.Client, jar *CookieJar, path
 }
 
 func teachingRequest(ctx context.Context, client *http.Client, jar *CookieJar, path, referer string, form url.Values, download bool) ([]byte, error) {
+	// All requests here go to i.sjtu.edu.cn, including plan downloads.
+	if jar.Role == RoleGraduate {
+		return nil, &Failure{Code: ErrDenied, Message: "当前以研究生身份连接，此工具仅接入了本科教学信息服务网。研究生可查本人课表、空档和考试，也可导出课表。"}
+	}
 	if ctx.Err() != nil {
 		return nil, NewFailure(ErrCancelled)
 	}

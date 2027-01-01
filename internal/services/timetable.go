@@ -48,7 +48,7 @@ func CurrentSemester(t time.Time) string {
 
 // TimetableQuery defaults to the undergraduate portal, including when a day is empty.
 type TimetableQuery struct {
-	Graduate bool   `json:"graduate,omitempty" jsonschema:"查询研究生课表时传 true。默认查询本科课表。"`
+	Graduate bool   `json:"graduate,omitempty" jsonschema:"默认按登录身份查询。传 true 可指定研究生平台。"`
 	Semester string `json:"semester,omitempty" jsonschema:"例如 2026-2027-1，末位 1 秋、2 春、3 夏。默认按内置校历的学期，假期及未收录日期按上海月份推算。"`
 	Week     any    `json:"week,omitempty" jsonschema:"教学周为 1 到 30、current（本周）或 next（下周）。留空查询全学期。"`
 	Weekday  int    `json:"weekday,omitempty" jsonschema:"只看指定星期的课程。1 是周一，7 是周日。"`
@@ -370,7 +370,7 @@ func FetchTimetableWithJar(ctx context.Context, httpClient *http.Client, jar *co
 
 	week := v.weekNum
 	weekday := v.weekday
-	if q.Graduate {
+	if jar.Role == core.RoleGraduate || q.Graduate {
 		return graduateTimetable(teachingSession{ctx, httpClient, jar}, Timetable{
 			Graduate: true, Semester: semester, Date: date, Week: week, Weekday: weekday,
 			FetchedAt: now.UTC().Format(time.RFC3339), Items: []TimetableItem{}, Practice: []PracticeCourse{},
