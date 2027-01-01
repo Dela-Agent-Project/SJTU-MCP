@@ -5,6 +5,10 @@ import "testing"
 func TestJCourseToolErrors(t *testing.T) {
 	checkToolErrors(t, []toolErrorCase{
 		{"search_jcourse_courses", map[string]any{}, "login jcourse"},
+		{"list_my_jcourse_reviews", map[string]any{"rating": 3, "orderBy": "updated_at"}, "login jcourse"},
+		{"list_my_jcourse_reviews", map[string]any{"rating": 0}, "参数无效"},
+		{"get_my_jcourse_points", map[string]any{}, "login jcourse"},
+		{"get_my_jcourse_points", map[string]any{"limit": 0}, "参数无效"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "ignored", "limit": 0}, "参数无效"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "followed", "page": 0}, "参数无效"},
 		{"list_my_jcourse_courses", map[string]any{"kind": "enrolled", "semester": "2025-2026-1"}, "login jcourse"},

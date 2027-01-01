@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | **教务系统** `teaching` | 本科生和研究生按各自平台查课表和考试，教师查本人本科授课课表。三种身份均可查空档、导出课表日历。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
 | **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业状态与评分、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
-| **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布和同学点评 | 选课社区个人 API Key |
+| **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布、同学点评及本人点评与积分 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 按分类或标签查主题、搜索与分页读帖、查本人书签和通知 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
 | **传承交大** `share` | 搜索课程、查看往年资料、赞踩和评论、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
@@ -128,6 +128,8 @@
 `search_jcourse_reviews` 可以跨课程搜索点评，默认排除当前账号已忽略的课程。只想看本人关注的课程可设 `followedOnly=true`。`get_jcourse_review` 用点评编号读长评。发帖人填写的成绩仅供参考。查询词会发给社区，结果可能包含你的关注偏好。
 
 `list_my_jcourse_courses` 每次只查一种个人清单。`enrolled` 是社区里的选课记录，可以按学期筛选，实际选课结果以教务网为准。`followed` 和 `ignored` 分别是你关注和忽略的课程，调用后客户端能看到这些偏好。
+
+`list_my_jcourse_reviews` 查本人发布的历史点评，可按关键词、学期、星级筛选和排序。`get_my_jcourse_points` 查当前积分余额与变动记录。两项查询都使用当前登录账号，不返回账号编号、用户名和邮箱字段。
 
 </details>
 
@@ -463,6 +465,8 @@ sjtu-mcp canvas pages --course 123 --query 复习
 sjtu-mcp canvas page --course 123 --slug review --confirm-view  # 接受可能更新进度后再读正文
 sjtu-mcp jcourse mine --kind enrolled --semester 2025-2026-1
 sjtu-mcp jcourse mine --kind followed  # 只看本人关注的课程
+sjtu-mcp jcourse my-reviews --rating 5 --order-by updated_at
+sjtu-mcp jcourse points --limit 5
 sjtu-mcp jcourse courses --query 数学  # 选课社区搜索
 sjtu-mcp jcourse filters --query 学分 # 先确认可用的学分值
 sjtu-mcp jcourse courses --credit 2.5 --has-review true --order-by rating_count
