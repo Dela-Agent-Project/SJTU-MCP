@@ -169,7 +169,10 @@ func graduateExamOwner(raw []byte) (string, error) {
 func graduateExamFailure(stage string, err error) error {
 	code := SafeFailure(err).Code
 	message := "请稍后重试，或到 https://yjs.sjtu.edu.cn/ 核对。"
-	if code == ErrExpired || code == ErrSignedOut {
+	switch code {
+	case ErrDenied:
+		message = "访问被拒绝，请到研究生应用管理平台核对当前身份和“我的考试”访问权限。"
+	case ErrExpired, ErrSignedOut:
 		message = "请重新登录 SJTU-MCP 教务网服务后重试。"
 	}
 	return &Failure{Code: code, Message: "研究生考试查询失败（" + stage + "）。" + message}

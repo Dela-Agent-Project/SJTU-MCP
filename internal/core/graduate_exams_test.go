@@ -97,6 +97,37 @@ func TestGraduateExamPageUsesScopedTemporarySession(t *testing.T) {
 	}
 }
 
+func TestGraduateExamAccessErrors(t *testing.T) {
+	for _, tc := range []struct {
+		method string
+		status int
+		want   FailureCode
+	}{
+		{http.MethodGet, 403, ErrDenied},
+		{http.MethodPost, 403, ErrDenied},
+		{http.MethodGet, 401, ErrExpired},
+		{http.MethodPost, 901, ErrExpired},
+	} {
+		calls := 0
+		client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.Method != tc.method {
+				return fakeResp(200, `<script>var userId="fixture01";</script>`, nil), nil
+			}
+			return fakeResp(tc.status, "private-body", nil), nil
+		})}
+		raw, owner, err := GraduateExamPage(t.Context(), client, &CookieJar{Role: RoleStudent}, "202609", 1)
+		if !IsFailureCode(err, tc.want) || raw != nil || owner != "" || calls > 2 {
+			t.Fatalf("%s %d: calls=%d, err=%v", tc.method, tc.status, calls, err)
+		}
+		message := SafeFailure(err).Message
+		if strings.Contains(message, "private-body") || strings.Contains(message, "重新登录") != (tc.want == ErrExpired) ||
+			strings.Contains(message, "访问被拒绝") != (tc.want == ErrDenied) {
+			t.Fatalf("%s %d: %s", tc.method, tc.status, message)
+		}
+	}
+}
+
 func TestGraduateExamPageRejectsMissingIdentityAndForeignRedirect(t *testing.T) {
 	for _, tc := range []struct {
 		status  int
