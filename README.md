@@ -51,7 +51,7 @@ SJTU-MCP 提供 118 个 MCP 工具，按用途分为 8 类。下表中的 `jwc`�
 
 查“明天哪几节没课”用 `list_sjtu_free_periods`。结果只列排课条数和空档，不带课程名、教室或教师。已知调课日取教务网当天与调课参考表的共同空档。考试、实践课、医学院和院系特殊安排需要另行确认。
 
-用 `exam_schedule` 查本人的考试安排。需要保存一学期的考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
+用 `exam_schedule` 查本人的考试安排（CLI：`sjtu-mcp exams`）。研究生传 `graduate: true` 或使用 `sjtu-mcp exams --graduate`，查询研究生应用管理平台已发布的本人考试、时间、个人考场与考试类型，可另传学期和页码（每页 10 条，本科 30 条）。研究生考试日历暂不支持导出。需要保存一学期的本科考试日历时，确认文件内容后可用 `export_sjtu_exam_calendar`。时间待定的考试只计数。结果会说明有多少场缺少考场信息。考前请再核对教务网和老师通知。
 
 </details>
 
@@ -421,6 +421,7 @@ sjtu-mcp timetable --week current --export-ics  # 按周课表日期导出，也
 sjtu-mcp timetable --date 2026-09-20   # 当天原记录和第 3 周周五参考课表分开显示
 sjtu-mcp timetable --semester 2026-2027-1 --week all --export-ics  # 按周次展开常规课表
 sjtu-mcp exams --semester 2026-2027-1    # 先核对已公布的考试，支持 --page
+sjtu-mcp exams --graduate --semester 2026-2027-1  # 研究生本人考试
 sjtu-mcp exams --semester 2026-2027-1 --export-ics  # 含明确起止时间的考试
 sjtu-mcp canvas courses               # Canvas 课程列表
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接

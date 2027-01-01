@@ -113,6 +113,10 @@ func sendWithJar(ctx context.Context, client *http.Client, jar *CookieJar, metho
 }
 
 func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar, portal, entry string) error {
+	return visitSchoolPortalPage(ctx, client, jar, portal, entry, nil)
+}
+
+func visitSchoolPortalPage(ctx context.Context, client *http.Client, jar *CookieJar, portal, entry string, readPage func(*http.Response, *url.URL) error) error {
 	target, err := schoolURL(entry, "", portal)
 	if err != nil {
 		return err
@@ -125,9 +129,14 @@ func visitSchoolPortal(ctx context.Context, client *http.Client, jar *CookieJar,
 			}
 			return NewFailure(ErrNetwork)
 		}
+		origin := strings.ToLower(target.Scheme) + "://" + strings.ToLower(target.Host)
+		if resp.StatusCode == http.StatusOK && origin == portal && readPage != nil {
+			err := readPage(resp, target)
+			_ = resp.Body.Close()
+			return err
+		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
-		origin := strings.ToLower(target.Scheme) + "://" + strings.ToLower(target.Host)
 		if resp.StatusCode == http.StatusOK && origin == portal {
 			return nil
 		}

@@ -89,7 +89,7 @@ func HelpText() string {
   login [服务]        默认登录教务网。教务网、第二课堂、传承交大使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本人本科或研究生课表、每日空档和上课时间表
-  exams              查本人考试安排，支持明文日历导出
+  exams              查本人考试安排（本科支持明文日历导出）
   activity           按类型、名额查活动和本人报名状态，仅在原页报名。
   share              查询传承交大资料、赞踩和评论，兑换或下载单份资料
   canvas             查课程、作业、测验安排、章节、公告和文件
@@ -121,8 +121,8 @@ func HelpText() string {
   sjtu-mcp timetable --date 2026-09-20  按日查课时另列已知调课参考
   sjtu-mcp timetable --week 3 --weekday 2
   sjtu-mcp timetable --semester 2026-2027-1
-  sjtu-mcp exams [--semester 学期] [--page 页码]  默认当前学期，每页 30 条
-  sjtu-mcp exams --export-ics [--semester 学期]   将课名、考试时间和考场明文保存到本机
+  sjtu-mcp exams [--graduate] [--semester 学期] [--page 页码]  默认当前学期，本科每页 30 条，研究生每页 10 条
+  sjtu-mcp exams --export-ics [--semester 学期]   将本科课名、考试时间和考场明文保存到本机
 
 通用参数
   --json                 输出结构化 JSON
@@ -656,7 +656,7 @@ func readHiddenPrompt(stderr io.Writer, label string) (string, error) {
 }
 
 func runExamsCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
-	pf, err := parseStrictFlags(args, map[string]bool{"semester": true, "page": true}, map[string]bool{"export-ics": true, "json": true, "help": true})
+	pf, err := parseStrictFlags(args, map[string]bool{"semester": true, "page": true}, map[string]bool{"export-ics": true, "graduate": true, "json": true, "help": true})
 	if err != nil || len(pf.positionals) > 0 {
 		return core.NewFailure(core.ErrUsage)
 	}
@@ -668,7 +668,10 @@ func runExamsCommand(ctx context.Context, svc *services.Client, args []string, s
 	if provided && term == "" {
 		return core.NewFailure(core.ErrUsage)
 	}
-	q := services.TeachingTermQuery{Semester: term}
+	q := services.ExamScheduleQuery{Semester: term, Graduate: pf.bools["graduate"]}
+	if q.Graduate && pf.bools["export-ics"] {
+		return &core.Failure{Code: core.ErrUsage, Message: "研究生考试暂不支持导出日历，请使用 exams --graduate 查询。"}
+	}
 	if raw, ok := pf.values["page"]; ok {
 		page, err := parsePosInt(raw)
 		if err != nil || page > 10000 || pf.bools["export-ics"] {

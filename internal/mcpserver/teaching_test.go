@@ -48,7 +48,11 @@ func (m *teachingTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	}
 	step := m.steps[0]
 	m.steps = m.steps[1:]
-	if req.URL.Scheme+"://"+req.URL.Host != core.TeachingOrigin || req.Header.Get("Cookie") != "sid=hiddenFixture" {
+	if strings.HasPrefix(req.URL.Path, "/gsapp/sys/wdksapp/") {
+		if req.URL.Scheme+"://"+req.URL.Host != "https://yjs.sjtu.edu.cn" || req.Header.Get("Cookie") != "" {
+			m.t.Errorf("incorrect graduate portal or leaked undergraduate cookie for %s", route)
+		}
+	} else if req.URL.Scheme+"://"+req.URL.Host != core.TeachingOrigin || req.Header.Get("Cookie") != "sid=hiddenFixture" {
 		m.t.Errorf("missing authenticated school request for %s", route)
 	}
 	values := req.URL.Query()
@@ -95,6 +99,10 @@ func TestTeacherRequestsNeverUseStudentEndpoints(t *testing.T) {
 			t.Fatalf("student-only %s: %+v %v", name, res, err)
 		}
 	}
+	graduateRes, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "exam_schedule", Arguments: map[string]any{"graduate": true}})
+	if err != nil || !graduateRes.IsError || !strings.Contains(graduateRes.Content[0].(*mcp.TextContent).Text, "教师") {
+		t.Fatalf("student-only graduate exams: %+v %v", graduateRes, err)
+	}
 	mock.steps = []teachingStep{{"POST /kckgl/kcdgwh_cxKcdgwhIndex.html", nil, `{"totalResult":0,"totalPage":0,"items":[]}`}}
 	res, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "syllabi", Arguments: map[string]any{"course": "CS01"}})
 	if err != nil || res.IsError || len(mock.steps) != 0 {
@@ -127,6 +135,12 @@ func TestTeachingToolsViaMCP(t *testing.T) {
 	majors := teachingStep{"GET /xtgl/comm_cxZydmList.html", fields{"njdm_id": "2024"}, `[{"zymc":"计算机","zyh_id":"hiddenFixture-a"},{"zymc":"计算机科学","zyh_id":"hiddenFixture-b"}]`}
 	programs := teachingStep{"POST /jxzxjhgl/jxzxjhck_cxJxzxjhckIndex.html", fields{"njdm_id": "2024"}, page(`{"jxzxjhxx_id":"plan","njdm":"2024","zymc":"计算机","fjm":"计划.pdf","fjsclj":"hiddenFixture-path"}`)}
 	download := teachingStep{"POST /xtgl/file_cxDownFile.html", fields{"fjm": "计划.pdf", "fjsclj": "hiddenFixture-path"}, "%PDF-1.7\nexample"}
+	graduateEntry := teachingStep{"GET /gsapp/sys/wdksapp/*default/index.do", nil, `<script>var pageMeta = {"models":[],"routes":{},"datas":{},"params":{"USERID":"hiddenFixture","USERNAME":"hiddenFixture-name","ROLEID":"hiddenFixture-role"}}; var userId = pageMeta.params.USERID;</script>`}
+	graduateRow := `{"XH":"hiddenFixture","XM":"hiddenFixture-name","XNXQDM":"202609","SFFBKSAP":1,"KSAPWID":"hiddenFixture-id","KCMC":"课程甲","KCDM":"ABC01","KSSJMS":"2026-12-14 13:00-15:00","JASMC":"个人考场","KSDDMS":"hiddenFixture-其他考场","KSLXDM_DISPLAY":"闭卷","KSBH":"hiddenFixture-exam"}`
+	graduatePage := func(row string) string {
+		return `{"code":"0","datas":{"wdksxxcx":{"totalSize":1,"pageNumber":1,"pageSize":10,"extParams":{"code":1,"totalPage":1},"rows":[` + row + `]}}}`
+	}
+	graduateRoute := "POST /gsapp/sys/wdksapp/modules/ksxxck/wdksxxcx.do"
 	for _, tc := range []struct {
 		name, tool string
 		input      args
@@ -134,6 +148,11 @@ func TestTeachingToolsViaMCP(t *testing.T) {
 		want       []string
 		fail       bool
 	}{
+		{"graduate exam", "exam_schedule", args{"graduate": true, "semester": "2026-2027-1"}, []teachingStep{graduateEntry, {graduateRoute, fields{"pageNumber": "1", "pageSize": "10"}, graduatePage(graduateRow)}}, []string{`"graduate":true`, "课程甲", "ABC01", "2026-12-14 13:00-15:00", "个人考场", "闭卷"}, false},
+		{"graduate exam wrong owner", "exam_schedule", args{"graduate": true, "semester": "2026-2027-1"}, []teachingStep{graduateEntry, {graduateRoute, nil, graduatePage(strings.Replace(graduateRow, `"XH":"hiddenFixture"`, `"XH":"otherFixture"`, 1))}}, []string{"与本人"}, true},
+		{"graduate exam unpublished", "exam_schedule", args{"graduate": true, "semester": "2026-2027-1"}, []teachingStep{graduateEntry, {graduateRoute, nil, graduatePage(strings.Replace(graduateRow, `"SFFBKSAP":1`, `"SFFBKSAP":0`, 1))}}, []string{"已发布"}, true},
+		{"graduate exam wrong term", "exam_schedule", args{"graduate": true, "semester": "2026-2027-2"}, []teachingStep{graduateEntry, {graduateRoute, nil, graduatePage(graduateRow)}}, []string{"学期"}, true},
+		{"graduate exam page validation", "exam_schedule", args{"graduate": true, "page": 0}, nil, []string{"页码"}, true},
 		{"exam pagination", "exam_schedule", args{"semester": "2024-2025-2", "page": 2}, []teachingStep{
 			{"POST /kwgl/kscx_cxXsksxxIndex.html", fields{"xnm": "2024", "xqm": "12", "queryModel.currentPage": "2", "queryModel.showCount": "30"},
 				`{"totalPage":3,"totalResult":65,"items":[{"kcmc":"数学","kssj":"09:00","cdmc":"东上院","xh":"hiddenFixture"}]}`},

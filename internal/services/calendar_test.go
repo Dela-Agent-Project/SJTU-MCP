@@ -130,7 +130,7 @@ func TestExamCalendarRequiresConfirmationAndCompletePages(t *testing.T) {
 		if _, _, err := c.ExportExamCalendar(ctx, q); !core.IsFailureCode(err, core.ErrInvalidData) {
 			t.Fatal(bad, err)
 		}
-		if _, err := c.ExamSchedule(ctx, TeachingTermQuery{Page: new(2), Semester: q.Semester}); !core.IsFailureCode(err, core.ErrInvalidData) {
+		if _, err := c.ExamSchedule(ctx, ExamScheduleQuery{Page: new(2), Semester: q.Semester}); !core.IsFailureCode(err, core.ErrInvalidData) {
 			t.Fatal(bad, err)
 		}
 	}
