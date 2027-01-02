@@ -58,7 +58,7 @@
 
 首次使用可参考[官网图文教程](https://sjtumcp.changyo.me/guide/)。
 
-1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 推荐双击 `-setup.exe` 安装包并点「一键安装」（如需自选目录，先点「更改安装位置」）；macOS 和 Linux 在解压目录运行 `./sjtu-mcp`。
+1. 从[官网](https://sjtumcp.changyo.me)或 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载程序。Windows 推荐双击 `-setup.exe` 安装包并点「一键安装」（如需自选目录，先点「更改安装位置」）；macOS 推荐双击 `.dmg` 安装镜像并将 `SJTU-MCP.app` 拖入「应用程序」文件夹后打开；Linux 在解压目录运行 `./sjtu-mcp`。
 2. 在桌面端「校园服务」中展开需要的服务，按提示完成登录。
 3. 在「接入 Agent」中选择工具范围，勾选客户端并点击「写入配置」，重启客户端即可使用（WorkBuddy 还需在 MCP 设置中手动启用 `sjtu`）。
 

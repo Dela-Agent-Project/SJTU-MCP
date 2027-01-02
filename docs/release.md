@@ -25,9 +25,9 @@
 
 ## 发布流程
 
-正式发行版本号以 `v*` Git 标签为唯一真相源（编译时由 `-ldflags` 注入，源码直接构建时由 Go 模块构建信息兜底），合入 `main` 且检查通过后即可直接打标签推送，无需额外提交改版本号的准备 commit。推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的完整检查记录。检查尚未完成时等待，只有成功才能打包。发布流程用同一批程序生成六份手动下载包（Windows 安装向导、Windows 单文件及四个 macOS / Linux 压缩包）、校验值、官网 `latest.json` 和五份独立的 MyGo 更新包。
+正式发行版本号以 `v*` Git 标签为唯一真相源（编译时由 `-ldflags` 注入，源码直接构建时由 Go 模块构建信息兜底），合入 `main` 且检查通过后即可直接打标签推送，无需额外提交改版本号的准备 commit。推送版本标签或手动发布已有标签时，[release.yml](../.github/workflows/release.yml) 会查找 `main` 上同一提交的完整检查记录。检查尚未完成时等待，只有成功才能打包。发布流程用同一批程序生成八份手动下载包（Windows 安装向导、Windows 单文件、两份已公证的 macOS `.dmg` 安装镜像及四个 macOS / Linux `.tar.gz` 压缩包）、校验值、官网 `latest.json` 和五份独立的 MyGo 更新包。
 
-预发布版跳过 R2，仅上传 GitHub 附件，不改官网。正式版上传前检查官网与五份更新清单，拒绝回退到旧版本。[上传脚本](../scripts/r2-upload.mjs) 按固定文件名上传 6 个下载包、5 个更新包和 1 份官网能力清单，每批最多 3 个。任一包失败，本次不更新任何清单。全部成功后依次更新各平台清单、校验值和 `latest.json`，清单缓存 60 秒。清单逐个写入，中途失败时可能有部分平台已经更新。
+预发布版跳过 R2，仅上传 GitHub 附件，不改官网。正式版上传前检查官网与五份更新清单，拒绝回退到旧版本。[上传脚本](../scripts/r2-upload.mjs) 按固定文件名上传 8 个下载包、5 个更新包和 1 份官网能力清单，每批最多 3 个。任一包失败，本次不更新任何清单。全部成功后依次更新各平台清单、校验值和 `latest.json`，清单缓存 60 秒。清单逐个写入，中途失败时可能有部分平台已经更新。
 
 ---
 
@@ -41,7 +41,7 @@
 
 ## R2 保留与清理
 
-R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 19 个文件。历史安装包从 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载。从 `latest.json` 上传成功开始计时，满 75 秒且 GitHub、npm 都发布成功后，[清理脚本](../scripts/r2-retention.mjs) 核对线上版本、各平台文件和 GitHub 归档。旧安装包和旧能力清单的 SHA-256 必须与 GitHub 一致。旧 MyGo 更新包由对应安装包生成，清理前也要确认该平台的安装包已归档。脚本只按完整文件名删除更早的正式版，保留其他文件，并重新列出对象核对结果。
+R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 21 个文件。历史安装包从 [GitHub Releases](https://github.com/Dela-Agent-Project/SJTU-MCP/releases) 下载。从 `latest.json` 上传成功开始计时，满 75 秒且 GitHub、npm 都发布成功后，[清理脚本](../scripts/r2-retention.mjs) 核对线上版本、各平台文件和 GitHub 归档。旧安装包和旧能力清单的 SHA-256 必须与 GitHub 一致。旧 MyGo 更新包由对应安装包生成，清理前也要确认该平台的安装包已归档。脚本只按完整文件名删除更早的正式版，保留其他文件，并重新列出对象核对结果。
 
 若清理失败，可在 GitHub Actions 重试失败的任务。发布和清理共用同一并发组。同一时间发布一个版本，连续推送多个标签时，GitHub 默认只保留一个等待中的版本。排查时，`node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs` 在本地模拟正常发布、上传中断、回退、归档不符和删除失败，不访问真实存储桶。
 
@@ -74,8 +74,8 @@ R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 19 个
 凭据保管人可在本机将每项内容通过标准输入传给 `gh secret set 名称 --repo Dela-Agent-Project/SJTU-MCP --env macos-signing`。不要将密值写在命令参数中。仅管理员配置受保护环境后再注入。没有凭据时发布会停止。
 
 1. 检查任务固定标签对应的提交，后续任务按同一 SHA 检出。macOS runner 为 arm64 和 amd64 分别构建应用包。签名步骤将证书导入临时钥匙串，启用 Hardened Runtime 和安全时间戳。退出时删除钥匙串和公证密钥临时文件。
-2. 每个应用包单独提交给 Apple。只有返回 Accepted 才装订票据，且 `stapler staple` 会对 Apple CloudKit 票据传播延迟自动重试。打包后重新解压并执行签名、票据和 Gatekeeper 验证。公证失败或超时会输出 submission ID 及 Apple 公证日志（如有），查明原因后重跑。不要改成无签名发布。
-3. Ubuntu 发布任务沿用原有文件名。手动下载包包含 `SJTU-MCP.app` 和指向包内程序的 `sjtu-mcp` 链接。npm 直接启动包内程序。MyGo 对已验证的单一应用归档签名，继续使用独立的更新密钥。上传重试优先只重跑失败的任务，避免为同一版本重新生成带时间戳的签名。
-4. 本地安装保留整个签名包。版本来自签名覆盖的 `SJTUReleaseVersion`，不会修改 Info.plist 或在已签名包内写入校验文件。旧版单文件和旧应用包仍使用原有版本记录。macOS 上运行 `node scripts/test-updates.mjs` 可验证旧版升级、手动安装、签名与 Agent 命令路径。测试不提交 Apple 公证。
+2. 每个应用包单独提交给 Apple。只有返回 Accepted 才装订票据，且 `stapler staple` 会对 Apple CloudKit 票据传播延迟自动重试。打包后重新解压并执行签名、票据和 Gatekeeper 验证，随后使用 [scripts/macos-dmg.mjs](../scripts/macos-dmg.mjs) 封装包含 `SJTU-MCP.app`（含 `icon.icns`）与 `/Applications` 替身的 `.dmg` 镜像并再次签名、公证与装订票据。公证失败或超时会输出 submission ID 及 Apple 公证日志（如有），查明原因后重跑。不要改成无签名发布。
+3. Ubuntu 发布任务将公证后的 `darwin-*.dmg` 与 `darwin-*.tar.gz` 一并纳入发行产物。`.dmg` 面向 macOS 桌面用户拖拽安装；`.tar.gz` 包含 `SJTU-MCP.app` 和指向包内程序的 `sjtu-mcp` 链接，供 CLI 与 Homebrew 使用。npm 直接启动包内程序。MyGo 对已验证的单一应用归档签名，继续使用独立的更新密钥。上传重试优先只重跑失败的任务，避免为同一版本重新生成带时间戳的签名。
+4. 本地安装保留整个签名包：从 `/Applications/SJTU-MCP.app` 或 `~/Applications/SJTU-MCP.app` 启动时直接原地接管并在 `~/.sjtu-mcp/bin/sjtu-mcp` 建立软链（避免拷贝双份且桌面更新原地生效）；从其他目录或只读挂载卷启动时仍复制到 `~/.sjtu-mcp/bin/SJTU-MCP.app`。版本来自签名覆盖的 `SJTUReleaseVersion`，不会修改 Info.plist 或在已签名包内写入校验文件。旧版单文件和旧应用包仍使用原有版本记录。macOS 上运行 `node scripts/test-updates.mjs` 可验证旧版升级、手动安装、签名、DMG 挂载布局与 Agent 命令路径。测试不提交 Apple 公证。
 
 参考 [Apple 公证指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 和 [GitHub 环境保护](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。

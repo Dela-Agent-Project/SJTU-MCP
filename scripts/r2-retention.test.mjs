@@ -14,7 +14,10 @@ const url = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCO
 const targets = ["windows-amd64", "darwin-arm64", "darwin-amd64", "linux-amd64", "linux-arm64"];
 const old = "sjtu-mcp-v1.3.0-windows-amd64.exe";
 const oldSetup = "sjtu-mcp-v1.3.0-windows-amd64-setup.exe";
+const oldDmg = "sjtu-mcp-v1.3.9-darwin-arm64.dmg";
 const setup = "sjtu-mcp-v1.3.10-windows-amd64-setup.exe";
+const dmgArm = "sjtu-mcp-v1.3.10-darwin-arm64.dmg";
+const dmgAmd = "sjtu-mcp-v1.3.10-darwin-amd64.dmg";
 const previousPayload = "sjtu-mcp-v1.3.0-windows-amd64.update.tar.gz";
 const catalog = "sjtu-mcp-v1.3.10-tools.json";
 const oldCatalog = "sjtu-mcp-v1.3.9-tools.json";
@@ -34,7 +37,7 @@ function fixture() {
   latest.catalog = { file: catalog, sha256: hash(tools), size: Buffer.byteLength(tools), services: 1, tools: 1 };
   const releases = {
     "v1.3.0": { tag_name: "v1.3.0", assets: [asset(old), asset(oldSetup)] },
-    "v1.3.9": { tag_name: "v1.3.9", assets: [asset(oldCatalog, previous)] },
+    "v1.3.9": { tag_name: "v1.3.9", assets: [asset(oldCatalog, previous), asset(oldDmg)] },
     [env.TAG]: { tag_name: env.TAG, assets: [asset(catalog, tools)] },
   };
   for (const target of targets) {
@@ -46,9 +49,16 @@ function fixture() {
     files.set(file, "test").set(update, "test");
     files.set(`update-${target}.json`, { version: latest.version, url: base + update, size: 4, signature2: "signed" });
   }
-  latest.assets["windows-amd64-setup"] = { file: setup, url: base + setup, sha256, size: 4 };
-  releases[env.TAG].assets.push(asset(setup));
-  files.set(setup, "test").set(old, "test").set(previousPayload, "test").set(oldSetup, "test");
+  for (const [key, file] of [
+    ["windows-amd64-setup", setup],
+    ["darwin-arm64-dmg", dmgArm],
+    ["darwin-amd64-dmg", dmgAmd],
+  ]) {
+    latest.assets[key] = { file, url: base + file, sha256, size: 4 };
+    releases[env.TAG].assets.push(asset(file));
+    files.set(file, "test");
+  }
+  files.set(old, "test").set(previousPayload, "test").set(oldSetup, "test").set(oldDmg, "test");
   files.set(catalog, tools).set(oldCatalog, previous);
   const deleted = [];
   const fetch = async (raw, options) => {
@@ -112,12 +122,12 @@ test("only exact older packages are deleted, including across pages and retries"
     "sjtu-mcp-v1.3.11-tools.json", oldCatalog + ".bak", "other/" + oldCatalog, "sjtu-mcp-v1.3.9-beta.1-tools.json",
   ];
   for (const key of keep) files.set(key, "extra");
-  const expected = [prefix + old, prefix + previousPayload, prefix + oldSetup, prefix + oldCatalog];
+  const expected = [prefix + old, prefix + previousPayload, prefix + oldSetup, prefix + oldDmg, prefix + oldCatalog];
   assert.deepEqual(await retention("preview", env, fetch), expected);
   assert.deepEqual(deleted, []);
   await retention("prune", env, fetch);
   assert.deepEqual(deleted, expected);
-  assert.equal(files.size, 19 + keep.length);
+  assert.equal(files.size, 21 + keep.length);
   assert.ok(files.has(catalog));
   assert.deepEqual(await retention("prune", env, fetch), []);
 });
@@ -131,8 +141,11 @@ test("invalid live pointers, missing files or an archive mismatch prevent every 
     f => { f.releases["v1.3.0"].assets = []; },
     f => { f.files.set(old, "fake"); },
     f => { f.files.set(oldSetup, "fake"); },
+    f => { f.files.set(oldDmg, "fake"); },
     f => { f.files.delete(setup); },
+    f => { f.files.delete(dmgArm); },
     f => { f.latest.assets["windows-amd64-setup"].url = base + old; },
+    f => { f.latest.assets["darwin-arm64-dmg"].url = base + oldDmg; },
     f => { delete f.latest.catalog; },
     f => { f.latest.catalog.file = oldCatalog; },
     f => { f.latest.catalog.size++; },
@@ -185,7 +198,7 @@ test("a retry verifies and removes the old catalog left by a partial deletion", 
   await assert.rejects(retention("prune", env, partial), /Incomplete R2 deletion/);
   assert.ok(files.has(oldCatalog));
   assert.deepEqual(await retention("prune", env, fetch), [prefix + oldCatalog]);
-  assert.equal(deleted.length, 4);
-  assert.equal(files.size, 19);
+  assert.equal(deleted.length, 5);
+  assert.equal(files.size, 21);
   assert.ok(files.has(catalog));
 });

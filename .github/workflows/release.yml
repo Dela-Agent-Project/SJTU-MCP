@@ -114,7 +114,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notarized-macos
-          path: ${{ runner.temp }}/notarized/darwin-*.tar.gz
+          path: |
+            ${{ runner.temp }}/notarized/darwin-*.tar.gz
+            ${{ runner.temp }}/notarized/darwin-*.dmg
           if-no-files-found: error
           overwrite: true
           compression-level: 0
@@ -181,7 +183,9 @@ jobs:
           const assets = {};
           const prefix = `sjtu-mcp-${tag}-`;
           for (const file of readdirSync('dist').sort()) {
-            const key = file.slice(prefix.length).replace(/\.(exe|tar\.gz)$/, '');
+            const key = file.endsWith('.dmg')
+              ? file.slice(prefix.length, -4) + '-dmg'
+              : file.slice(prefix.length).replace(/\.(exe|tar\.gz)$/, '');
             const buf = readFileSync(join('dist', file));
             if (!file.startsWith(prefix) || !buf.length || assets[key]) throw new Error(`Invalid artifact: ${file}`);
             const sha256 = createHash('sha256').update(buf).digest('hex');
@@ -193,9 +197,9 @@ jobs:
             };
           }
 
-          const expected = [...targets, 'windows-amd64-setup'];
+          const expected = [...targets, 'windows-amd64-setup', 'darwin-arm64-dmg', 'darwin-amd64-dmg'];
           if (Object.keys(assets).length !== expected.length || expected.some(key => !assets[key])) {
-            throw new Error('Expected all five binaries and the Windows installer');
+            throw new Error('Expected all five binaries, the Windows installer, and both macOS disk images');
           }
           const manifest = {
             version,

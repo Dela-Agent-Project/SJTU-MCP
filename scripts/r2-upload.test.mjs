@@ -16,10 +16,15 @@ test("finish all packages and the catalog before feeds, checksums and latest", a
     if (name === catalog) {
       assert.equal(type, "application/json; charset=utf-8");
     } else if (archive) {
-      assert.equal(type, name.endsWith(".exe") ? "application/octet-stream" : "application/gzip");
+      const wantType = name.endsWith(".exe")
+        ? "application/octet-stream"
+        : name.endsWith(".dmg")
+          ? "application/x-apple-diskimage"
+          : "application/gzip";
+      assert.equal(type, wantType);
     } else {
       assert.equal(active, 1);
-      assert.ok(calls.length >= 12);
+      assert.ok(calls.length >= 14);
       assert.ok(calls.includes(catalog));
     }
     await new Promise(resolve => setImmediate(resolve));
@@ -27,8 +32,9 @@ test("finish all packages and the catalog before feeds, checksums and latest", a
     active--;
   });
   assert.equal(peak, 3);
-  assert.equal(calls.length, 19);
-  assert.equal(new Set(calls).size, 19);
+  assert.equal(calls.length, 21);
+  assert.equal(new Set(calls).size, 21);
+  assert.equal(calls.filter(name => name.endsWith(".dmg")).length, 2);
   assert.equal(calls.filter(name => name.endsWith(".update.tar.gz")).length, 5);
   assert.equal(calls.filter(name => name.startsWith("update-")).length, 5);
   assert.deepEqual(calls.slice(-2), ["SHA256SUMS.txt", "latest.json"]);
@@ -52,8 +58,8 @@ test("a catalog failure drains the last batch without publishing any pointers", 
     await new Promise(resolve => setImmediate(resolve));
     done.push(name);
   }), /catalog upload failed/);
-  assert.equal(done.length, 11);
-  assert.ok(done.every(name => name.endsWith(".exe") || name.endsWith(".tar.gz")));
+  assert.equal(done.length, 13);
+  assert.ok(done.every(name => name.endsWith(".exe") || name.endsWith(".tar.gz") || name.endsWith(".dmg")));
 });
 
 test("feed or checksum failure leaves latest.json untouched", async () => {
