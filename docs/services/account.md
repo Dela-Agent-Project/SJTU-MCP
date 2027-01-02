@@ -129,6 +129,10 @@
 
 参考 [Discussion Topics](https://developerdocs.instructure.com/services/canvas/resources/discussion_topics) 和 [Canvas 控制器](https://github.com/instructure/canvas-lms/blob/master/app/controllers/discussion_topics_controller.rb)。只用指定课程的主题列表，按最近活动排序。[Canvas 模型](https://github.com/instructure/canvas-lms/blob/master/app/models/discussion_topic.rb) 在发布和编辑时也可能更新 `last_reply_at`，因此显示为最近活动。平台可能记录列表访问。正文、作者、头像、附件地址和回复不返回。保留主题已读状态与未读回复数的区别。在本机筛选后分页。公告仍单独查询，公告中带查询参数的链接文字也会省略。
 
+### 讨论详情与站内信
+
+`get_canvas_discussion` 先请求 `courses/{course}/discussion_topics/{topic}` 并核对主题编号，再请求 `.../view`。参与者仅映射 `id` 与清洗后的 `display_name`，主帖正文上限 8,000 字，回复正文上限 4,000 字，均经 HTML 清洗与控制字符过滤。回复树递归展平时限制深度上限 32，再按 `page`/`limit`（默认 30，上限 100）在本机分页。`get_canvas_conversations` 列表模式按 `scope`（`inbox`、`unread`、`sent`、`archived`）请求每页 30 条，校验同源 `Link` 头判定 `nextPage`，摘要上限 500 字；单会话模式固定附加 `auto_mark_as_read=false` 并核对会话编号，正文上限 8,000 字，不返回邮箱或头像。
+
 ---
 
 ## 选课社区（jcourse）

@@ -129,6 +129,9 @@ sjtu-mcp canvas deadlines --days 14 --export-ics  # 保存两周作业日历，�
 sjtu-mcp canvas missing --submittable # 只查 Canvas 仍允许提交的缺交项
 sjtu-mcp canvas quizzes --course 123 # 经典测验的开放、截止、关闭和限时
 sjtu-mcp canvas discussions --course 123 --unread
+sjtu-mcp canvas discussion --course 123 --topic 77 --page 1 --limit 30  # 读取单个讨论主帖和嵌套回复
+sjtu-mcp canvas messages --scope unread --page 1  # 列出站内信，保留未读状态
+sjtu-mcp canvas messages --conversation 501  # 读取单条站内信会话
 sjtu-mcp canvas recent --days 3 --query 考试       # 按上海日期查近三天的公告标题
 sjtu-mcp canvas announcements --course 123 --query 考试
 sjtu-mcp canvas folders --course 123 --query 复习
