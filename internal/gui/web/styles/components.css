@@ -212,30 +212,27 @@
   background: var(--card-2);
 }
 
-/* Clean rounded icon tile on service rows */
 .row-ic {
-  width: 32px;
-  height: 32px;
-  border-radius: 8.5px;
+  width: 24px;
+  height: 24px;
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--pill);
-  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
   color: var(--muted);
-  transition: background .14s ease, border-color .14s ease, color .14s ease;
+  transition: color .14s ease;
+}
+
+.row-ic svg {
+  width: 22px;
+  height: 22px;
 }
 
 .row.connected .row-ic {
-  background: var(--green-soft);
-  border-color: var(--green-bd);
   color: var(--green);
 }
 
 .row.open:not(.connected) .row-ic {
-  background: var(--accent-soft);
-  border-color: var(--accent-bd);
   color: var(--accent);
 }
 
