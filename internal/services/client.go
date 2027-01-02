@@ -10,6 +10,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/canvas"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/jcourse"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/mail"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/pan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shuiyuan"
@@ -76,4 +77,8 @@ func (c *Client) Activity() *activity.Client {
 
 func (c *Client) WJ() *wj.Client {
 	return &wj.Client{Session: c.session()}
+}
+
+func (c *Client) Pan() *pan.Client {
+	return &pan.Client{Session: c.session()}
 }

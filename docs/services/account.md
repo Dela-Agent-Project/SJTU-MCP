@@ -1,6 +1,6 @@
 # 账号服务实现笔记
 
-本文记录 8 个需要登录或个人令牌的校园服务在上游接口、身份校验、分页筛选与安全收敛方面的实现约定。返回 [架构与实现思路](../architecture.md) · [公开服务实现笔记](public.md) · [能力清单](../capabilities.md)。
+本文记录 9 个需要登录或个人令牌的校园服务在上游接口、身份校验、分页筛选与安全收敛方面的实现约定。返回 [架构与实现思路](../architecture.md) · [公开服务实现笔记](public.md) · [能力清单](../capabilities.md)。
 
 - [教务系统（teaching）](#教务系统teaching)
 - [Canvas（canvas）](#canvascanvas)
@@ -9,6 +9,7 @@
 - [第二课堂（activity）](#第二课堂activity)
 - [交大问卷（wj）](#交大问卷wj)
 - [传承交大（share）](#传承交大share)
+- [交大云盘（pan）](#交大云盘pan)
 - [交大邮箱（mail）](#交大邮箱mail)
 
 ---
@@ -185,6 +186,14 @@
 站点的 `material/purchase` 通过 GET 扣分。兑换前复核标价，使用独立 HTTP/1.1 连接提交一次，随后核对资料详情。下载工具只处理已拥有的资料，向 `material/download` 请求临时地址，再向 `s3.jcloud.sjtu.edu.cn` 发起不带登录信息的 HTTPS 请求。签名地址不会返回给客户端。
 
 `get_sjtu_share_points` 仅从 `user/profile` 提取积分余额。`list_sjtu_share_my_records` 支持 `purchases`、`uploads`（均由站点固定每页 6 条）和 `point_logs`（支持按类型筛选及自定义每页条数）。
+
+---
+
+## 交大云盘（pan）
+
+从 `pan.LoginURL` 启动独立 jAccount 窗口，允许导航到 `pan.sjtu.edu.cn`、`jaccount.sjtu.edu.cn` 及 `jaccount-api.sjtu.edu.cn`。在 `LoadURL` 之前注册 `OnWillNavigate`，回调返回 `pan.sjtu.edu.cn` 且带 `code` 查询参数时立即拦截导航，避免 SPA 提前消耗一次性授权码；同时保留 `OnDidNavigate` 作为兜底。程序以 `POST /user/v1/sign-in/verify-account-login/xpw8ou8y` 换取 `userToken`，再经 `POST /user/v1/space/1/personal` 核验非空 `libraryId`、`spaceId` 与 `accessToken` 后加密保存。
+
+目录列表（`GET /api/v1/directory/...`，`page_size=200`）最多翻 50 页，元数据接口附带 `info=` 参数并校验类型为 `file` 或 `dir`。新建目录使用 `PUT /api/v1/directory/...?conflict_resolution_strategy=ask`。下载和上传只允许跳转到 `https` 且无自定义端口/userinfo 的 `pan.sjtu.edu.cn`、`*.sjtu.edu.cn`、`*.myqcloud.com`、`*.tencentcos.cn` 主机；下载重定向不携带登录凭据，使用 `account.SaveStream` 流式写盘（`maxBytes=0`，不限体积，硬链接发布防覆盖）。上传通过 `account.OpenUpload` 校验本机普通文件（拒绝相对路径、符号链接和非常规文件），按 4 MiB 分块、每 50 片一批申请/续期票据，剥离 `cookie`/`proxy-authorization`/`host`/`content-length` 头，逐块复核 SHA-256 及整文件摘要后提交 `confirm`；默认 `ask`，仅显式 `overwrite=true` 时覆盖。非 GET 请求遇网络异常、5xx 或非法响应体时统一返回不确定提示，不自动重试。
 
 ---
 

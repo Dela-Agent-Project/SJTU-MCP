@@ -198,6 +198,8 @@ func SaveStream(ctx context.Context, dir, name string, r io.Reader, expectedSize
 	return &SavedFile{Path: path, Bytes: n}, nil
 }
 
+// SafeAttachmentBase bounds a sanitized filename and appends a neutral suffix
+// to executable-like extensions so it stays safe to save locally.
 func SafeAttachmentBase(filename string) string {
 	runes := []rune(filename)
 	if len(runes) > 70 {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/pan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/wj"
 )
@@ -79,6 +80,7 @@ func TestIsAllowedSchoolNav(t *testing.T) {
 		core.ServiceActivity: activity.ActivityOrigin + "/auth",
 		core.ServiceWJ:       wj.ListURL,
 		core.ServiceShare:    share.ShareOrigin + "/auth/jaccount/callback",
+		core.ServicePan:      pan.Origin + "/callback?code=sample",
 	}
 	for target := range sites {
 		origin := loginOrigin(target, "")
@@ -200,5 +202,30 @@ func TestWJTokenScope(t *testing.T) {
 	}
 	if siteCookieToken(cookies, now, wjCookie, wj.Origin) != "wj+test" {
 		t.Fatal("wrong questionnaire session")
+	}
+}
+
+func TestPanLoginScopeAndCallbackCode(t *testing.T) {
+	if !SupportsJAccount(core.ServicePan) {
+		t.Fatal("pan must support jAccount login")
+	}
+	if ok, up := isAllowedSchoolNav(pan.Origin, "https://jaccount-api.sjtu.edu.cn/oauth2/authorize"); !ok || up != "" {
+		t.Fatalf("pan must allow jaccount-api.sjtu.edu.cn: ok=%v up=%q", ok, up)
+	}
+	if ok, _ := isAllowedSchoolNav(core.TeachingOrigin, "https://jaccount-api.sjtu.edu.cn/oauth2/authorize"); ok {
+		t.Fatal("non-pan services must not allow jaccount-api.sjtu.edu.cn")
+	}
+	if got := panCallbackCode("https://pan.sjtu.edu.cn/callback?code=one-time-123&state=s"); got != "one-time-123" {
+		t.Fatalf("panCallbackCode = %q, want one-time-123", got)
+	}
+	for _, raw := range []string{
+		"https://pan.sjtu.edu.cn/callback?state=s",
+		"https://evil.example/callback?code=abc",
+		"http://pan.sjtu.edu.cn/callback?code=abc",
+		"https://user@pan.sjtu.edu.cn/callback?code=abc",
+	} {
+		if got := panCallbackCode(raw); got != "" {
+			t.Fatalf("panCallbackCode(%q) = %q, want empty", raw, got)
+		}
 	}
 }

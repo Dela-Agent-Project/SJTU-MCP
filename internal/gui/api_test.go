@@ -222,7 +222,7 @@ func TestDelaScopeChangeOnlyUpdatesSelectedClient(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -505,7 +505,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		t.Fatal("invalid login reached the network")
 		return nil, nil
 	}), "services")
-	for _, id := range []string{"teaching", "activity", "share", "wj"} {
+	for _, id := range []string{"teaching", "activity", "share", "wj", "pan"} {
 		if _, err := api.LoginToken(t.Context(), id, "manual"); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted manual GUI input: %v", id, err)
 		}
@@ -516,7 +516,7 @@ func TestAPILoginMethodScope(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ id, role string }{
-		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"}, {"wj", "teacher"},
+		{"teaching", ""}, {"teaching", "guest"}, {"activity", "student"}, {"share", "teacher"}, {"wj", "teacher"}, {"pan", "teacher"},
 	} {
 		if _, err := api.LoginJAccount(t.Context(), tc.id, tc.role); !core.IsFailureCode(err, core.ErrUsage) {
 			t.Fatalf("%s accepted role %q: %v", tc.id, tc.role, err)
@@ -778,7 +778,7 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
-				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','canvas','jcourse'].every(id => {
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','pan','canvas','jcourse'].every(id => {
 					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
 					toggle();
 					const editor = document.querySelector('[data-editor="' + id + '"]');
@@ -789,6 +789,7 @@ func runLiveWebViewSmoke() error {
 					tools.querySelector('summary').click();
 					if (!tools.open || !tools.querySelector('[data-copy-tool]')) return false;
 					if (id === 'wj' && !editor.querySelector('.ed-callout.warn')?.textContent.includes('发布问卷')) return false;
+					if (id === 'pan' && !editor.querySelector('.ed-callout.warn')?.textContent.includes('覆盖文件')) return false;
 					const ok = ['canvas','jcourse'].includes(id)
 						? !!token && !button
 						: button?.dataset.id === id && button.textContent.includes('jAccount') && !token &&

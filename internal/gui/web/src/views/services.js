@@ -18,6 +18,7 @@ const jAccountAccess = {
   activity: "活动安排和本人的报名状态",
   wj: "本人问卷和选项统计，支持直接创建及发布问卷。请只接入可信客户端",
   share: "课程资料、赞踩、评论和本人的兑换状态，也能直接花积分兑换资料并下载到指定位置。请只接入可信客户端",
+  pan: "本人交大云盘目录和文件信息，支持下载（不限大小）、新建目录、上传和覆盖文件。请只接入可信客户端",
 };
 
 const tokenEditors = {
@@ -300,7 +301,7 @@ function renderEditor(svc, st, isPublic, role) {
     : "";
   const busy = state.busyService === svc.id;
   const tools = renderTools(svc, "", mode === "connect");
-  const isWarn = svc.id === "share" || svc.id === "wj";
+  const isWarn = svc.id === "share" || svc.id === "wj" || svc.id === "pan";
   const drafts = state.serviceDrafts;
 
   if (mode === "manage") {

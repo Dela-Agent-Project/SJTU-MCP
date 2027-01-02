@@ -126,6 +126,8 @@ func (c *Client) checkToken(ctx context.Context, svc core.Service, token string)
 		return c.Share().CheckShare(ctx, token)
 	case core.ServiceActivity:
 		return c.Activity().CheckActivity(ctx, token)
+	case core.ServicePan:
+		return c.Pan().Check(ctx, token)
 	}
 	return core.NewFailure(core.ErrUsage)
 }

@@ -27,6 +27,7 @@
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
 | **传承交大** `share` | 搜索课程、查看往年资料和评价、查本人积分与记录、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大问卷** `wj` | 本地预览、创建草稿、发布本人问卷，查询回收数和选项统计 | 在独立窗口登录 jAccount |
+| **交大云盘** `pan` | 浏览目录、查看元数据、下载文件（不限大小）、新建目录、分块上传与覆盖文件 | 在独立窗口登录 jAccount |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 **选择教务身份**。在「校园服务 → 教务系统 → 连接」选择身份，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。连接后用 `sjtu-mcp status teaching` 核对当前身份。
@@ -206,6 +207,21 @@
 </details>
 
 <details>
+<summary>交大云盘的浏览、下载、上传与建目录</summary>
+
+在桌面端「交大云盘」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login pan`。独立窗口会通过学校 SSO 完成认证并换取令牌，验证通过后窗口自动关闭。
+
+- 用 `list_pan_directory` 或 `sjtu-mcp pan list --path /` 分页浏览指定目录下的子目录和文件。
+- 用 `get_pan_info` 或 `sjtu-mcp pan info --path /课程/讲义.pdf` 查看文件或目录的大小和修改时间。
+- 用 `download_pan_file` 或 `sjtu-mcp pan download --path /课程/讲义.pdf --confirm-save` 将文件流式保存到本机下载目录（`~/.sjtu-mcp/downloads/`），不限制文件大小，默认不覆盖同名文件。
+- 用 `create_pan_directory` 或 `sjtu-mcp pan mkdir --path /课程/笔记` 创建新目录（冲突策略为 `ask`，不覆盖已有目录）。
+- 用 `upload_pan_file` 或 `sjtu-mcp pan upload --path /课程/作业.pdf --file /path/to/作业.pdf` 将本机普通文件按 4 MiB 分块上传，核对每块与整文件 SHA-256。默认不覆盖同名文件，仅在明确要求替换时传 `overwrite=true`（命令行加 `--overwrite`）。
+
+**启用 `pan` 后，AI 可直接下载、新建目录和上传或覆盖云盘文件。** 工具说明会提醒 AI 先向用户确认路径、文件名及是否覆盖。服务端不弹本地确认框；遇网络异常、5xx 或响应不完整时返回不确定提示，请先在云盘核对结果，切勿自动重试。
+
+</details>
+
+<details>
 <summary>邮箱计数、查信和附件</summary>
 
 只问有几封未读邮件，优先用 `count_sjtu_mail`。搜索条件会发给邮件服务器，客户端只收到数量。查其他文件夹时，先用 `list_sjtu_mail_folders` 获取完整路径。
@@ -318,7 +334,7 @@
 
 | 想让客户端使用的服务 | 示例命令 |
 | --- | --- |
-| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj` |
+| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan` |
 | 全部无需登录的服务，含校园网址 | `sjtu-mcp config --services public` |
 | 日常查课表、教务处通知和 Canvas | `sjtu-mcp config --services teaching,jwc,canvas` |
 | 只查校园生活信息 | `sjtu-mcp config --services dining,bus,logistics,gates,map` |
@@ -339,5 +355,6 @@
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。`download_canvas_file` 仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB，以随机前缀和课程、文件编号命名。`download_canvas_course` 按目录结构保存到 `~/.sjtu-mcp/downloads/course-<编号>/`，单份上限 1 GiB，跳过隐藏/锁定及同版本已存在文件，危险可执行扩展名追加 `.download`；下载对象存储时使用无 Cookie、无 Authorization 的独立请求，防止向存储站泄露令牌。`export_canvas_subtitles` 每次最多导出 50 场字幕为明文 `.txt`。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
 - **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。客户端可指定本机保存路径，默认目录为 `~/.sjtu-mcp/downloads/`。文件明文保存，不覆盖同名文件，也不会自动打开或解压。请核对上传来源和使用权限。
+- **交大云盘传输**。下载采用流式写入 `~/.sjtu-mcp/downloads/`，不限制文件大小，默认不覆盖同名文件；重定向到对象存储时不携带登录凭据。上传仅接受本机普通文件绝对路径（拒绝符号链接和特殊文件），按 4 MiB 分块计算并复核 SHA-256，防止上传中途文件被篡改；默认不覆盖云盘同名文件。
 - **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。

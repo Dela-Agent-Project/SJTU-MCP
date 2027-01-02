@@ -17,6 +17,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/activity"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/pan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/wj"
 )
@@ -57,6 +58,8 @@ func loginOrigin(target core.Service, role string) string {
 		return activity.ActivityOrigin
 	case core.ServiceShare:
 		return share.ShareOrigin
+	case core.ServicePan:
+		return pan.Origin
 	}
 	return ""
 }
@@ -89,7 +92,24 @@ func isAllowedSchoolNav(site, rawURL string) (allowed bool, upgraded string) {
 		}
 	}
 	origin := httpsOrigin(rawURL)
-	return origin == site || origin == core.JAccountOrigin, ""
+	if origin == site || origin == core.JAccountOrigin {
+		return true, ""
+	}
+	if site == pan.Origin && origin == "https://jaccount-api.sjtu.edu.cn" {
+		return true, ""
+	}
+	return false, ""
+}
+
+func panCallbackCode(rawURL string) string {
+	if httpsOrigin(rawURL) != pan.Origin {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.User != nil {
+		return ""
+	}
+	return u.Query().Get("code")
 }
 
 func isTeachingPortalLanding(site, rawURL string) bool {
@@ -175,6 +195,8 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		startURL = wj.ListURL
 	} else if target == core.ServiceActivity {
 		startURL = origin + "/auth"
+	} else if target == core.ServicePan {
+		startURL = pan.LoginURL
 	}
 	sess := mygo.NewEphemeralSession()
 	pageOpts.Session = sess
@@ -224,9 +246,49 @@ func LoginInApp(ctx context.Context, svc *services.Client, target core.Service, 
 		})
 	}
 
+	panCodeCh := make(chan string, 1)
+	if target == core.ServicePan {
+		sendCode := func(code string) {
+			if code == "" {
+				return
+			}
+			select {
+			case panCodeCh <- code:
+			default:
+			}
+		}
+		// Prevent the SPA from consuming the one-time SSO code before Go exchanges it.
+		win.Page().OnWillNavigate(func(e *mygo.NavigateEvent) {
+			if code := panCallbackCode(e.URL); code != "" {
+				e.PreventDefault()
+				sendCode(code)
+			}
+		})
+		win.Page().OnDidNavigate(func(u string) {
+			if code := panCallbackCode(u); code != "" {
+				sendCode(code)
+			}
+		})
+	}
+
 	report("请在独立窗口中使用 jAccount 登录"+name+"，验证成功后窗口会自动关闭。", false)
 	if err := win.Page().LoadURL(startURL); err != nil {
 		return core.NewFailure(core.ErrWebView)
+	}
+
+	if target == core.ServicePan {
+		var code string
+		select {
+		case code = <-panCodeCh:
+		case <-loginCtx.Done():
+			return loginStopped(loginCtx)
+		}
+		report("正在验证交大云盘的访问权限…", true)
+		err := svc.Pan().Connect(loginCtx, code)
+		if err != nil && loginCtx.Err() != nil {
+			return loginStopped(loginCtx)
+		}
+		return err
 	}
 
 	if target != core.ServiceTeaching {
