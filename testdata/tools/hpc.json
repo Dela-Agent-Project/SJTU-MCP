@@ -2,6 +2,24 @@
   "public": true,
   "tools": [
     {
+      "name": "list_sjtu_hpc_partitions",
+      "title": "交我算 · 队列硬件",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "从交我算官方计算系统表读取平台、队列、架构、硬件参数和节点数量。可按 GPU 型号等关键词在本机筛选。合列队列共用表中数量。手册不提供实时空闲量或账号权限。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "在本机按平台、队列名、架构或硬件关键词筛选，空格分隔的词需全部匹配。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "search_sjtu_hpc_docs",
       "title": "交我算 · 超算平台手册",
       "readOnly": true,
