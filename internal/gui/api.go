@@ -489,6 +489,8 @@ func (a *API) checkDownload(ctx context.Context) UpdateInfo {
 		platformKey := runtime.GOOS + "-" + runtime.GOARCH
 		if _, ok := manifest.Assets[platformKey+"-setup"]; runtime.GOOS == "windows" && ok {
 			platformKey += "-setup"
+		} else if _, ok := manifest.Assets[platformKey+"-dmg"]; runtime.GOOS == "darwin" && ok {
+			platformKey += "-dmg"
 		}
 		if asset, ok := manifest.Assets[platformKey]; ok {
 			if safe, ok := isAllowedDownloadURL(asset.URL); ok {

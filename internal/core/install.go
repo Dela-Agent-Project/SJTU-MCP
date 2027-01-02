@@ -77,7 +77,9 @@ func (s *Store) installLocal(source, version string, register func(string) error
 	return s.exclusive(context.Background(), bin, func() error {
 		install := s.installExecutable
 		if runtime.GOOS == "darwin" && mygo.App.IsPackaged() {
-			install = s.installBundle
+			install = func(src, dst, ver string) error {
+				return s.installBundle(src, dst, ver, isolated)
+			}
 		}
 		if err := install(source, target, version); err != nil {
 			return err
@@ -167,12 +169,8 @@ func (s *Store) InstalledGUI() (path string, running bool) {
 	if err != nil {
 		return "", false
 	}
-	expected := filepath.Join(realBin, filepath.Base(s.localExecutable))
-	if runtime.GOOS == "darwin" {
-		expected = filepath.Join(realBin, bundleCommand)
-	}
 	path, err = filepath.EvalSymlinks(s.localExecutable)
-	if err != nil || path != expected {
+	if err != nil || !isManagedInstalledPath(realBin, filepath.Base(s.localExecutable), path) {
 		return "", false
 	}
 	version, _, err := installedVersion(path)
