@@ -3,12 +3,13 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import { buildMacDMG } from "./macos-dmg.mjs";
 import { archiveMacBundle, macBundle, packageMacDownload, prepareMacBundle, buildArgs, packUpdate, updateKey } from "./mygo-updates.mjs";
 
 const run = promisify(execFile);
@@ -64,6 +65,7 @@ try {
       encoding: "utf8", env: { ...env, COPYFILE_DISABLE: "1" },
     }).trim().split("\n");
     assert.ok(files.includes("SJTU-MCP.app/Contents/MacOS/sjtu-mcp"));
+    assert.ok(files.includes("SJTU-MCP.app/Contents/Resources/icon.icns"));
     assert.ok(files.every(f => f.startsWith("SJTU-MCP.app/") && !f.includes("/._")), "unexpected AppleDouble or extra root");
   }
   const exercise = async (step, root = home) => {
@@ -137,6 +139,27 @@ try {
     for (const rel of relPaths) {
       const mode = lstatSync(join(groupWritable, "bin", rel)).mode;
       assert.equal(mode & 0o022, 0, `${rel} remained group/other writable (${mode.toString(8)})`);
+    }
+
+    // Exercise DMG creation and verify the mounted image keeps the signed bundle, icon and /Applications link.
+    const dmgPath = join(home, "sjtu-mcp-test.dmg");
+    buildMacDMG(join(unpacked, macBundle), dmgPath, "SJTU-MCP");
+    const dmgMount = mkdtempSync("/tmp/sjtu-dmg-verify-");
+    let dmgDisk = null;
+    try {
+      const out = execFileSync("hdiutil", ["attach", "-readonly", "-noverify", "-noautoopen", "-nobrowse", "-mountpoint", dmgMount, dmgPath], { encoding: "utf8" });
+      dmgDisk = out.split("\n").map(line => line.trim().split(/\s+/)[0]).find(dev => dev?.startsWith("/dev/disk"));
+      assert.ok(dmgDisk, "failed to attach test DMG");
+      verify(join(dmgMount, macBundle));
+      assert.ok(existsSync(join(dmgMount, macBundle, "Contents/Resources/icon.icns")), "missing icon.icns in DMG bundle");
+      assert.equal(readlinkSync(join(dmgMount, "Applications")), "/Applications");
+      assert.ok(existsSync(join(dmgMount, ".DS_Store")), "missing .DS_Store in DMG");
+      assert.ok(existsSync(join(dmgMount, ".VolumeIcon.icns")), "missing .VolumeIcon.icns in DMG");
+    } finally {
+      if (dmgDisk) {
+        try { execFileSync("hdiutil", ["detach", "-force", dmgDisk], { stdio: "ignore" }); } catch {}
+      }
+      rmSync(dmgMount, { recursive: true, force: true });
     }
   }
   const { stdout } = await run(installed, ["--version"], { env, windowsHide: true });

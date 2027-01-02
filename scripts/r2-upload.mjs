@@ -18,7 +18,12 @@ async function put(dir, name, type, cache) {
 export async function upload(tag, updates, send = put) {
   const files = packages(tag);
   const archives = files.flatMap(({ installer, update }) => {
-    const items = [["dist", installer, installer.endsWith(".exe") ? "application/octet-stream" : "application/gzip"]];
+    const contentType = installer.endsWith(".exe")
+      ? "application/octet-stream"
+      : installer.endsWith(".dmg")
+        ? "application/x-apple-diskimage"
+        : "application/gzip";
+    const items = [["dist", installer, contentType]];
     if (update) items.push([updates, update, "application/gzip"]);
     return items;
   });

@@ -31,9 +31,11 @@ export function packages(tag) {
       update: name + ".update.tar.gz",
     };
   });
-  // Setup is a separate download. Both Windows entry points use the same
-  // updater feed and the same executable.
+  // Setup and macOS disk images are separate desktop downloads. Each platform
+  // still uses its own updater feed and executable/bundle.
   files.push({ target: "windows-amd64-setup", installer: `sjtu-mcp-${tag}-windows-amd64-setup.exe` });
+  files.push({ target: "darwin-arm64-dmg", installer: `sjtu-mcp-${tag}-darwin-arm64.dmg` });
+  files.push({ target: "darwin-amd64-dmg", installer: `sjtu-mcp-${tag}-darwin-amd64.dmg` });
   return files;
 }
 

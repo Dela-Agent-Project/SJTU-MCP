@@ -79,9 +79,36 @@ export function prepareMacBundle(binary, stage, version) {
   const bundle = join(stage, macBundle);
   const contents = join(bundle, "Contents");
   mkdirSync(join(contents, "MacOS"), { recursive: true });
+  mkdirSync(join(contents, "Resources"), { recursive: true });
   const program = join(contents, "MacOS", "sjtu-mcp");
   copyFileSync(binary, program);
   chmodSync(program, 0o755);
+  writeFileSync(join(contents, "PkgInfo"), "APPL????");
+  if (process.platform === "darwin") {
+    const iconset = join(stage, "icon.iconset");
+    mkdirSync(iconset, { recursive: true });
+    try {
+      for (const [name, size] of [
+        ["icon_16x16.png", 16],
+        ["icon_16x16@2x.png", 32],
+        ["icon_32x32.png", 32],
+        ["icon_32x32@2x.png", 64],
+        ["icon_128x128.png", 128],
+        ["icon_128x128@2x.png", 256],
+        ["icon_256x256.png", 256],
+        ["icon_256x256@2x.png", 512],
+        ["icon_512x512.png", 512],
+        ["icon_512x512@2x.png", 1024],
+      ]) {
+        execFileSync("/usr/bin/sips", ["-z", String(size), String(size), "internal/gui/icon.png", "--out", join(iconset, name)], {
+          stdio: "ignore",
+        });
+      }
+      execFileSync("/usr/bin/iconutil", ["-c", "icns", iconset, "-o", join(contents, "Resources", "icon.icns")]);
+    } finally {
+      rmSync(iconset, { recursive: true, force: true });
+    }
+  }
   const plist = readFileSync("internal/core/Info.plist", "utf8")
     .replaceAll("VERSION", version.split("-")[0])
     .replace("</dict>", `  <key>SJTUReleaseVersion</key><string>${version}</string>\n</dict>`);
@@ -166,6 +193,7 @@ if (import.meta.main) {
         packUpdate(signed, updates, version, target, base, key);
       } else {
         packageMacDownload(signed, stage, asset + ".tar.gz");
+        copyFileSync(join(workspace, "notarized", target + ".dmg"), asset + ".dmg");
       }
       continue;
     }

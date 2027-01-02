@@ -59,30 +59,26 @@ if ! [[ "$identity" =~ ^[A-Fa-f0-9]{40}$ ]]; then
   exit 1
 fi
 
-mkdir "$RUNNER_TEMP/notarized"
-for arch in arm64 amd64; do
-  target=darwin-$arch
-  stage="$RUNNER_TEMP/$target"
-  app="$stage/SJTU-MCP.app"
-  cpu=$arch
-  if [[ "$arch" == amd64 ]]; then cpu=x86_64; fi
-  lipo "$app/Contents/MacOS/sjtu-mcp" -verify_arch "$cpu"
-  [[ "$(plutil -extract SJTUReleaseVersion raw -o - "$app/Contents/Info.plist")" == "$VERSION" ]]
-  echo "Signing $target ($app)..."
-  codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp "$app"
-  codesign --verify --strict --verbose=2 "$app"
-  ditto -c -k --keepParent "$app" "$work/$target.zip"
-  echo "Submitting $target to Apple Notary service..."
+# Secret material stays inside the 0700 work directory; packaged files use normal permissions.
+umask 022
+
+notarize_and_staple() {
+  local submission="$1"
+  local staple_target="$2"
+  local label="$3"
+
+  echo "Submitting $label to Apple Notary service..."
   set +e
-  xcrun notarytool submit "$work/$target.zip" --key "$work/notary.p8" \
+  xcrun notarytool submit "$submission" --key "$work/notary.p8" \
     --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
     --wait --timeout 20m --output-format json > "$work/status.json" 2> "$work/notary.err"
-  notary_rc=$?
+  local notary_rc=$?
   set -e
+  local sub_id sub_status sub_msg
   sub_id=$(jq -r '.id // empty' "$work/status.json" 2>/dev/null || true)
   sub_status=$(jq -r '.status // empty' "$work/status.json" 2>/dev/null || true)
   sub_msg=$(jq -r '.message // empty' "$work/status.json" 2>/dev/null || true)
-  echo "Notarization result for $target: rc=$notary_rc status=${sub_status:-unknown} id=${sub_id:-none} message=${sub_msg:-none}"
+  echo "Notarization result for $label: rc=$notary_rc status=${sub_status:-unknown} id=${sub_id:-none} message=${sub_msg:-none}"
   if [[ "$notary_rc" -ne 0 || "$sub_status" != "Accepted" ]]; then
     if [[ -s "$work/notary.err" ]]; then
       echo "--- notarytool stderr ---" >&2
@@ -97,26 +93,45 @@ for arch in arm64 amd64; do
       xcrun notarytool log "$sub_id" --key "$work/notary.p8" \
         --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" >&2 || true
     fi
-    echo "::error::Notarization failed for $target (rc=$notary_rc, status=${sub_status:-unknown}, id=${sub_id:-none})."
+    echo "::error::Notarization failed for $label (rc=$notary_rc, status=${sub_status:-unknown}, id=${sub_id:-none})."
     exit 1
   fi
-  echo "Stapling notarization ticket to $target..."
-  stapled=0
+
+  echo "Stapling notarization ticket to $label..."
+  local stapled=0
   for attempt in 1 2 3 4 5 6; do
-    if xcrun stapler staple -v "$app"; then
+    if xcrun stapler staple -v "$staple_target"; then
       stapled=1
       break
     fi
     if (( attempt < 6 )); then
-      wait_secs=$(( attempt * 10 ))
-      echo "::warning::stapler staple failed for $target (attempt $attempt/6); retrying in ${wait_secs}s..." >&2
+      local wait_secs=$(( attempt * 10 ))
+      echo "::warning::stapler staple failed for $label (attempt $attempt/6); retrying in ${wait_secs}s..." >&2
       sleep "$wait_secs"
     fi
   done
   if (( stapled != 1 )); then
-    echo "::error::Failed to staple notarization ticket for $target after 6 attempts (submission id=${sub_id:-none})."
+    echo "::error::Failed to staple notarization ticket for $label after 6 attempts (submission id=${sub_id:-none})."
     exit 1
   fi
+}
+
+mkdir "$RUNNER_TEMP/notarized"
+for arch in arm64 amd64; do
+  target=darwin-$arch
+  stage="$RUNNER_TEMP/$target"
+  app="$stage/SJTU-MCP.app"
+  cpu=$arch
+  if [[ "$arch" == amd64 ]]; then cpu=x86_64; fi
+  lipo "$app/Contents/MacOS/sjtu-mcp" -verify_arch "$cpu"
+  [[ "$(plutil -extract SJTUReleaseVersion raw -o - "$app/Contents/Info.plist")" == "$VERSION" ]]
+  [[ -s "$app/Contents/Resources/icon.icns" ]] || { echo "::error::Missing icon.icns in $app" >&2; exit 1; }
+
+  echo "Signing $target ($app)..."
+  codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp "$app"
+  codesign --verify --strict --verbose=2 "$app"
+  ditto -c -k --keepParent "$app" "$work/$target.zip"
+  notarize_and_staple "$work/$target.zip" "$app" "$target app"
 
   # Verify the final tar round-trip, including the ticket, before any upload.
   echo "Verifying round-tripped $target archive..."
@@ -131,4 +146,13 @@ NODE
   codesign --verify --strict --verbose=2 -R='anchor apple generic and identifier "me.changyo.sjtumcp" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$restored"
   xcrun stapler validate "$restored"
   spctl --assess --type execute --verbose=2 "$restored"
+
+  echo "Building and notarizing $target DMG..."
+  dmg="$RUNNER_TEMP/notarized/$target.dmg"
+  node scripts/macos-dmg.mjs "$restored" "$dmg" "SJTU-MCP"
+  codesign --force --sign "$identity" --keychain "$keychain" --timestamp "$dmg"
+  notarize_and_staple "$dmg" "$dmg" "$target dmg"
+  codesign --verify --strict --verbose=2 "$dmg"
+  xcrun stapler validate "$dmg"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
 done
