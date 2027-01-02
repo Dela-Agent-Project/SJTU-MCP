@@ -1,0 +1,66 @@
+#!/bin/bash
+# Run only on a disposable macOS release runner, after compilation.
+set -euo pipefail
+umask 077
+: "${RUNNER_TEMP:?}" "${VERSION:?}" "${MACOS_CERTIFICATE_P12_BASE64:?}" "${MACOS_CERTIFICATE_PASSWORD:?}"
+: "${APPLE_API_KEY_P8_BASE64:?}" "${APPLE_API_KEY_ID:?}" "${APPLE_API_ISSUER_ID:?}"
+
+work=$(mktemp -d "$RUNNER_TEMP/apple.XXXXXXXX")
+keychain="$work/signing.keychain-db"
+cleanup() {
+  security delete-keychain "$keychain" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+# Do not inherit the raw signing material in compiler or packaging processes.
+cert_password=$MACOS_CERTIFICATE_PASSWORD
+printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | /usr/bin/base64 -D > "$work/signing.p12"
+printf '%s' "$APPLE_API_KEY_P8_BASE64" | /usr/bin/base64 -D > "$work/notary.p8"
+unset MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD APPLE_API_KEY_P8_BASE64
+password=$(openssl rand -hex 32)
+security create-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 3600 "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+security import "$work/signing.p12" -k "$keychain" -P "$cert_password" -x -T /usr/bin/codesign >/dev/null
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+rm "$work/signing.p12"
+unset cert_password password
+identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: /{print $2}')
+[[ "$identity" =~ ^[A-Fa-f0-9]{40}$ ]] || { echo "Expected exactly one Developer ID Application identity" >&2; exit 1; }
+
+mkdir "$RUNNER_TEMP/notarized"
+for arch in arm64 amd64; do
+  target=darwin-$arch
+  stage="$RUNNER_TEMP/$target"
+  app="$stage/SJTU-MCP.app"
+  cpu=$arch
+  if [[ "$arch" == amd64 ]]; then cpu=x86_64; fi
+  lipo "$app/Contents/MacOS/sjtu-mcp" -verify_arch "$cpu"
+  [[ "$(plutil -extract SJTUReleaseVersion raw -o - "$app/Contents/Info.plist")" == "$VERSION" ]]
+  codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp "$app"
+  codesign --verify --strict --verbose=2 "$app"
+  ditto -c -k --keepParent "$app" "$work/$target.zip"
+  xcrun notarytool submit "$work/$target.zip" --key "$work/notary.p8" \
+    --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
+    --wait --timeout 20m --output-format json > "$work/status.json"
+  if ! jq -e '.status == "Accepted"' "$work/status.json" >/dev/null; then
+    echo "::error::Notarization failed for $target. Check the team's notary history."
+    exit 1
+  fi
+  xcrun stapler staple "$app"
+
+  # Verify the final tar round-trip, including the ticket, before any upload.
+  dest="$RUNNER_TEMP/notarized/$target.tar.gz"
+  node --input-type=module - "$stage" "$dest" <<'NODE'
+import { archiveMacBundle } from "./scripts/mygo-updates.mjs";
+archiveMacBundle(process.argv[2], process.argv[3]);
+NODE
+  mkdir "$work/$target"
+  COPYFILE_DISABLE=1 tar -xzf "$dest" -C "$work/$target"
+  restored="$work/$target/SJTU-MCP.app"
+  codesign --verify --strict --verbose=2 -R='anchor apple generic and identifier "me.changyo.sjtumcp" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$restored"
+  xcrun stapler validate "$restored"
+  spctl --assess --type execute --verbose=2 "$restored"
+done

@@ -54,3 +54,26 @@ R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 19 个
 公钥固定在 `mygo.json` 的 `updates.publicKey`，GitHub Actions 只在签名步骤读取 `MYGO_UPDATER_PRIVATE_KEY`。发布时核对密钥是否配对，缺失或不匹配就中止。**请单独备份私钥，禁止提交。** 已安装的程序只接受原密钥签名的包。丢失原密钥时用户需要手动安装带新公钥的版本。
 
 [scripts/pack-npm.mjs](../scripts/pack-npm.mjs) 将同一批 Go 程序装进 `sjtu-mcp` 包，并在写入包内 `README.md` 时把相对链接和图片重写为对应 `v<版本>` tag 的 GitHub / Raw 绝对 URL。[scripts/sjtu-mcp.cjs](../scripts/sjtu-mcp.cjs) 按本机平台启动程序并转发参数和输入输出。发布前先在独立目录安装并核对版本。GitHub Release 完成后，独立任务通过 [npm 可信发布](https://docs.npmjs.com/trusted-publishers/) 上传验证过的包。正式版使用 `latest`，预发布版使用 `next`。重试时若同一版本已存在，必须与待发布包的校验值一致。
+
+## macOS 签名与公证
+
+首次发布前，由仓库管理员在 **Settings → Environments** 创建 `macos-signing`。启用人工审批，禁止发起人自审，限制为分支 `main` 和标签 `v*`，关闭管理员绕过。审批人应核对标签指向已通过 main 检查的提交，审阅工作流与签名脚本。手动发布时选择 main 分支，再输入已有版本标签。普通 PR 检查只使用本机临时签名，不读取发布凭据。
+
+在该环境的 **Environment secrets** 中配置以下五项。不要将证书包、密码和 API 密钥加入源码、工单、聊天或构建产物。
+
+| Secret | 内容 |
+| --- | --- |
+| `MACOS_CERTIFICATE_P12_BASE64` | 含 Developer ID Application 证书、私钥和中间证书的 PKCS#12 文件，单行 Base64 |
+| `MACOS_CERTIFICATE_PASSWORD` | PKCS#12 导出密码 |
+| `APPLE_API_KEY_P8_BASE64` | App Store Connect 团队 API 私钥文件的单行 Base64 |
+| `APPLE_API_KEY_ID` | 上述团队密钥的 Key ID |
+| `APPLE_API_ISSUER_ID` | 团队的 Issuer ID |
+
+凭据保管人可在本机将每项内容通过标准输入传给 `gh secret set 名称 --repo Dela-Agent-Project/SJTU-MCP --env macos-signing`。不要将密值写在命令参数中。仅管理员配置受保护环境后再注入。没有凭据时发布会停止。
+
+1. 检查任务固定标签对应的提交，后续任务按同一 SHA 检出。macOS runner 为 arm64 和 amd64 分别构建应用包。签名步骤将证书导入临时钥匙串，启用 Hardened Runtime 和安全时间戳。退出时删除钥匙串和公证密钥临时文件。
+2. 每个应用包单独提交给 Apple。只有返回 Accepted 才装订票据。打包后重新解压并执行签名、票据和 Gatekeeper 验证。超时或拒绝时先核对 Apple 公证历史，查明原因后重跑。不要改成无签名发布。
+3. Ubuntu 发布任务沿用原有文件名。手动下载包包含 `SJTU-MCP.app` 和指向包内程序的 `sjtu-mcp` 链接。npm 直接启动包内程序。MyGo 对已验证的单一应用归档签名，继续使用独立的更新密钥。上传重试优先只重跑失败的任务，避免为同一版本重新生成带时间戳的签名。
+4. 本地安装保留整个签名包。版本来自签名覆盖的 `SJTUReleaseVersion`，不会修改 Info.plist 或在已签名包内写入校验文件。旧版单文件和旧应用包仍使用原有版本记录。macOS 上运行 `node scripts/test-updates.mjs` 可验证旧版升级、手动安装、签名与 Agent 命令路径。测试不提交 Apple 公证。
+
+参考 [Apple 公证指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 和 [GitHub 环境保护](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)。
