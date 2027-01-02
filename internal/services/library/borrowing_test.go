@@ -27,6 +27,10 @@ func TestLibraryBorrowing(t *testing.T) {
 	if err != nil || len(out.Items) != 4 || !strings.Contains(text, "外借周期 20 天") || !strings.Contains(text, "访客  需开通，权限 仅供阅览") || strings.Contains(text, "secret-marker") {
 		t.Fatal(out, text, err)
 	}
+	out, _, err = c.LibraryBorrowing(t.Context(), BorrowingQuery{Query: "外借册数"})
+	if err != nil || len(out.Items) != 1 || out.Items[0].Title != "借阅、预约权限" {
+		t.Fatal(out, err)
+	}
 	out, text, err = c.LibraryBorrowing(t.Context(), BorrowingQuery{Query: "短期"})
 	if err != nil || len(out.Items) != 1 || out.Items[0].Title != "续借" || !strings.Contains(text, "到期前") {
 		t.Fatal(out, text, err)

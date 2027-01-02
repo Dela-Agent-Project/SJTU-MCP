@@ -138,11 +138,13 @@ func (c *Client) LibraryBorrowing(ctx context.Context, q BorrowingQuery) (*Borro
 		return nil, "", core.NewFailure(core.ErrResponse)
 	}
 	out := &BorrowingRules{URL: librarySite + "detail.shtml?id=1830&lang=zh-cn", Items: []BorrowingSection{}}
+	needle = strings.ReplaceAll(needle, " ", "")
 	for _, s := range sections {
 		if s.Text == "" {
 			return nil, "", core.NewFailure(core.ErrResponse)
 		}
-		if strings.Contains(shared.NormalizeSearch(s.Title+" "+s.Text), needle) {
+		key := strings.ReplaceAll(shared.NormalizeSearch(s.Title+"\n"+s.Text), " ", "")
+		if strings.Contains(key, needle) {
 			out.Items = append(out.Items, s)
 		}
 	}
