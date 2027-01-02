@@ -69,8 +69,8 @@
 
 ```sh
 npx -y sjtu-mcp@latest gui         # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.3.0 --version    # 查看指定版本
-npx -y sjtu-mcp@1.3.0 mcp          # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@1.3.1 --version    # 查看指定版本
+npx -y sjtu-mcp@1.3.1 mcp          # 供 Agent 启动 MCP 服务
 ```
 
 ### 支持的 Agent 与按需配置
