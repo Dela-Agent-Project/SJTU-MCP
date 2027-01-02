@@ -96,9 +96,9 @@ node scripts/test-updates.mjs
 如果改动了前端 JS、发布脚本或工作流，也请一并运行：
 
 ```sh
-node --check scripts/pack-npm.mjs scripts/sjtu-mcp.cjs scripts/mygo-updates.mjs
+node --check scripts/pack-npm.mjs scripts/sjtu-mcp.cjs scripts/mygo-updates.mjs scripts/homebrew-formula.mjs
 node --check internal/gui/web/src/*.js internal/gui/web/src/*/*.js
-node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs scripts/release-catalog.test.mjs
+node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs scripts/release-catalog.test.mjs scripts/homebrew-formula.test.mjs
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 ```
 

@@ -231,6 +231,18 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Render Homebrew formula from the release manifest
+        if: ${{ !contains(env.TAG, '-') }}
+        run: node scripts/homebrew-formula.mjs dist/latest.json "$RUNNER_TEMP/sjtu-mcp.rb"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !contains(env.TAG, '-') }}
+        with:
+          name: homebrew-formula
+          path: ${{ runner.temp }}/sjtu-mcp.rb
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Install the R2 upload tool
         if: ${{ !contains(env.TAG, '-') }}
         run: npm install --global wrangler@4.177.0
@@ -336,3 +348,56 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '70c8b3c50602125b730046fc0a60b0a6' }}
         run: node scripts/r2-retention.mjs prune
+
+  homebrew:
+    name: Publish formula to Homebrew tap
+    needs: release
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: homebrew-formula
+          path: ${{ runner.temp }}/homebrew
+
+      - name: Update Formula/sjtu-mcp.rb in Dela-Agent-Project/homebrew-tap
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: Dela-Agent-Project/homebrew-tap
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Missing HOMEBREW_TAP_TOKEN secret (requires Contents: write on $TAP_REPO)"
+            exit 1
+          fi
+          formula="$RUNNER_TEMP/homebrew/sjtu-mcp.rb"
+          path="repos/$TAP_REPO/contents/Formula/sjtu-mcp.rb"
+          sha=""
+          status=0
+          current=$(gh api "$path" 2>"$RUNNER_TEMP/homebrew/get.err") || status=$?
+          if (( status == 0 )); then
+            sha=$(jq -r '.sha // empty' <<<"$current")
+            jq -r '.content // empty' <<<"$current" | tr -d '\n' | base64 -d > "$RUNNER_TEMP/homebrew/current.rb"
+            if [[ -n "$sha" ]] && cmp -s "$formula" "$RUNNER_TEMP/homebrew/current.rb"; then
+              echo "Confirmed identical Formula/sjtu-mcp.rb on $TAP_REPO."
+              exit 0
+            fi
+          elif ! grep -q "HTTP 404" "$RUNNER_TEMP/homebrew/get.err"; then
+            cat "$RUNNER_TEMP/homebrew/get.err" >&2
+            exit "$status"
+          fi
+          encoded=$(base64 -w 0 "$formula")
+          if [[ -n "$sha" ]]; then
+            jq -n --arg msg "sjtu-mcp ${TAG#v}" --arg content "$encoded" --arg sha "$sha" \
+              '{message: $msg, content: $content, sha: $sha}' |
+              gh api --method PUT "$path" --input - >/dev/null
+          else
+            jq -n --arg msg "sjtu-mcp ${TAG#v}" --arg content "$encoded" \
+              '{message: $msg, content: $content}' |
+              gh api --method PUT "$path" --input - >/dev/null
+          fi
+          echo "Published Formula/sjtu-mcp.rb (${TAG}) to $TAP_REPO."
