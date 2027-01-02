@@ -120,6 +120,11 @@
   transition: opacity .15s ease;
 }
 
+.seg button .nav-ic svg {
+  width: 14.5px;
+  height: 14.5px;
+}
+
 .seg button:hover:not(.on) {
   color: var(--fg);
 }
@@ -155,6 +160,11 @@
   justify-content: center;
   color: var(--muted);
   transition: background .12s ease, color .12s ease, transform .1s ease;
+}
+
+.icon-btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .icon-btn:hover {
@@ -242,6 +252,11 @@
   align-items: center;
   color: var(--faint);
   flex: none;
+}
+
+.section-ic svg {
+  width: 14px;
+  height: 14px;
 }
 
 .section-head .label {

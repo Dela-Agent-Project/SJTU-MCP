@@ -14,6 +14,8 @@ export const THEMES = [
   { id: "dark", label: "深色" },
 ];
 
+const DEFAULT_ACCENT = "emerald";
+
 export const ACCENTS = [
   { id: "graphite", label: "石墨" },
   { id: "indigo", label: "靛蓝" },
@@ -34,7 +36,7 @@ export const state = {
 
   prefs: {
     theme: "system",
-    accent: "graphite",
+    accent: DEFAULT_ACCENT,
     zoom: null,
     autoUpdate: true,
   },
@@ -88,8 +90,8 @@ export function loadPreferences() {
   const theme = readStorage(STORAGE_KEYS.theme, "system");
   state.prefs.theme = THEMES.some((t) => t.id === theme) ? theme : "system";
 
-  const accent = readStorage(STORAGE_KEYS.accent, "graphite");
-  state.prefs.accent = ACCENTS.some((a) => a.id === accent) ? accent : "graphite";
+  const accent = readStorage(STORAGE_KEYS.accent, DEFAULT_ACCENT);
+  state.prefs.accent = ACCENTS.some((a) => a.id === accent) ? accent : DEFAULT_ACCENT;
 
   const zoom = Number(readStorage(STORAGE_KEYS.zoom, null));
   state.prefs.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : null;
@@ -127,7 +129,7 @@ export function toggleQuickTheme() {
 export function applyAccent(accent, persist = true) {
   state.prefs.accent = accent;
   const root = document.documentElement;
-  if (accent && accent !== "graphite") {
+  if (accent && accent !== DEFAULT_ACCENT) {
     root.dataset.accent = accent;
   } else {
     delete root.dataset.accent;

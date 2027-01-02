@@ -2,6 +2,56 @@
   "public": true,
   "tools": [
     {
+      "name": "search_sjtu_library_books",
+      "title": "图书馆 · 检索馆藏",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按书名、作者或 ISBN 在图书馆公开目录查书目。关键词发给馆方，请勿包含个人信息。按出版年份和版本选取 id，再用 get_sjtu_library_holdings 查询馆藏地和借出状态。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "description": "从 1 开始，每页 10 条。",
+            "type": "integer"
+          },
+          "query": {
+            "description": "输入书名、作者或 ISBN。关键词会发给图书馆公开馆藏检索系统。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_sjtu_library_holdings",
+      "title": "图书馆 · 找书与借出状态",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "用 search_sjtu_library_books 的 id 查看对应版本各副本的馆藏地、架位、索书号、流通规则和借出情况。borrowed=false 只表示未标借出，仍需核对仅供阅览等限制。缺少副本数据时不要推断已全部借出。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "search_sjtu_library_books 返回的书目编号。",
+            "type": "string"
+          },
+          "page": {
+            "description": "副本页码，从 1 开始，每页 20 条。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "search_sjtu_library_databases",
       "title": "图书馆 · 电子数据库",
       "readOnly": true,

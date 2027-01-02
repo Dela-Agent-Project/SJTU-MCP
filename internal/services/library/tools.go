@@ -10,8 +10,10 @@ func Meta() shared.ServiceMeta {
 		ID:    "library",
 		Group: "学习空间",
 		Name:  "图书馆",
-		Tags:  "开放时段 · 人数与通知 · 数据库",
+		Tags:  "馆藏与找书 · 开放时段 · 人数与通知 · 数据库",
 		Tools: []shared.ToolMeta{
+			{Name: "search_sjtu_library_books", Description: "按书名、作者或 ISBN 查书目、版本和索书号。"},
+			{Name: "get_sjtu_library_holdings", Description: "按书目编号查副本所在馆、位置、索书号及借出状态。"},
 			{Name: "search_sjtu_library_databases", Description: "按学科与文献类型找电子数据库和馆方详情页。"},
 			{Name: "get_sjtu_library_hours", Description: "查看图书馆常规开放时间和考试季说明。"},
 			{Name: "search_sjtu_library_notices", Description: "按关键词查节假日安排、临时调整与图书馆新闻。"},

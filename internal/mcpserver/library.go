@@ -7,6 +7,10 @@ import (
 
 func addLibraryTools(server *toolSet, public shared.Public) {
 	client := &library.Client{Public: public}
+	addReadTool(server, "search_sjtu_library_books", "图书馆 · 检索馆藏",
+		"按书名、作者或 ISBN 在图书馆公开目录查书目。关键词发给馆方，请勿包含个人信息。按出版年份和版本选取 id，再用 get_sjtu_library_holdings 查询馆藏地和借出状态。", client.SearchLibraryBooks)
+	addReadTool(server, "get_sjtu_library_holdings", "图书馆 · 找书与借出状态",
+		"用 search_sjtu_library_books 的 id 查看对应版本各副本的馆藏地、架位、索书号、流通规则和借出情况。borrowed=false 只表示未标借出，仍需核对仅供阅览等限制。缺少副本数据时不要推断已全部借出。", client.GetLibraryHoldings)
 	addReadTool(server, "search_sjtu_library_databases", "图书馆 · 电子数据库",
 		"在本机搜索图书馆数据库目录。学科、文献类型、资源类型、语种按完整标签匹配，如工学 会议文献。其他词在名称中查找。返回馆方详情入口。工具不查单篇文献或纸本馆藏。", client.LibraryDatabases)
 	addReadTool(server, "get_sjtu_library_hours", "图书馆 · 常规开放时间",

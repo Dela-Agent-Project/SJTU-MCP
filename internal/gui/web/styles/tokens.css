@@ -148,6 +148,13 @@
 
 /* Each picker swatch previews the fill. Links use a darker tone on light surfaces. */
 :root,
+[data-pref-accent="emerald"] {
+  --sw: #32c77d;
+  --ink: #13703f;
+  --on-sw: #121524;
+}
+
+:root[data-accent="graphite"],
 [data-pref-accent="graphite"] {
   --sw: #60697c;
   --ink: #4f5768;
@@ -186,13 +193,6 @@
 [data-pref-accent="teal"] {
   --sw: #20c6b8;
   --ink: #006d63;
-  --on-sw: #121524;
-}
-
-:root[data-accent="emerald"],
-[data-pref-accent="emerald"] {
-  --sw: #32c77d;
-  --ink: #13703f;
   --on-sw: #121524;
 }
 

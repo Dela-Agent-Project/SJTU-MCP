@@ -300,9 +300,9 @@ func readmeCategories(doc []byte) map[string]map[string]string {
 }
 
 // The desktop, CLI and MCP share a catalog. Keep the copyable service ids
-// and tool names in the same categories in the user-facing guide.
+// and tool names in the same categories in docs/capabilities.md.
 func TestReadmeMatchesToolCategories(t *testing.T) {
-	doc, err := os.ReadFile("../../README.md")
+	doc, err := os.ReadFile("../../docs/capabilities.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ func TestReadmeMatchesToolCategories(t *testing.T) {
 		}
 		details := readmeCategories(local)[service.Group]
 		if entries[string(service.ID)] == "" {
-			t.Errorf("README %q missing service id %q", service.Group, service.ID)
+			t.Errorf("docs/capabilities.md %q missing service id %q", service.Group, service.ID)
 		}
 		for _, tool := range service.Tools {
 			row := entries[tool.Name]
@@ -329,9 +329,9 @@ func TestReadmeMatchesToolCategories(t *testing.T) {
 				row = details[tool.Name]
 			}
 			if row == "" {
-				t.Errorf("README %q missing %s tool %q", service.Group, service.ID, tool.Name)
+				t.Errorf("docs/capabilities.md %q missing %s tool %q", service.Group, service.ID, tool.Name)
 			} else if strings.HasPrefix(strings.TrimSpace(row), "|") && !strings.Contains(row, "`"+string(service.ID)+"`") {
-				t.Errorf("README row for %s must list service %q", tool.Name, service.ID)
+				t.Errorf("docs/capabilities.md row for %s must list service %q", tool.Name, service.ID)
 			}
 		}
 	}
