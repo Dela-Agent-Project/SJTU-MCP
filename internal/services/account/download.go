@@ -135,7 +135,70 @@ func SanitizeAttachmentName(raw, fallback string) string {
 	return name
 }
 
-func LocalAttachmentFilename(filename string) string {
+// SavedFile describes a completed file published to disk.
+type SavedFile struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
+}
+
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (cr ctxReader) Read(p []byte) (int, error) {
+	if err := cr.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return cr.r.Read(p)
+}
+
+// SaveStream streams r to a temporary file inside dir and links it to name
+// without replacing an existing file. maxBytes <= 0 disables the size cap.
+func SaveStream(ctx context.Context, dir, name string, r io.Reader, expectedSize, maxBytes int64) (*SavedFile, error) {
+	if filepath.Base(name) != name || !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\:") || r == nil {
+		return nil, core.NewFailure(core.ErrDownload)
+	}
+	if maxBytes > 0 && expectedSize > maxBytes {
+		return nil, core.NewFailure(core.ErrTooLarge)
+	}
+	if ctx.Err() != nil {
+		return nil, core.NewFailure(core.ErrInterrupted)
+	}
+	f, err := os.CreateTemp(dir, ".transfer-*.part")
+	if err != nil {
+		return nil, core.NewFailure(core.ErrDownload)
+	}
+	defer os.Remove(f.Name())
+	src := io.Reader(ctxReader{ctx: ctx, r: r})
+	if maxBytes > 0 {
+		src = io.LimitReader(src, maxBytes+1)
+	}
+	n, copyErr := io.Copy(f, src)
+	closeErr := f.Close()
+	if ctx.Err() != nil {
+		return nil, core.NewFailure(core.ErrInterrupted)
+	}
+	if copyErr != nil || closeErr != nil {
+		return nil, core.NewFailure(core.ErrDownload)
+	}
+	if maxBytes > 0 && n > maxBytes {
+		return nil, core.NewFailure(core.ErrTooLarge)
+	}
+	if expectedSize >= 0 && n != expectedSize {
+		return nil, core.NewFailure(core.ErrDownload)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.Link(f.Name(), path); err != nil {
+		if os.IsExist(err) {
+			return nil, &core.Failure{Code: core.ErrDownload, Message: "目标文件已存在，请换一个文件名。原文件已保留。"}
+		}
+		return nil, core.NewFailure(core.ErrDownload)
+	}
+	return &SavedFile{Path: path, Bytes: n}, nil
+}
+
+func SafeAttachmentBase(filename string) string {
 	runes := []rune(filename)
 	if len(runes) > 70 {
 		runes = runes[len(runes)-70:]
@@ -145,11 +208,14 @@ func LocalAttachmentFilename(filename string) string {
 		rs := []rune(safe)
 		safe = string(rs[1:])
 	}
-	suffix := ""
 	if dangerousExtRe.MatchString(safe) {
-		suffix = ".download"
+		return safe + ".download"
 	}
+	return safe
+}
+
+func LocalAttachmentFilename(filename string) string {
 	idBytes := make([]byte, 4)
 	_, _ = rand.Read(idBytes)
-	return hex.EncodeToString(idBytes) + "-" + safe + suffix
+	return hex.EncodeToString(idBytes) + "-" + SafeAttachmentBase(filename)
 }

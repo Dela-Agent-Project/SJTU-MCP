@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/core"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
@@ -16,10 +17,16 @@ var canvasCommand = serviceCommand{
 	help: `sjtu-mcp login canvas  连接服务
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
     列出本人可见的 Canvas 课程
+  canvas todo
+    查看本人在 Canvas 的待办事项、所属课程与截止时间
   canvas videos --course 编号 [--date YYYY-MM-DD] [--page 页码] [--limit 条数]
     列出可访问的课堂录播、教师、教室与录播编号
+  canvas video-views --course 编号 --recording 录播编号
+    查看指定课堂录播的可用机位编号和时长，不返回视频链接
   canvas subtitles --course 编号 --recording 录播编号 [--query 关键词] [--start-sec 秒] [--end-sec 秒] [--page 页码] [--limit 条数]
     分页查看课堂视频平台转写的字幕
+  canvas export-subtitles --course 编号 --recordings 编号1,编号2 --confirm-save
+    确认后批量导出多场录播的机器转写字幕为本机明文文本（最多 50 场）
   canvas video-summary --course 编号 --recording 录播编号
     查看课堂视频平台生成的分段总结与知识点大纲
   canvas syllabus --course 编号
@@ -41,6 +48,8 @@ var canvasCommand = serviceCommand{
     查看本人这一份作业的提交状态、已公布评分、附件名和评语
   canvas grades --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看指定课程已公布给本人的作业得分或等级，课程总评请查教务网
+  canvas course-grades --course 编号
+    查看指定课程在 Canvas 的已公布汇总成绩（不含未公布项），课程总评请查教务网
   canvas quizzes --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看经典测验安排和尝试次数设置，不进入答题，不查询试题
   canvas announcements --course <值> [--query <值>] [--page <值>] [--limit <值>]
@@ -57,6 +66,9 @@ var canvasCommand = serviceCommand{
     课件编号来自 files。下载作业说明中的附件时，使用 assignment 返回的文件编号并加 --assignment 复核链接。
     文件将明文保存到本机。即使保存失败，Canvas 也可能记录查看进度。
     支持 PDF、PPTX、DOCX、XLSX，单文件最大 100 MiB。请确认有权保存再执行。
+  canvas download-course --course 编号 --confirm-save
+    确认后按目录结构批量下载课程可见课件（单文件最大 1 GiB，跳过隐藏/锁定及已存在的同版本文件）。
+    文件将明文保存到本机，Canvas 可能记录查看进度。
   canvas modules --course 编号 [--query 关键词] [--page 页码] [--limit 条数]
     查看教师编排的章节。没有章节的课可以单独查 files 和 pages
   canvas items --course 编号 --module 章节编号 [--query 关键词] [--page 页码] [--limit 条数]
@@ -73,6 +85,16 @@ var canvasCommand = serviceCommand{
 
 func runCanvas(ctx context.Context, client *canvas.Client, action string, rest []string, out io.Writer) error {
 	switch action {
+	case "todo":
+		pf, err := parseQueryFlags(rest)
+		if err != nil {
+			return err
+		}
+		data, text, err := client.ListCanvasTodo(ctx, struct{}{})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
 	case "courses":
 		pf, page, err := parseListFlags(rest, "limit")
 		if err != nil {
@@ -130,7 +152,7 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 			return err
 		}
 		return writeOut(out, pf.bools["json"], data, text)
-	case "syllabus", "groups":
+	case "syllabus", "groups", "course-grades":
 		pf, err := parseQueryFlags(rest, "course")
 		if err != nil {
 			return err
@@ -139,13 +161,15 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 		if err != nil {
 			return err
 		}
-		q := canvas.CanvasOutlineQuery{Course: course}
 		var data any
 		var text string
-		if action == "syllabus" {
-			data, text, err = client.CanvasSyllabus(ctx, q)
-		} else {
-			data, text, err = client.CanvasAssignmentGroups(ctx, q)
+		switch action {
+		case "syllabus":
+			data, text, err = client.CanvasSyllabus(ctx, canvas.CanvasOutlineQuery{Course: course})
+		case "groups":
+			data, text, err = client.CanvasAssignmentGroups(ctx, canvas.CanvasOutlineQuery{Course: course})
+		default:
+			data, text, err = client.GetCanvasCourseGrades(ctx, canvas.CanvasCourseGradesQuery{Course: course})
 		}
 		if err != nil {
 			return err
@@ -191,7 +215,43 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 			return err
 		}
 		return writeOut(out, pf.bools["json"], data, text)
-	case "video-summary":
+	case "download-course":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true}, map[string]bool{"json": true, "confirm-save": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		data, text, err := client.DownloadCanvasCourse(ctx, canvas.CanvasCourseDownloadQuery{Course: course, ConfirmSave: pf.bools["confirm-save"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "export-subtitles":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "recordings": true}, map[string]bool{"json": true, "confirm-save": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		var ids []int
+		for part := range strings.SplitSeq(pf.values["recordings"], ",") {
+			id, err := parsePosInt(strings.TrimSpace(part))
+			if err != nil || len(ids) >= 50 {
+				return core.NewFailure(core.ErrUsage)
+			}
+			ids = append(ids, id)
+		}
+		data, text, err := client.ExportCanvasSubtitles(ctx, canvas.CanvasSubtitleExportQuery{Course: course, Recordings: ids, ConfirmSave: pf.bools["confirm-save"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "video-views", "video-summary":
 		pf, err := parseQueryFlags(rest, "course", "recording")
 		if err != nil {
 			return err
@@ -204,7 +264,14 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 		if err != nil {
 			return err
 		}
-		data, text, err := client.GetCanvasVideoSummary(ctx, canvas.CanvasVideoQuery{Course: course, Recording: id})
+		q := canvas.CanvasVideoQuery{Course: course, Recording: id}
+		var data any
+		var text string
+		if action == "video-views" {
+			data, text, err = client.ListCanvasVideoViews(ctx, q)
+		} else {
+			data, text, err = client.GetCanvasVideoSummary(ctx, q)
+		}
 		if err != nil {
 			return err
 		}

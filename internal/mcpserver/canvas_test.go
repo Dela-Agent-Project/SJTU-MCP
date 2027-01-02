@@ -55,5 +55,16 @@ func TestCanvasToolErrors(t *testing.T) {
 		{"get_canvas_assignment_summary", map[string]any{"course": 0}, "参数无效"},
 		{"list_canvas_deadlines", map[string]any{"course": 8, "days": 7, "start": "2027-01-01", "limit": 20}, "login canvas"},
 		{"list_canvas_missing_assignments", map[string]any{"submittable": true, "page": 1, "query": "复习"}, "login canvas"},
+		{"list_canvas_todo", map[string]any{}, "login canvas"},
+		{"get_canvas_course_grades", map[string]any{"course": 0}, "参数无效"},
+		{"get_canvas_course_grades", map[string]any{"course": 8}, "login canvas"},
+		{"list_canvas_video_views", map[string]any{"course": 0, "recording": 1}, "参数无效"},
+		{"list_canvas_video_views", map[string]any{"course": 8, "recording": 1}, "login canvas"},
+		{"export_canvas_subtitles", map[string]any{"course": 8, "recordings": []int{1}, "confirmSave": false}, "明文"},
+		{"export_canvas_subtitles", map[string]any{"course": 8, "recordings": []int{}, "confirmSave": true}, "参数无效"},
+		{"export_canvas_subtitles", map[string]any{"course": 8, "recordings": []int{1}, "confirmSave": true}, "login canvas"},
+		{"download_canvas_course", map[string]any{"course": 8, "confirmSave": false}, "明文"},
+		{"download_canvas_course", map[string]any{"course": 0, "confirmSave": true}, "参数无效"},
+		{"download_canvas_course", map[string]any{"course": 8, "confirmSave": true}, "login canvas"},
 	})
 }

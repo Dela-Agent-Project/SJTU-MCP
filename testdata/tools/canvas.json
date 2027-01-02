@@ -28,6 +28,18 @@
       }
     },
     {
+      "name": "list_canvas_todo",
+      "title": "Canvas · 待办事项",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "列出本人在 Canvas 的待办事项（users/self/todo），含所属课程、作业编号和上海时间截止日期。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      }
+    },
+    {
       "name": "list_canvas_videos",
       "title": "Canvas · 课堂录播",
       "readOnly": true,
@@ -56,6 +68,32 @@
         },
         "required": [
           "course"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_canvas_video_views",
+      "title": "Canvas · 录播机位",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按课程编号和 list_canvas_videos 返回的 recordingId 查看可用机位编号和时长。不返回签名视频链接，不上报观看进度。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          },
+          "recording": {
+            "description": "本课程 list_canvas_videos 返回的 recordingId。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course",
+          "recording"
         ],
         "type": "object"
       }
@@ -108,6 +146,81 @@
         "required": [
           "course",
           "recording"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "export_canvas_subtitles",
+      "title": "Canvas · 批量导出字幕",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "仅在用户明确要求导出后使用。每次最多 50 场录播。先告知字幕将以明文保存到本机并取得本次确认，再传 confirmSave=true。自动跳过无字幕场次，拒绝跨课录播编号。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSave": {
+            "description": "须先取得用户本次确认。字幕将明文保存在本机。",
+            "type": "boolean"
+          },
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          },
+          "recordings": {
+            "description": "本课程的录播编号列表，每次 1 至 50 场。",
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "course",
+          "recordings",
+          "confirmSave"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "skipped": {
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "files",
+          "skipped",
+          "failed"
         ],
         "type": "object"
       }
@@ -449,6 +562,27 @@
       }
     },
     {
+      "name": "get_canvas_course_grades",
+      "title": "Canvas · 课程汇总成绩",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "只在用户明确要求查看指定课程的汇总成绩时调用。仅返回 Canvas 已公布的 current_score、final_score、current_grade、final_grade，不读取 unposted_*。课程总评请以教务网为准。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "list_canvas_events",
       "title": "Canvas · 课程日历事件",
       "readOnly": true,
@@ -739,6 +873,70 @@
           "course",
           "file",
           "confirmSave"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "download_canvas_course",
+      "title": "Canvas · 批量下载课程课件",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "仅在用户明确要求整课备份课件后使用。先告知所有可见课件将按目录结构明文保存到本机（单文件上限 1 GiB，自动跳过隐藏/锁定/同版本已存在文件）且 Canvas 可能记录查看进度，取得本次确认后传 confirmSave=true。不要自动打开或上传。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSave": {
+            "description": "须先取得用户本次确认。课件将明文保存在本机，且 Canvas 可能记录查看进度。",
+            "type": "boolean"
+          },
+          "course": {
+            "description": "Canvas 课程编号。",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "course",
+          "confirmSave"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "skipped": {
+            "items": {
+              "type": "integer"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "files",
+          "skipped",
+          "failed"
         ],
         "type": "object"
       }

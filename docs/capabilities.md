@@ -21,7 +21,7 @@
 | 服务与标识 | 能力概览 | 登录方式 |
 | --- | --- | --- |
 | **教务系统** `teaching` | 本科生和研究生按各自平台查课表和考试，教师查本人本科授课课表。三种身份均可查空档、导出课表日历。本科生另可查成绩、GPA 和修业进度。本科生和教师可按权限查开课信息、教学大纲、教学进度与培养方案 | 选择本科生、研究生或教师，在独立窗口登录 jAccount |
-| **Canvas** `canvas` | 查大纲、考核设置、章节、页面正文、跨课程截止时间、测验安排、作业反馈与评分、录播字幕与总结、公告、讨论及课件，可下载指定文档 | Canvas 个人访问令牌（仅限本人本机使用） |
+| **Canvas** `canvas` | 查大纲、考核设置、待办、章节、页面正文、跨课程截止时间、测验安排、作业反馈与评分、课程汇总成绩、录播机位与字幕（支持批量导出）、总结、公告、讨论及课件，可下载单份或整课课件 | Canvas 个人访问令牌（仅限本人本机使用） |
 | **选课社区** `jcourse` | 搜索课程与教师、查看周榜月榜、分学期评分、星级分布、同学点评及本人点评与积分 | 选课社区个人 API Key |
 | **水源社区** `shuiyuan` | 按分类或标签查主题、搜索与分页读帖、查本人书签和通知 | Discourse 只读授权（需先取得社区书面许可） |
 | **第二课堂** `activity` | 查类型、活动安排、热门活动和本人报名状态 | 在独立窗口登录 jAccount |
@@ -80,7 +80,7 @@
 
 查“还有多少项没交”可以先用 `get_canvas_assignment_summary`。它按状态统计所有作业，包括没设截止时间的作业，另列从上海今天起七天内到期的数量。未提交、缺交、需重交、线下或无需提交、状态未知分开列。已批改可能包括线下或迟交的作业，不能用这个数字推算完成率。
 
-查“接下来七天有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。两项查询均可指定一门课，默认范围可能跨学期，结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。
+查“接下来七天有哪些作业到期”用 `list_canvas_deadlines`。它逐门核对当前学生身份有效的课程，按上海时间排序。两项查询均可指定一门课，默认范围可能跨学期，结果会单列未设置截止时间的作业数量和未能查询的课程编号。查“哪些已经缺交”用 `list_canvas_missing_assignments`，以 Canvas 标记为准。查 Canvas 平台自带的待办事项用 `list_canvas_todo`。
 
 `list_canvas_events` 查询指定课程的日历事件，例如答疑和讲座。按上海日期筛选开始时间，可以按标题或地点查找。作业另查 `list_canvas_deadlines`。
 
@@ -94,7 +94,7 @@
 
 查“这门课平时作业占多少”先看 `get_canvas_syllabus`。用 `list_canvas_assignment_groups` 核对 Canvas 是否启用分组加权，再用 `list_canvas_assignments` 的 `assignmentGroupId` 对应具体作业。两处信息不一致时请向任课老师确认。
 
-只有需要查分时才用 `list_canvas_assignment_grades`。它会把指定课程已向你公布的作业成绩返回给客户端。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
+只有需要查分时才用 `list_canvas_assignment_grades` 或 `get_canvas_course_grades`。前者列出指定课程已向你公布的作业成绩，后者仅返回 Canvas 已公布的课程当前/最终汇总分与等级（不读取未公布项 `unposted_*`）。重新提交后，旧评分会按平台标记提示。缺项可能是未公布，课程总评请以教务网为准。
 
 </details>
 
@@ -103,7 +103,7 @@
 
 查「助教给这次作业留了什么评语」时，先用 `list_canvas_assignments` 找到作业，再用 `get_canvas_assignment_feedback` 查本人提交次数、附件名、可见文字评语和已公布给本人的评分。重新提交后，评分可能属于先前的版本。
 
-查「上周哪一节课讲了这个概念」时，先用 `list_canvas_videos` 找到录播，再用 `get_canvas_video_subtitles` 按关键词或时间段查字幕。用 `get_canvas_video_summary` 查平台生成的分段总结和知识点。平台可能暂时没有生成内容。查询不打开播放器，学校仍可能记录登录和访问。
+查「上周哪一节课讲了这个概念」时，先用 `list_canvas_videos` 找到录播，再用 `list_canvas_video_views` 查看可用机位与时长（不返回签名视频链接），用 `get_canvas_video_subtitles` 按关键词或时间段查字幕，或用 `get_canvas_video_summary` 查平台生成的分段总结和知识点。需要离线保存多场字幕时，取得本次确认后传 `confirmSave=true` 调用 `export_canvas_subtitles`（每次最多 50 场，自动跳过无字幕场次）。平台可能暂时没有生成内容。查询不打开播放器，学校仍可能记录登录和访问。
 
 [查看查询示例和返回范围](../internal/services/canvas/README.md)
 
@@ -116,7 +116,7 @@
 
 查课件可以用 `list_canvas_folders` 查看课程目录路径，再把文件夹编号传给 `list_canvas_files` 的 `folder`。指定目录后只列直接包含的文件。查询结果含文件名和路径，请留意客户端的记录设置。
 
-保存指定课件前，先核对课程、文件编号和文件名或作业中的链接文字。`download_canvas_file` 会把一份文档明文保存到本机。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
+保存指定课件前，先核对课程、文件编号和文件名或作业中的链接文字。`download_canvas_file` 会把一份文档明文保存到本机。整课备份可用 `download_canvas_course` 按文件夹结构保存全部可见课件（单文件上限 1 GiB，跳过隐藏/锁定及同版本已存在文件）。即使最后保存失败，Canvas 也可能记录查看进度。客户端须说明影响并取得本次确认，再传 `confirmSave=true`。
 
 用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
@@ -335,7 +335,7 @@
 - **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
-- **课件下载**。仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB。文件放在 `~/.sjtu-mcp/downloads/`，以随机前缀和课程、文件编号命名。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
+- **课件下载**。`download_canvas_file` 仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB，以随机前缀和课程、文件编号命名。`download_canvas_course` 按目录结构保存到 `~/.sjtu-mcp/downloads/course-<编号>/`，单份上限 1 GiB，跳过隐藏/锁定及同版本已存在文件，危险可执行扩展名追加 `.download`；下载对象存储时使用无 Cookie、无 Authorization 的独立请求，防止向存储站泄露令牌。`export_canvas_subtitles` 每次最多导出 50 场字幕为明文 `.txt`。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。
 - **传承交大下载**。单份上限 100 MiB，支持 PDF、PPTX、DOCX、XLSX、ZIP、RAR 和 7Z。客户端可指定本机保存路径，默认目录为 `~/.sjtu-mcp/downloads/`。文件明文保存，不覆盖同名文件，也不会自动打开或解压。请核对上传来源和使用权限。
 - **只接入可信客户端**。Agent 能用当前账号查询成绩、排名、Canvas 作业标题、邮件正文等个人数据，并可能将结果发送给模型服务商。`confirmSave` 和 `confirmView` 由客户端传入，服务端无法核实操作者是否亲自确认。
 - **站点合规说明**：Canvas 个人访问令牌仅限本人本机使用；使用非官方客户端接入水源社区前，请先阅读[水源社区协议](https://shuiyuan.sjtu.edu.cn/tos)并取得书面许可。
