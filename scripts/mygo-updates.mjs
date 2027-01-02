@@ -4,7 +4,7 @@
 // internal/update/update.go. The latter is not an importable Go package.
 import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -73,37 +73,62 @@ export function updateKey(text, publicKey) {
   return key;
 }
 
-export function packUpdate(binary, output, version, target, base, key) {
+export const macBundle = "SJTU-MCP.app";
+
+export function prepareMacBundle(binary, stage, version) {
+  const bundle = join(stage, macBundle);
+  const contents = join(bundle, "Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  const program = join(contents, "MacOS", "sjtu-mcp");
+  copyFileSync(binary, program);
+  chmodSync(program, 0o755);
+  const plist = readFileSync("internal/core/Info.plist", "utf8")
+    .replaceAll("VERSION", version.split("-")[0])
+    .replace("</dict>", `  <key>SJTUReleaseVersion</key><string>${version}</string>\n</dict>`);
+  writeFileSync(join(contents, "Info.plist"), plist);
+  return bundle;
+}
+
+// MyGo requires one top-level .app, with no AppleDouble metadata siblings.
+export function archiveMacBundle(stage, archive) {
+  execFileSync("tar", ["-czf", archive, "-C", stage, macBundle], {
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+  });
+}
+
+// Keep ./sjtu-mcp for existing shell instructions while shipping the whole
+// app. Only this manual archive gets a symlink beside the sealed bundle.
+export function packageMacDownload(signed, stage, archive) {
+  mkdirSync(stage);
+  execFileSync("tar", ["-xzf", signed, "-C", stage, macBundle]);
+  const resources = join(stage, macBundle, "Contents", "_CodeSignature", "CodeResources");
+  if (!readFileSync(resources).length) throw new Error("Empty macOS signature");
+  symlinkSync(macBundle + "/Contents/MacOS/sjtu-mcp", join(stage, "sjtu-mcp"));
+  execFileSync("tar", ["-czf", archive, "-C", stage, macBundle, "sjtu-mcp"],
+    { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+}
+
+export function packUpdate(input, output, version, target, base, key) {
   const name = executable(target);
-  const stage = mkdtempSync(join(tmpdir(), "sjtu-mcp-update-"));
   const file = `sjtu-mcp-v${version}-${target}.update.tar.gz`;
   const archive = join(output, file);
-  try {
-    const mac = target.startsWith("darwin-");
-    const directory = mac ? join(stage, "SJTU-MCP.app/Contents/MacOS") : stage;
-    mkdirSync(directory, { recursive: true });
-    if (mac) {
-      const plist = readFileSync("internal/core/Info.plist", "utf8").replaceAll("VERSION", version);
-      writeFileSync(join(directory, "../Info.plist"), plist);
+  if (target.startsWith("darwin-")) {
+    // Copy the exact notarized archive. Rebuilding the bundle would unseal it.
+    copyFileSync(input, archive);
+  } else {
+    const stage = mkdtempSync(join(tmpdir(), "sjtu-mcp-update-"));
+    try {
+      const path = join(stage, name);
+      copyFileSync(input, path);
+      chmodSync(path, 0o755);
+      writeFileSync(path + ".version", `v${version} ${digest(readFileSync(path)).toString("hex")}`);
+      const reproducible = process.platform === "linux"
+        ? ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"]
+        : [];
+      execFileSync("tar", [...reproducible, "-czf", archive, "-C", stage, name, name + ".version"]);
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
     }
-    const path = join(directory, name);
-    copyFileSync(binary, path);
-    chmodSync(path, 0o755);
-    // MyGo installs and rolls the receipt back alongside the executable.
-    writeFileSync(path + ".version", `v${version} ${digest(readFileSync(path)).toString("hex")}`);
-    const entries = mac ? ["SJTU-MCP.app"] : [name, name + ".version"];
-    // Release jobs run on Linux. An upload retry must not change the hash
-    // of an archive that has already been cached at its versioned URL.
-    const reproducible = process.platform === "linux"
-      ? ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"]
-      : [];
-    // MyGo requires exactly one top-level .app. macOS bsdtar otherwise
-    // adds AppleDouble siblings (._SJTU-MCP.app) for extended attributes.
-    execFileSync("tar", [...reproducible, "-czf", archive, "-C", stage, ...entries], {
-      env: { ...process.env, COPYFILE_DISABLE: "1" },
-    });
-  } finally {
-    rmSync(stage, { recursive: true, force: true });
   }
   const bytes = readFileSync(archive);
   const hash = digest(bytes);
@@ -121,23 +146,33 @@ if (import.meta.main) {
   const [, , step, workspace] = process.argv;
   const version = process.env.VERSION;
   const base = `${process.env.PUBLIC_BASE_URL}/${process.env.R2_PREFIX}`;
-  if (!["build", "sign"].includes(step) || !workspace || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ||
+  if (!["build", "sign", "mac"].includes(step) || !workspace || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version) ||
       base !== config.updates.url) throw new Error("Invalid release settings");
   const publicKey = config.updates.publicKey;
   const key = step === "sign" ? updateKey(process.env.MYGO_UPDATER_PRIVATE_KEY, publicKey) : null;
   delete process.env.MYGO_UPDATER_PRIVATE_KEY;
   const updates = join(workspace, "updates");
-  mkdirSync(key ? updates : "dist");
+  if (step !== "mac") mkdirSync(key ? updates : "dist");
   for (const target of targets) {
     const [GOOS, GOARCH] = target.split("-");
     const stage = join(workspace, target);
     const name = executable(target);
     const binary = join(stage, name);
+    const asset = resolve("dist", `sjtu-mcp-v${version}-${target}`);
+    if (step === "mac" && GOOS !== "darwin") continue;
+    if (step !== "mac" && GOOS === "darwin") {
+      const signed = join(workspace, "notarized", target + ".tar.gz");
+      if (key) {
+        packUpdate(signed, updates, version, target, base, key);
+      } else {
+        packageMacDownload(signed, stage, asset + ".tar.gz");
+      }
+      continue;
+    }
     if (key) {
       packUpdate(binary, updates, version, target, base, key);
       continue;
     }
-    const asset = resolve("dist", `sjtu-mcp-v${version}-${target}`);
     if (GOOS === "windows") {
       const setup = buildWindows(version, workspace);
       copyFileSync(setup, asset + "-setup.exe");
@@ -147,7 +182,11 @@ if (import.meta.main) {
       execFileSync("go", ["build", ...buildArgs(version, target, base, publicKey), "-o", binary, "./cmd/sjtu-mcp"], {
         env: { ...process.env, GOOS, GOARCH, CGO_ENABLED: "0" }, stdio: "inherit",
       });
-      execFileSync("tar", ["-czf", asset + ".tar.gz", "-C", stage, name]);
+      if (step === "mac") {
+        prepareMacBundle(binary, stage, version);
+      } else {
+        execFileSync("tar", ["-czf", asset + ".tar.gz", "-C", stage, name]);
+      }
     }
   }
 }

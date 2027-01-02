@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { buildArgs, packUpdate, updateKey } from "./mygo-updates.mjs";
+import { archiveMacBundle, macBundle, packageMacDownload, prepareMacBundle, buildArgs, packUpdate, updateKey } from "./mygo-updates.mjs";
 
 const run = promisify(execFile);
 const home = mkdtempSync(join(tmpdir(), "sjtu-mcp-updates-"));
@@ -46,7 +46,17 @@ try {
   const base = `http://127.0.0.1:${server.address().port}`;
   execFileSync("go", ["test", "-c", ...buildArgs("1.0.0", target, base, publicKey), "-o", download, "./internal/gui"], { env, stdio: "inherit" });
   execFileSync("go", ["build", ...buildArgs("1.0.1", target, base, publicKey), "-o", next, "./cmd/sjtu-mcp"], { env, stdio: "inherit" });
-  manifest = packUpdate(next, home, "1.0.1", target, base, key);
+  let input = next;
+  let newProgram = next;
+  if (process.platform === "darwin") {
+    const bundle = prepareMacBundle(next, home, "1.0.1");
+    newProgram = join(bundle, "Contents/MacOS/sjtu-mcp");
+    execFileSync("codesign", ["--force", "--sign", "-", "--options", "runtime", bundle]);
+    execFileSync("xattr", ["-w", "org.sjtumcp.test", "fixture", bundle]);
+    input = join(home, "signed.tar.gz");
+    archiveMacBundle(home, input);
+  }
+  manifest = packUpdate(input, home, "1.0.1", target, base, key);
   const archivePath = join(home, basename(manifest.url));
   archive = readFileSync(archivePath);
   if (process.platform === "darwin") {
@@ -80,10 +90,13 @@ try {
   for (const step of ["old", "tampered", "truncated", "wrong-version", "success"]) await exercise(step);
   assert.equal(downloads, 4);
   // On macOS MyGo's helper installs the staged .app only after the test exits.
-  const hash = createHash("sha256").update(readFileSync(next)).digest("hex");
+  const hash = createHash("sha256").update(readFileSync(newProgram)).digest("hex");
   const receipt = `v1.0.1 ${hash}`;
   function updated() {
     try {
+      if (process.platform === "darwin") {
+        return createHash("sha256").update(readFileSync(realpathSync(installed))).digest("hex") === hash;
+      }
       return readFileSync(realpathSync(installed) + ".version", "utf8") === receipt;
     } catch (err) {
       // The helper can move the old .app between resolving the symlink
@@ -93,7 +106,25 @@ try {
     }
   }
   for (let i = 0; i < 100 && !updated(); i++) await delay(100);
-  assert.ok(updated(), "receipt did not follow the executable");
+  assert.ok(updated(), "installed app or receipt did not match the update");
+  if (process.platform === "darwin") {
+    const verify = app => execFileSync("codesign", ["--verify", "--strict", app]);
+    verify(join(home, "bin", macBundle));
+    const manual = join(home, "manual");
+    const unpacked = join(home, "unpacked");
+    mkdirSync(unpacked);
+    const asset = join(home, "download.tar.gz");
+    packageMacDownload(input, join(home, "repack"), asset);
+    execFileSync("tar", ["-xzf", asset, "-C", unpacked]);
+    verify(join(unpacked, macBundle));
+    const command = join(unpacked, "sjtu-mcp");
+    await run(command, ["--version"], { env: { ...env, SJTU_MCP_HOME: manual } });
+    verify(join(manual, "bin", macBundle));
+    const upgraded = join(home, "upgrade");
+    await exercise("download", upgraded);
+    await run(command, ["--version"], { env: { ...env, SJTU_MCP_HOME: upgraded } });
+    verify(join(upgraded, "bin", macBundle));
+  }
   const { stdout } = await run(installed, ["--version"], { env, windowsHide: true });
   assert.equal(stdout.trim(), "1.0.1");
   await exercise("download"); // Old launcher must keep the newer installation.

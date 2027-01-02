@@ -6,7 +6,10 @@ const { delimiter, join } = require("node:path");
 
 const platform = `${process.platform}-${process.arch}`;
 const file = process.platform === "win32" ? "sjtu-mcp.exe" : "sjtu-mcp";
-const binary = join(__dirname, "bin", platform, file);
+const directory = join(__dirname, "bin", platform);
+const binary = process.platform === "darwin"
+  ? join(directory, "SJTU-MCP.app", "Contents", "MacOS", file)
+  : join(directory, file);
 if (!existsSync(binary)) {
   console.error(`SJTU-MCP 暂不支持当前平台 ${platform}。请查看 https://sjtumcp.changyo.me`);
   process.exit(1);
