@@ -62,7 +62,7 @@ SJTU-MCP 将桌面界面、命令行和 stdio MCP Server 打包成一个 Go 可�
 
 桌面端通过 MyGO 的 `RequestSingleInstanceLock` 只保留一个主窗口。重复启动时，已有窗口恢复并前置，`install` 还会切换到「接入 Agent」。命令行和 stdio MCP 进程独立运行。
 
-Windows 版保留控制台程序的启动方式，使终端能等待命令结束并读取退出状态；Windows 11 24H2 起由内嵌的[控制台分配策略](https://learn.microsoft.com/windows/console/console-allocation-policy)避免双击时弹出终端。正式版经 MyGo NSIS 向导安装到 `%LOCALAPPDATA%\Programs\SJTU-MCP`（支持自选目录），卸载只清理已知程序文件、快捷方式和程序添加的 PATH 项，保留 `~/.sjtu-mcp/` 下的个人数据。
+Windows 发行版的 `sjtu-mcp.exe` 使用图形子系统，双击时系统不会分配终端。桌面快捷方式与 Agent 直接使用该文件。安装目录中的 `sjtu-mcp.com` 供终端优先调用，负责等待命令结束并返回退出码。正式版经 MyGo NSIS 向导安装到 `%LOCALAPPDATA%\Programs\SJTU-MCP`（支持自选目录），卸载只清理已知程序文件、快捷方式和程序添加的 PATH 项，保留 `~/.sjtu-mcp/` 下的个人数据。
 
 macOS 和 Linux 首次打开桌面窗口或运行命令行时，`internal/core/install.go` 将程序安装到 `~/.sjtu-mcp/bin/`（macOS 内含 `SJTU-MCP.app` 并以相对符号链接暴露 `bin/sjtu-mcp`）。所有平台指定 `SJTU_MCP_HOME` 时都只安装到其 `bin/` 子目录并跳过 PATH 设置。同一时间只有一个进程更新本地副本，更新前核对版本与 SHA-256 摘要。
 

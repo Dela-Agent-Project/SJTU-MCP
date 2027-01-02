@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 )
 
 const uninstallKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\me.changyo.sjtumcp`
+
+var windowsLauncher []byte
 
 // MyGo records a user's chosen directory before invoking customInstall.
 // Before Setup has run, standalone downloads and npx use its default too.
@@ -61,6 +64,12 @@ func ConfigureWindowsInstall(remove bool) error {
 		return os.ErrInvalid
 	}
 	if remove {
+		launcher := filepath.Join(dir, AppName+".com")
+		if data, err := os.ReadFile(launcher); err == nil && len(windowsLauncher) > 0 && bytes.Equal(data, windowsLauncher) {
+			if err := os.Remove(launcher); err != nil {
+				return err
+			}
+		}
 		added, err := os.ReadFile(filepath.Join(dir, ".sjtu-mcp-path"))
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -84,6 +93,12 @@ func ConfigureWindowsInstall(remove bool) error {
 // The single-file executable can register PATH before Setup is ever run.
 // Remember the exact entry we added, and leave pre-existing entries alone.
 func registerUserPath(bin string) error {
+	launcher := filepath.Join(bin, AppName+".com")
+	if _, err := os.Lstat(launcher); len(windowsLauncher) > 0 && errors.Is(err, os.ErrNotExist) {
+		if err := atomicWriteFile(launcher, windowsLauncher); err != nil {
+			return err
+		}
+	}
 	added, err := updateWindowsPath(bin, false)
 	if err != nil || !added {
 		return err

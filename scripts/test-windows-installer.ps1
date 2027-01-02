@@ -16,6 +16,13 @@ $data = Join-Path $env:USERPROFILE '.sjtu-mcp'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'SJTU-MCP.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'SJTU-MCP.lnk'
 
+$pe = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($raw))
+try {
+    if ($pe.PEHeaders.PEHeader.Subsystem -ne 'WindowsGui') { throw 'Desktop executable allocates a console' }
+} finally {
+    $pe.Dispose()
+}
+
 function Get-UserPath {
     return [string]([Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment').GetValue(
         'Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
@@ -41,7 +48,10 @@ function Assert-Installed([string]$Folder) {
     $hash = (Get-FileHash -LiteralPath $raw).Hash.ToLowerInvariant()
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $hash -or
         (Get-Content -LiteralPath "$exe.version" -Raw) -cne "v$version $hash") { throw 'Mismatched update receipt' }
-    if ((& $exe --version) -ne $version -or $LASTEXITCODE) { throw 'Installed CLI failed' }
+    $cli = Join-Path $Folder 'sjtu-mcp.com'
+    if ((& $cli --version) -ne $version -or $LASTEXITCODE) { throw 'Installed CLI failed' }
+    & $cli mcp --services invalid-service 2>$null
+    if ($LASTEXITCODE -ne 1) { throw 'Lost CLI exit code' }
     foreach ($launcher in @($exe, $raw)) {
         $command = (& $launcher config --json | ConvertFrom-Json).mcpServers.sjtu.command
         if ($LASTEXITCODE -or $command -ne $exe) { throw "Agent uses $command instead of $exe" }
@@ -56,7 +66,7 @@ function Assert-Installed([string]$Folder) {
 function Test-Uninstall([string]$Folder) {
     $process = Start-Process -FilePath "$Folder\Uninstall.exe" -WindowStyle Hidden -ArgumentList '/S' -PassThru -Wait
     if ($process.ExitCode) { throw "Uninstaller returned $($process.ExitCode)" }
-    foreach ($item in @($key, $menu, "$Folder\Uninstall.exe", "$Folder\sjtu-mcp.exe", "$Folder\sjtu-mcp.exe.version", "$Folder\.sjtu-mcp-path")) {
+    foreach ($item in @($key, $menu, "$Folder\Uninstall.exe", "$Folder\sjtu-mcp.exe", "$Folder\sjtu-mcp.com", "$Folder\sjtu-mcp.exe.version", "$Folder\.sjtu-mcp-path")) {
         if (Test-Path -LiteralPath $item) { throw "Left behind $item" }
     }
     if ((Get-UserPath).TrimEnd(';') -cne $originalPath.TrimEnd(';')) { throw 'Uninstall changed unrelated PATH entries' }
@@ -83,7 +93,7 @@ Test-Uninstall $custom
 if ((Get-Content -LiteralPath "$custom\keep.txt") -ne 'mine') { throw 'Uninstall removed an unrelated file' }
 
 Write-Host 'Single-file first, then Setup must adopt that exact copy'
-if ((& $raw --version) -ne $version -or $LASTEXITCODE -or !(Test-Path -LiteralPath "$default\sjtu-mcp.exe")) {
+if ((& $raw --version | Out-String).Trim() -ne $version -or $LASTEXITCODE -or !(Test-Path -LiteralPath "$default\sjtu-mcp.com")) {
     throw 'Single-file install failed'
 }
 Invoke-Setup $custom

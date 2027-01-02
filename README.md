@@ -68,9 +68,9 @@
 已安装 Node.js 的用户也可直接运行（npm 包内含多平台 Go 二进制，首次下载较大）：
 
 ```sh
-npx -y sjtu-mcp@latest gui         # 打开桌面端并安装本地命令
-npx -y sjtu-mcp@1.3.1 --version    # 查看指定版本
-npx -y sjtu-mcp@1.3.1 mcp          # 供 Agent 启动 MCP 服务
+npx -y sjtu-mcp@latest gui          # 打开桌面端并安装本地命令
+npx -y sjtu-mcp@latest --version    # 查看当前版本
+npx -y sjtu-mcp@latest mcp          # 供 Agent 启动 MCP 服务
 ```
 
 ### 支持的 Agent 与按需配置

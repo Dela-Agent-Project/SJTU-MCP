@@ -49,7 +49,7 @@ R2 的 `app-locker-release/download/sjtumcp/` 只保留最新正式版的 19 个
 
 ## 安装包、更新签名与 npm 发布
 
-[scripts/mygo-updates.mjs](../scripts/mygo-updates.mjs) 在 Windows 目标上调用项目锁定版本的 `mygo build`，安装包、单文件、npm 和自动更新共用同一个可执行文件。其他平台沿用 `mygo_updates` 编译参数。检查工作流在 Linux 上构建测试安装包，再到独立的 Windows 环境中验证安装、重复安装和卸载。升级 MyGo 时，需用上述测试一起核对编译参数和签名格式。
+[scripts/mygo-updates.mjs](../scripts/mygo-updates.mjs) 在 Windows 目标上先编译命令行入口，再用项目锁定版本的 `mygo build` 把入口嵌入图形程序。安装包、单文件、npm 和自动更新共用同一个可执行文件。其他平台沿用 `mygo_updates` 编译参数。检查工作流在 Linux 上构建测试安装包，再到独立的 Windows 环境中验证图形子系统、命令行退出码、安装、重复安装和卸载。升级 MyGo 时，需用上述测试一起核对编译参数和签名格式。
 
 公钥固定在 `mygo.json` 的 `updates.publicKey`，GitHub Actions 只在签名步骤读取 `MYGO_UPDATER_PRIVATE_KEY`。发布时核对密钥是否配对，缺失或不匹配就中止。**请单独备份私钥，禁止提交。** 已安装的程序只接受原密钥签名的包。丢失原密钥时用户需要手动安装带新公钥的版本。
 

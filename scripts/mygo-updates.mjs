@@ -18,6 +18,7 @@ export function buildArgs(version, target, base, publicKey) {
   if (!/^[A-Za-z0-9+/]{43}=$/.test(publicKey)) throw new Error("Invalid MyGo update public key");
   const ldflags = [
     "-s -w",
+    ...(target === "windows-amd64" ? ["-H=windowsgui"] : []),
     `-X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}`,
     ...Object.entries({
       production: "1",
@@ -34,17 +35,27 @@ export function buildArgs(version, target, base, publicKey) {
 
 export function buildWindows(version, workspace) {
   const mygo = execFileSync("go", ["list", "-m", "-f", "{{.Version}}", "github.com/egoist/mygo"], { encoding: "utf8" }).trim();
-  // Keep the console subsystem for terminal exit codes and stdio. Our
-  // existing manifest suppresses the extra console on desktop launches.
+  // MyGo builds a GUI executable. The console launcher lets interactive
+  // shells wait for the command and receive its exit code.
   const env = {
     ...process.env,
     CGO_ENABLED: "0",
     NSISCONFDIR: resolve("scripts/windows"),
-    MYGO_LDFLAGS: `-H=windows -X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}`,
+    MYGO_LDFLAGS: `-X github.com/Dela-Agent-Project/sjtu-mcp/internal/core.Version=${version}`,
   };
   delete env.MYGO_UPDATER_PRIVATE_KEY;
-  execFileSync("go", ["run", `github.com/egoist/mygo/cmd/mygo@${mygo}`, "build",
-    "-platform", "windows/amd64", "-version", version, "-o", resolve(workspace)], { env, stdio: "inherit" });
+  const launcher = "internal/core/cli-launcher.exe";
+  execFileSync("go", ["build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", launcher, "./scripts/windows"], {
+    env: { ...env, GOOS: "windows", GOARCH: "amd64" }, stdio: "inherit",
+  });
+  try {
+    execFileSync("go", ["run", `github.com/egoist/mygo/cmd/mygo@${mygo}`, "build",
+      "-platform", "windows/amd64", "-version", version, "-o", resolve(workspace)], {
+      env: { ...env, GOFLAGS: `${env.GOFLAGS || ""} -tags=sjtu_launcher` }, stdio: "inherit",
+    });
+  } finally {
+    rmSync(launcher, { force: true });
+  }
   return join(workspace, "windows-amd64", `sjtu-mcp-setup-${version}-amd64.exe`);
 }
 

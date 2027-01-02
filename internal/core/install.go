@@ -36,8 +36,13 @@ func (s *Store) InstallLocal() {
 	case err != nil:
 		s.InstallWarning = "本地安装失败，请检查目录权限后重试。接入 Agent 将使用当前程序路径。"
 	case s.HomeDir == "" && os.Getenv("SJTU_MCP_HOME") == "":
-		if found, err := exec.LookPath(AppName); err == nil && !sameExecutable(found, s.localExecutable) {
-			s.InstallWarning = "终端中存在另一个 sjtu-mcp 命令，请检查 PATH 顺序。Agent 将使用本地安装路径。"
+		if found, err := exec.LookPath(AppName); err == nil {
+			if runtime.GOOS == "windows" && strings.EqualFold(filepath.Ext(found), ".com") {
+				found = filepath.Join(filepath.Dir(found), AppName+".exe")
+			}
+			if !sameExecutable(found, s.localExecutable) {
+				s.InstallWarning = "终端中存在另一个 sjtu-mcp 命令，请检查 PATH 顺序。Agent 将使用本地安装路径。"
+			}
 		}
 	}
 }
