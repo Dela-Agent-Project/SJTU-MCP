@@ -368,7 +368,8 @@ func TestToolCatalogAndSelection(t *testing.T) {
 	total := 0
 	seen := map[core.Service]bool{}
 	for _, s := range list.Services {
-		_, login := core.ParseService(string(s.ID))
+		_, stored := core.ParseService(string(s.ID))
+		login := stored || s.ID == "jwb"
 		names, err := MCPToolNames([]string{"--services", string(s.ID)})
 		if err != nil || len(names) == 0 || len(names) != len(s.Tools) || s.Group == "" || seen[s.ID] || login != (s.Group == "账号服务") {
 			t.Fatalf("invalid service %s %v", s.ID, err)

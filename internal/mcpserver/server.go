@@ -110,6 +110,7 @@ func NewServer(svc *services.Client, allowed map[string]bool) *mcp.Server {
 	addShareTools(server, svc.Share())
 	addWJTools(server, svc.WJ())
 	addPanTools(server, svc.Pan())
+	addJWBTools(server)
 	addCanvasTools(server, svc.Canvas())
 	addJCourseTools(server, svc.JCourse())
 	addShuiyuanTools(server, svc.Shuiyuan())

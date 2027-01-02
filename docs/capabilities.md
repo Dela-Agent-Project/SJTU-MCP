@@ -28,6 +28,7 @@
 | **传承交大** `share` | 搜索课程、查看往年资料和评价、查本人积分与记录、用积分兑换资料、下载到指定位置 | 在独立窗口登录 jAccount |
 | **交大问卷** `wj` | 本地预览、创建草稿、发布本人问卷，查询回收数和选项统计 | 在独立窗口登录 jAccount |
 | **交大云盘** `pan` | 浏览目录、查看元数据、下载文件（不限大小）、新建目录、分块上传与覆盖文件 | 在独立窗口登录 jAccount |
+| **交我办** `jwb` | 读取、校验和预填支持的 InfoPlus 表单，暂存至本人待办 | 本机独立 WebView 登录，`sjtu-mcp jwb logout` 单独退出 |
 | **交大邮箱** `mail` | 列出文件夹、按条件计数、搜索未读或星标邮件、纯文本读正文、下载指定附件 | 交大邮箱地址与密码（TLS 只读 IMAP） |
 
 **选择教务身份**。在「校园服务 → 教务系统 → 连接」选择身份，再点「使用 jAccount 登录」。已有连接请点「管理 → 重新连接」。连接后用 `sjtu-mcp status teaching` 核对当前身份。
@@ -207,6 +208,17 @@
 </details>
 
 <details>
+<summary>交我办表单与草稿</summary>
+
+用 `access_sjtu_jwb_form` 按事项名称、流程代码或校方表单直链打开后台页面。需要登录时由本人在本机窗口完成。遇到须知，先向本人展示全文，经确认后再开始办理。打开流程可能产生待办。
+
+`inspect_sjtu_jwb_form` 返回字段、选项和已填状态。`preview_sjtu_jwb_form` 检查拟填内容和已知约束，校方仍会自行校验。本人同意后用 `fill_sjtu_jwb_form` 预填，联动后应重新读表。页面可能自动暂存。
+
+经本人授权，`save_sjtu_jwb_draft` 暂存并在待办中回读核对。只有 `saved` 表示核对成功，结果不明时请直接查看待办。附件、特殊控件和最终提交由本人在交我办处理。
+
+</details>
+
+<details>
 <summary>交大云盘的浏览、下载、上传与建目录</summary>
 
 在桌面端「交大云盘」里点击「使用 jAccount 登录」，或运行 `sjtu-mcp login pan`。独立窗口会通过学校 SSO 完成认证并换取令牌，验证通过后窗口自动关闭。
@@ -334,7 +346,7 @@
 
 | 想让客户端使用的服务 | 示例命令 |
 | --- | --- |
-| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan` |
+| 仅账号服务（桌面端默认） | `sjtu-mcp config --services teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan,jwb` |
 | 全部无需登录的服务，含校园网址 | `sjtu-mcp config --services public` |
 | 日常查课表、教务处通知和 Canvas | `sjtu-mcp config --services teaching,jwc,canvas` |
 | 只查校园生活信息 | `sjtu-mcp config --services dining,bus,logistics,gates,map` |
@@ -350,7 +362,7 @@
 
 ## 隐私与安全边界
 
-- **登录凭据**使用各服务独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
+- **登录凭据**。交我办登录状态保存在独立的本机 WebView 中，其他服务使用独立的系统钥匙串密钥加密，保存在 `~/.sjtu-mcp/credentials/`。客户端配置和工具返回值均不含密码、Cookie 或访问令牌。
 - **实时查询**。SJTU-MCP 不缓存课表、成绩或邮件正文。`download_plan` 和 `download_sjtu_mail_attachment` 将培养方案原件或邮件附件保存到 `~/.sjtu-mcp/downloads/`，单文件上限 50 MiB，不覆盖同名文件。
 - **个人日历**。`export_sjtu_timetable_calendar`、`export_sjtu_exam_calendar` 和 `export_canvas_deadline_calendar` 要求客户端告知文件内容并取得本次确认，再传 `confirmSave=true`。命令行用 `--export-ics` 明确保存。`.ics` 文件在 `~/.sjtu-mcp/downloads/`，明文包含课名、时间和教室、考场或作业名，请勿导入共享日历。导入后不会自动同步。课表不含考试和单列的实践课。作业日历包含范围内有截止时间的已提交项，未查到的课程会单独提示。
 - **课件下载**。`download_canvas_file` 仅保存 PDF、PPTX、DOCX、XLSX，单份上限 100 MiB，以随机前缀和课程、文件编号命名。`download_canvas_course` 按目录结构保存到 `~/.sjtu-mcp/downloads/course-<编号>/`，单份上限 1 GiB，跳过隐藏/锁定及同版本已存在文件，危险可执行扩展名追加 `.download`；下载对象存储时使用无 Cookie、无 Authorization 的独立请求，防止向存储站泄露令牌。`export_canvas_subtitles` 每次最多导出 50 场字幕为明文 `.txt`。程序不自动打开或上传文件。格式检查不能判断内容安全，打开前请核对来源，交给其他软件或模型处理前请确认课程允许。

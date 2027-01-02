@@ -17,6 +17,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/hpc"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/it"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/jcourse"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/jwb"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/jwc"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/lectures"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/library"
@@ -122,5 +123,6 @@ func AccountServices() []shared.ServiceMeta {
 		share.Meta(),
 		wj.Meta(),
 		pan.Meta(),
+		jwb.Meta(),
 	}
 }

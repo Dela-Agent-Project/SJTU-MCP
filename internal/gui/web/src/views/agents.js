@@ -195,6 +195,7 @@ function updateScope() {
   if (selected.some((s) => s.id === "share")) actions.push("花积分兑换资料");
   if (selected.some((s) => s.id === "wj")) actions.push("发布问卷");
   if (selected.some((s) => s.id === "pan")) actions.push("上传或修改云盘文件");
+  if (selected.some((s) => s.id === "jwb")) actions.push("预填和暂存交我办表单");
   let note = hasAccounts ? "可使用所选账号权限。" : "仅含公开工具。";
   if (actions.length) note = "可用账号直接" + actions.join("、") + "。";
   let snippet = meta.configSnippet;
