@@ -47,7 +47,15 @@ try {
   execFileSync("go", ["test", "-c", ...buildArgs("1.0.0", target, base, publicKey), "-o", download, "./internal/gui"], { env, stdio: "inherit" });
   execFileSync("go", ["build", ...buildArgs("1.0.1", target, base, publicKey), "-o", next, "./cmd/sjtu-mcp"], { env, stdio: "inherit" });
   manifest = packUpdate(next, home, "1.0.1", target, base, key);
-  archive = readFileSync(join(home, basename(manifest.url)));
+  const archivePath = join(home, basename(manifest.url));
+  archive = readFileSync(archivePath);
+  if (process.platform === "darwin") {
+    const files = execFileSync("tar", ["-tzf", archivePath], {
+      encoding: "utf8", env: { ...env, COPYFILE_DISABLE: "1" },
+    }).trim().split("\n");
+    assert.ok(files.includes("SJTU-MCP.app/Contents/MacOS/sjtu-mcp"));
+    assert.ok(files.every(f => f.startsWith("SJTU-MCP.app/") && !f.includes("/._")), "unexpected AppleDouble or extra root");
+  }
   const exercise = async (step, root = home) => {
     scenario = step;
     const cmd = step === "download" ? download : join(root, "bin", basename(installed));
