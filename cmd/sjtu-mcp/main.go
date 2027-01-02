@@ -13,6 +13,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/gui"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/mcpserver"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/webview"
 	_ "github.com/Dela-Agent-Project/sjtu-mcp/locales"
 )
 
@@ -26,6 +27,12 @@ func isPipe(f *os.File) bool {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == webview.JWBWorkerFlag {
+		if !isPipe(os.Stdin) || !isPipe(os.Stdout) || webview.ServeJWBWorker() != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if runtime.GOOS == "windows" && len(os.Args) == 2 &&
 		(os.Args[1] == "--mygo-install" || os.Args[1] == "--mygo-uninstall") {
 		if err := core.ConfigureWindowsInstall(os.Args[1] == "--mygo-uninstall"); err != nil {

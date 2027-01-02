@@ -109,8 +109,8 @@ func TestAPIMetaAndMyGoBind(t *testing.T) {
 	if meta.InitialTab != "agents" {
 		t.Fatalf("expected initialTab agents, got %q", meta.InitialTab)
 	}
-	if len(meta.Services) != len(core.ServiceIDs) {
-		t.Fatalf("expected %d services in Meta, got %d", len(core.ServiceIDs), len(meta.Services))
+	if len(meta.Services) != len(services.AccountServices()) {
+		t.Fatalf("expected %d services in Meta, got %d", len(services.AccountServices()), len(meta.Services))
 	}
 	if !strings.Contains(meta.ConfigSnippet, `"mcpServers"`) || !strings.Contains(meta.ConfigSnippet, `"mcp"`) {
 		t.Fatalf("unexpected configSnippet: %s", meta.ConfigSnippet)
@@ -222,7 +222,7 @@ func TestDelaScopeChangeOnlyUpdatesSelectedClient(t *testing.T) {
 
 func TestScopedAgentImport(t *testing.T) {
 	api := newTestAPI(t, nil, "agents")
-	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan", "jwc,dining,canvas", "directory"} {
+	for _, scope := range []string{"public", "teaching,canvas,jcourse,shuiyuan,mail,activity,share,wj,pan,jwb", "jwc,dining,canvas", "directory"} {
 		dir := t.TempDir()
 		t.Setenv("WORKBUDDY_CONFIG_DIR", dir)
 		file := filepath.Join(dir, "mcp.json")
@@ -661,7 +661,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == len(core.ServiceIDs) && agentRows >= 15 && agentIconsOK {
+					if version != "" && serviceCards == len(services.AccountServices()) && agentRows >= 15 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -778,12 +778,16 @@ func runLiveWebViewSmoke() error {
 					evalErr = fmt.Errorf("unexpected shortcuts tab: ok=%v, error=%v", shortcutsOK, err)
 					return
 				}
-				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','pan','canvas','jcourse'].every(id => {
+				loginOK, err := win.Page().Eval(`['teaching','activity','share','wj','pan','canvas','jcourse','jwb'].every(id => {
 					const toggle = () => document.querySelector('[data-toggle-svc="' + id + '"]').click();
 					toggle();
 					const editor = document.querySelector('[data-editor="' + id + '"]');
 					const button = editor.querySelector('[data-ed-action="login-jaccount"]');
 					const token = editor.querySelector('input[type="password"]');
+					if (id === 'jwb') {
+						toggle();
+						return !button && !token && !!editor.querySelector('[data-copy-tool="save_sjtu_jwb_draft"]');
+					}
 					const tools = editor.querySelector('.tool-list').closest('details');
 					if (!tools || tools.open) return false;
 					tools.querySelector('summary').click();
@@ -1017,7 +1021,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != len(core.ServiceIDs) || agentRows < 15 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != len(services.AccountServices()) || agentRows < 15 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

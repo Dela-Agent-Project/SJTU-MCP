@@ -83,7 +83,7 @@ var serviceCommands = []serviceCommand{
 	lecturesCommand, careerCommand, mapCommand, libraryCommand, studyCommand,
 	busCommand, diningCommand, sportsCommand, gatesCommand, softwareCommand,
 	mirrorsCommand, itCommand, hpcCommand, guidesCommand,
-	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand, panCommand,
+	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand, panCommand, jwbCommand,
 }
 
 func (cmd serviceCommand) dispatch(ctx context.Context, svc *services.Client, args []string, streams IO) error {
@@ -98,7 +98,7 @@ func HelpText() string {
 	var public, accounts []string
 	for _, cmd := range serviceCommands {
 		line := fmt.Sprintf("  %-19s%s", cmd.name, cmd.summary)
-		if _, login := core.ParseService(cmd.name); login {
+		if _, login := core.ParseService(cmd.name); login || cmd.name == "jwb" {
 			accounts = append(accounts, line)
 		} else {
 			public = append(public, line)
@@ -118,11 +118,11 @@ func HelpText() string {
   timetable          查询本科生、研究生或教师本人的课表、每日空档和上课时间表
   exams              查本人考试安排（本科支持明文日历导出）
 %s
-  logout [服务]       清除指定服务的本机凭据，省略时退出全部
+  logout [服务]       省略服务时清除凭据库全部连接。交我办独立会话请用 jwb logout
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj / pan
+需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj / pan / jwb
   sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
   sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
   sjtu-mcp login canvas

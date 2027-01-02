@@ -60,7 +60,8 @@ func expectedTools(t *testing.T) (all, public, selected, accounts map[string]boo
 		if err := json.Unmarshal(data, &service); err != nil {
 			t.Fatalf("%s: %v", file, err)
 		}
-		if !service.Public {
+		// The independent JWB WebView has no credential-store status.
+		if !service.Public && id != "jwb" {
 			accounts[id] = true
 		}
 		for _, tool := range service.Tools {

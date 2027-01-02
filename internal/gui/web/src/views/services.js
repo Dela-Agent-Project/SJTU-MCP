@@ -126,11 +126,14 @@ export function mountServices({ onJumpAgents }) {
   });
 }
 
+const hasStoredLogin = (svc) => svc.id !== "jwb";
+
 export async function refreshServices() {
   if (!state.meta) return;
   state.loadingServices = true;
   setRefreshing(true);
   for (const svc of state.meta.services) {
+    if (!hasStoredLogin(svc)) continue;
     state.serviceStates[svc.id] = { id: svc.id, role: state.serviceStates[svc.id]?.role, state: "checking", message: "检查中" };
   }
   renderServices();
@@ -161,8 +164,9 @@ export function renderServices() {
 
   const renderRows = (items, isPublic) => items
     .map((svc) => {
+      const toolsOnly = isPublic || !hasStoredLogin(svc);
       const st = state.serviceStates[svc.id] || { state: state.loadingServices ? "checking" : "signed_out" };
-      const isConn = !isPublic && st.state === "connected";
+      const isConn = !toolsOnly && st.state === "connected";
       if (isConn) connected++;
       const isOpen = state.openService === svc.id;
       const teaching = svc.id === "teaching";
@@ -179,8 +183,8 @@ export function renderServices() {
       const showErr = (st.state === "expired" || st.state === "unavailable") && st.message;
       const subText = showErr ? st.message : svc.tags;
       const subClass = showErr ? (st.state === "unavailable" ? "sub err" : "sub warn") : "sub";
-      const btnLabel = isPublic ? "工具" : isConn ? "管理" : "连接";
-      const btnClass = isPublic || isConn ? "pill-btn" : "pill-btn soft-primary";
+      const btnLabel = toolsOnly ? "工具" : isConn ? "管理" : "连接";
+      const btnClass = toolsOnly || isConn ? "pill-btn" : "pill-btn soft-primary";
 
       return `
         <div class="row interactive svc-row ${isConn ? "connected" : ""} ${isOpen ? "open" : ""}" data-svc-row="${esc(svc.id)}">
@@ -192,12 +196,12 @@ export function renderServices() {
             </div>
             <div class="${subClass}">${esc(subText)}</div>
           </div>
-          ${isPublic ? "" : statusIndicatorHTML(st)}
+          ${toolsOnly ? "" : statusIndicatorHTML(st)}
           <button type="button" class="${btnClass}" data-toggle-svc="${esc(svc.id)}" aria-expanded="${isOpen}">
             <span>${btnLabel}</span>${ICONS.chev}
           </button>
         </div>
-        ${isOpen ? renderEditor(svc, st, isPublic, role) : ""}
+        ${isOpen ? renderEditor(svc, st, toolsOnly, role) : ""}
       `;
     })
     .join("");
@@ -217,7 +221,7 @@ export function renderServices() {
   `).join("");
   $("#services-summary").textContent = state.loadingServices
     ? "正在检查连接状态…"
-    : `账号服务 · 已连接 ${connected} / ${services.length}`;
+    : `账号服务 · 已连接 ${connected} / ${services.filter(hasStoredLogin).length}`;
 }
 
 export function closeOpenService() {
@@ -289,8 +293,8 @@ function renderTools(svc, searchHeading, folded = false) {
   </div>`;
 }
 
-function renderEditor(svc, st, isPublic, role) {
-  if (isPublic) {
+function renderEditor(svc, st, toolsOnly, role) {
+  if (toolsOnly) {
     return `<div class="editor" data-editor="${esc(svc.id)}">${renderTools(svc)}</div>`;
   }
   const connected = st?.state === "connected";
