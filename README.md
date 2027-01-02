@@ -73,6 +73,17 @@ npx -y sjtu-mcp@latest --version    # 查看当前版本
 npx -y sjtu-mcp@latest mcp          # 供 Agent 启动 MCP 服务
 ```
 
+### 通过 Homebrew 安装
+
+已安装 [Homebrew](https://brew.sh/) 的用户可以直接安装：
+
+```sh
+brew tap dela-agent-project/sjtu-mcp https://github.com/Dela-Agent-Project/SJTU-MCP
+brew install sjtu-mcp
+```
+
+如果 Homebrew 提示该 tap 未受信任，按提示执行 `brew trust --tap dela-agent-project/sjtu-mcp` 后再安装。
+
 ### 支持的 Agent 与按需配置
 
 支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、Trae CN、Trae、OpenCode、Gemini CLI、Antigravity、Cursor 和 GitHub Copilot CLI。手动接入其他客户端可运行 `sjtu-mcp config` 获取 JSON 配置。

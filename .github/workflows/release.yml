@@ -191,6 +191,26 @@ jobs:
             gh release create "$TAG" dist/* --title "SJTU-MCP ${TAG}" "${flags[@]}"
           fi
 
+      - name: Update Homebrew formula
+        if: ${{ !contains(env.TAG, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B homebrew-formula origin/main
+          node scripts/homebrew-formula.mjs dist/latest.json Formula/sjtu-mcp.rb
+          if git diff --quiet -- Formula/sjtu-mcp.rb; then
+            echo "Homebrew formula is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/sjtu-mcp.rb
+          git commit -m "chore: update Homebrew formula for ${TAG}"
+          gh auth setup-git
+          git push origin HEAD:main
+
   npm:
     name: Publish the tested package to npm
     needs: release
