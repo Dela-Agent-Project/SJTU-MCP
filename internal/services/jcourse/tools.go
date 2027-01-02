@@ -29,6 +29,8 @@ func Meta() shared.ServiceMeta {
 			{Name: "search_jcourse_reviews", Description: "搜全站可见点评，或只看本人已关注课程的点评。"},
 			{Name: "get_jcourse_review", Description: "用点评编号阅读一条长评，隐藏作者编号和个人投票。"},
 			{Name: "search_jcourse_teachers", Description: "按姓名、职称和院系查找教师。"},
+			{Name: "get_jcourse_teacher", Description: "按教师编号查看教师基本信息。"},
+			{Name: "list_jcourse_announcements", Description: "查看选课社区发布的公告。"},
 		},
 	}
 }
