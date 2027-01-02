@@ -7,7 +7,17 @@ umask 077
 
 work=$(mktemp -d "$RUNNER_TEMP/apple.XXXXXXXX")
 keychain="$work/signing.keychain-db"
+orig_keychains=()
+while IFS= read -r kc; do
+  kc=${kc#*\"}
+  kc=${kc%\"*}
+  [[ -n "$kc" ]] && orig_keychains+=("$kc")
+done < <(security list-keychains -d user)
+
 cleanup() {
+  if (( ${#orig_keychains[@]} > 0 )); then
+    security list-keychains -d user -s "${orig_keychains[@]}" >/dev/null 2>&1 || true
+  fi
   security delete-keychain "$keychain" >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -24,8 +34,19 @@ password=$(openssl rand -hex 32)
 security create-keychain -p "$password" "$keychain"
 security set-keychain-settings -lut 3600 "$keychain"
 security unlock-keychain -p "$password" "$keychain"
-security import "$work/signing.p12" -k "$keychain" -P "$cert_password" -x -T /usr/bin/codesign >/dev/null
-security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+if (( ${#orig_keychains[@]} > 0 )); then
+  security list-keychains -d user -s "$keychain" "${orig_keychains[@]}"
+else
+  security list-keychains -d user -s "$keychain"
+fi
+echo "Importing signing certificate into temporary keychain..."
+security import "$work/signing.p12" -k "$keychain" -P "$cert_password" -f pkcs12 -A -T /usr/bin/codesign -T /usr/bin/security
+echo "Configuring keychain partition list..."
+if ! security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null; then
+  echo "::error::Failed to set key partition list. Checking identities in temporary keychain..." >&2
+  security find-identity -p codesigning "$keychain" >&2 || true
+  exit 1
+fi
 rm "$work/signing.p12"
 unset cert_password password
 identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: /{print $2}')
@@ -47,9 +68,11 @@ for arch in arm64 amd64; do
   if [[ "$arch" == amd64 ]]; then cpu=x86_64; fi
   lipo "$app/Contents/MacOS/sjtu-mcp" -verify_arch "$cpu"
   [[ "$(plutil -extract SJTUReleaseVersion raw -o - "$app/Contents/Info.plist")" == "$VERSION" ]]
+  echo "Signing $target ($app)..."
   codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp "$app"
   codesign --verify --strict --verbose=2 "$app"
   ditto -c -k --keepParent "$app" "$work/$target.zip"
+  echo "Submitting $target to Apple Notary service..."
   set +e
   xcrun notarytool submit "$work/$target.zip" --key "$work/notary.p8" \
     --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" \
@@ -77,6 +100,7 @@ for arch in arm64 amd64; do
     echo "::error::Notarization failed for $target (rc=$notary_rc, status=${sub_status:-unknown}, id=${sub_id:-none})."
     exit 1
   fi
+  echo "Stapling notarization ticket to $target..."
   stapled=0
   for attempt in 1 2 3 4 5 6; do
     if xcrun stapler staple -v "$app"; then
@@ -95,6 +119,7 @@ for arch in arm64 amd64; do
   fi
 
   # Verify the final tar round-trip, including the ticket, before any upload.
+  echo "Verifying round-tripped $target archive..."
   dest="$RUNNER_TEMP/notarized/$target.tar.gz"
   node --input-type=module - "$stage" "$dest" <<'NODE'
 import { archiveMacBundle } from "./scripts/mygo-updates.mjs";
