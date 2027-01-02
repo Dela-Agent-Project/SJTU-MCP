@@ -132,6 +132,7 @@
 - **点评**：依据[点评查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/review_query.go)和 [Dela Wiki 实测](https://github.com/Chang-Yo/Dela/wiki/Course-Community)。单课、全站、本人关注三个范围各走指定的只读接口。全站查询由服务端排除已忽略课程。单课点评可先查看有评价的学期和各星级数量。校验点评与课程编号，列表正文限 4,000 字，单条限 12,000 字，不返回作者编号、本人投票或管理备注。
 - **个人清单**：依照 [jCourse 官方技能](https://github.com/SJTU-jCourse/jcourse-skill/blob/main/skills/jcourse/references/api_zh_CN.md)和[选课记录查询实现](https://github.com/SJTU-jCourse/next/blob/main/backend/internal/application/course_enrollment_query.go)，显式选择 `enrolled`、`followed` 或 `ignored`。选课记录由社区一次返回，在内存中按本人的选课学期筛选后分页。关注、忽略列表分别由服务端分页。只读本人的指定清单，省略记录编号和时间，不发起教务同步。
 - **本人点评与积分**：`list_my_jcourse_reviews` 与 `get_my_jcourse_points` 在同一凭据快照内解析当前账号的 `uid` 后访问 `user/{uid}/...`，不接受也不返回账号编号、用户名或邮箱。
+- **教师详情与社区公告**：`get_jcourse_teacher` 读取 `teacher/{id}` 并核对返回的教师编号与非空姓名；`list_jcourse_announcements` 读取 `announcement/`，兼容数组与分页对象 `results` 两种格式，在 `content` 为空时回退到 `message`，并清洗控制字符与限制正文长度。
 
 ---
 

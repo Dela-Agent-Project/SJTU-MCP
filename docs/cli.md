@@ -149,6 +149,8 @@ sjtu-mcp jcourse filters --scope reviews --course 123  # 查有点评的学期�
 sjtu-mcp jcourse reviews --course 123 --rating 4 --order-by like_count
 sjtu-mcp jcourse feed --query 小组项目 --order-by created_at
 sjtu-mcp jcourse review --id 456       # 用点评编号阅读较长的正文
+sjtu-mcp jcourse teacher --teacher 17  # 查看教师姓名、院系和职称
+sjtu-mcp jcourse announcements         # 查看选课社区公告
 sjtu-mcp shuiyuan search --query 图书馆 # 水源社区搜索
 sjtu-mcp shuiyuan tags --query 经验
 sjtu-mcp shuiyuan topics --tag 经验分享

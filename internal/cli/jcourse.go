@@ -45,6 +45,10 @@ var jcourseCommand = serviceCommand{
     按列表中的点评编号阅读单条长评，最多 12000 字
   jcourse teachers [--query <值>] [--department <值>] [--title 职称] [--page <值>] [--limit <值>]
     搜索教师
+  jcourse teacher --teacher 教师编号
+    查看教师基本信息
+  jcourse announcements
+    查看选课社区公告
   --json  输出结构化数据`,
 	run: bindCommand((*services.Client).JCourse, runJCourse),
 }
@@ -265,6 +269,30 @@ func runJCourse(ctx context.Context, client *jcourse.Client, action string, rest
 		data, text, err := client.SearchJCourseTeachers(ctx, jcourse.JCourseTeachersQuery{
 			Query: pf.values["query"], Department: pf.values["department"], Title: pf.values["title"], Page: page, Limit: limit,
 		})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "teacher":
+		pf, err := parseQueryFlags(rest, "teacher")
+		if err != nil {
+			return err
+		}
+		teacher, err := parsePosInt(pf.values["teacher"])
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetJCourseTeacher(ctx, jcourse.JCourseTeacherQuery{Teacher: teacher})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "announcements":
+		pf, err := parseQueryFlags(rest)
+		if err != nil {
+			return err
+		}
+		data, text, err := client.ListJCourseAnnouncements(ctx)
 		if err != nil {
 			return err
 		}

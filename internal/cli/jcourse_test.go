@@ -38,6 +38,11 @@ func TestJCourseRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"jcourse", "courses", "--categories", "core,,other"},
 		{"jcourse", "courses", "--order-by", "rating_avg"},
 		{"jcourse", "teachers", "--title", "--json"},
+		{"jcourse", "teacher"},
+		{"jcourse", "teacher", "--teacher", "0"},
+		{"jcourse", "teacher", "--teacher", "17", "--extra", "x"},
+		{"jcourse", "announcements", "extra"},
+		{"jcourse", "announcements", "--page", "1"},
 	})
 }
 
@@ -46,5 +51,16 @@ func TestJCourseCombinedFiltersReachLogin(t *testing.T) {
 	code, out, errOut := runTestCLI(t, svc, "jcourse", "courses", "--query", "abc", "--teacher", "23", "--credit", "2.5", "--categories", "CORE,ELECTIVE", "--years", "2025,2026", "--has-review", "false", "--ascend")
 	if code != 1 || !strings.Contains(out+errOut, "login jcourse") {
 		t.Fatal(code, out, errOut)
+	}
+	for _, args := range [][]string{
+		{"jcourse", "teacher", "--teacher", "17"},
+		{"jcourse", "teacher", "--teacher", "17", "--json"},
+		{"jcourse", "announcements"},
+		{"jcourse", "announcements", "--json"},
+	} {
+		code, out, errOut = runTestCLI(t, svc, args...)
+		if code != 1 || !strings.Contains(out+errOut, "login jcourse") {
+			t.Fatal(args, code, out, errOut)
+		}
 	}
 }

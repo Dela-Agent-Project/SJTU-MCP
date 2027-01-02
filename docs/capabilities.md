@@ -137,6 +137,8 @@
 
 `list_my_jcourse_reviews` 查本人发布的历史点评，可按关键词、学期、星级筛选和排序。`get_my_jcourse_points` 查当前积分余额与变动记录。两项查询都使用当前登录账号，不返回账号编号、用户名和邮箱字段。
 
+`get_jcourse_teacher` 按教师编号查看姓名、院系和职称。`list_jcourse_announcements` 查看选课社区公告，公告正文仅作参考。
+
 </details>
 
 <details>
