@@ -7,16 +7,43 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
+	"strings"
+
+	"golang.org/x/mod/semver"
 )
 
 const (
 	AppName     = "sjtu-mcp" // Command and protocol identifier.
 	DisplayName = "SJTU-MCP"
+	devVersion  = "1.0.0-dev"
 )
 
-// Version can be overridden at build time with -ldflags.
-var Version = "1.3.4"
+// Version is set at build time with -ldflags, or derived from Go module build info.
+var Version string
+
+func init() {
+	if Version == "" {
+		var mainVersion string
+		if info, ok := debug.ReadBuildInfo(); ok {
+			mainVersion = info.Main.Version
+		}
+		Version = resolveVersion(mainVersion)
+	}
+}
+
+func resolveVersion(mainVersion string) string {
+	base, _, _ := strings.Cut(strings.TrimSpace(mainVersion), "+")
+	if base == "" || base == "(devel)" {
+		return devVersion
+	}
+	v := "v" + strings.TrimPrefix(base, "v")
+	if !semver.IsValid(v) {
+		return devVersion
+	}
+	return strings.TrimPrefix(v, "v")
+}
 
 // Service identifies a campus account service managed by sjtu-mcp.
 type Service string

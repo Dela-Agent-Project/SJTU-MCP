@@ -116,3 +116,45 @@ func TestLocalInstallRefusesUnmanagedTarget(t *testing.T) {
 		t.Fatalf("unsafe fallback for an occupied path: %q, %q", got, store.InstallWarning)
 	}
 }
+
+func TestResolveVersion(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"", "1.0.0-dev"},
+		{"(devel)", "1.0.0-dev"},
+		{"invalid", "1.0.0-dev"},
+		{"v1.3.5", "1.3.5"},
+		{"1.3.5-beta.1", "1.3.5-beta.1"},
+		{"v1.3.5-0.20270102081348-a97487cb037f+dirty", "1.3.5-0.20270102081348-a97487cb037f"},
+	} {
+		if got := resolveVersion(tc.in); got != tc.want {
+			t.Fatalf("resolveVersion(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestMatchingExecutable(t *testing.T) {
+	dir := t.TempDir()
+	local := filepath.Join(dir, "local")
+	brew := filepath.Join(dir, "brew")
+	stale := filepath.Join(dir, "stale")
+	sameLenDiff := filepath.Join(dir, "diff")
+	for file, body := range map[string]string{
+		local:       "release-binary-v1.3.5",
+		brew:        "release-binary-v1.3.5",
+		stale:       "old-binary",
+		sameLenDiff: "release-binary-v1.3.4",
+	} {
+		if err := os.WriteFile(file, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !matchingExecutable(local, local) || !matchingExecutable(brew, local) {
+		t.Fatal("expected identical executables to match without conflict")
+	}
+	if matchingExecutable(stale, local) || matchingExecutable(sameLenDiff, local) ||
+		matchingExecutable(dir, local) || matchingExecutable(filepath.Join(dir, "missing"), local) {
+		t.Fatal("unexpected match for outdated, different, directory, or missing path")
+	}
+}
