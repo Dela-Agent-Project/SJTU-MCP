@@ -113,6 +113,14 @@
 
 [仅通过链接访问的文件](https://community.instructure.com/en/instructure/kb/articles/662851-how-do-i-restrict-files-and-folders)可能在目录中隐藏。[Canvas 分别判断目录可见性和下载权限](https://github.com/instructure/canvas-lms/blob/1c9f0bb8013ed69c4f2efe11fd483025469b7e6c/lib/api/v1/attachment.rb#L83-L94)。下载时传入 `assignment`，服务端用同一次登录重新查询该课程的作业，确认说明可读且 `linkedFiles` 仍包含目标编号后，才会查询文件信息。只有通过这项核对才能下载目录隐藏的文件。文件本身锁定、权限字段缺失或下载地址无效时均拒绝保存。
 
+### 待办、课程汇总成绩、录播机位与批量导出
+
+- `list_canvas_todo` 跟随 `users/self/todo` 分页，清洗课程与作业字段并将截止时间转为上海时间。
+- `get_canvas_course_grades` 读取 `courses/{course}/enrollments?user_id=self&type[]=StudentEnrollment`，仅解码 `current_score`、`final_score`、`current_grade` 和 `final_grade`，绝不读取 `unposted_*`。
+- `list_canvas_video_views` 在 `withRecording` 校验归属后调用 `v1/course_vod_urls_new`，严格校验 `live.sjtu.edu.cn` / `videos.sjtu.edu.cn` 的 HTTPS `.mp4` 链接与正数机位号，只输出机位号与时长，绝不返回签名 URL。
+- `export_canvas_subtitles` 复用 `videoTranscript`，单次 `WithCredential` 校验录播归属并去重（1 至 50 场），无字幕场次跳过，跨课编号记入失败，遇取消、限流或鉴权错误中止，需 `confirmSave=true`。
+- `download_canvas_course` 复用 `canvasDocumentStream` 与 `account.SaveStream`（单文件上限 1 GiB），以 `filepath.EvalSymlinks` 与 `filepath.Rel` 校验目录不越界，拒绝 `.`/`..` 目录段；有 `updated_at` 时按账号与更新时间哈希生成确定性版本名并跳过同大小已有文件；危险扩展名经 `account.SafeAttachmentBase` 追加 `.download`。
+
 ### 跨课程近期公告
 
 参考 [sjtu-agent](https://github.com/kuan-er/sjtu-agent) 的通知汇总场景和 [Announcements](https://developerdocs.instructure.com/services/canvas/resources/announcements)。与作业清单共用当前学生课程列表。按上海自然日计算时间范围，每组至多 20 门，指定课程编号、起止时间和 `active_only=true`。遇到无权限或课程不存在时，仅对该组逐门重查。校验公告所属课程、发布时间，按课程和编号去重后统一排序、分页。返回标题和链接，不输出正文、作者和附件。

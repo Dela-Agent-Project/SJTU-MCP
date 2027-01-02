@@ -84,6 +84,19 @@ func TestCanvasRejectsInvalidFlagsWithoutLeakingSecrets(t *testing.T) {
 		{"canvas", "grades", "--course", "2", "--student", "secret-marker"},
 		{"canvas", "grades", "--course", "2", "--limit", "51"},
 		{"canvas", "assignments", "--course", "1e2"},
+		{"canvas", "todo", "--course", "1"},
+		{"canvas", "course-grades"},
+		{"canvas", "course-grades", "--course", "0"},
+		{"canvas", "course-grades", "--course", "1", "--student", "secret-marker"},
+		{"canvas", "video-views", "--course", "1"},
+		{"canvas", "video-views", "--recording", "2"},
+		{"canvas", "video-views", "--course", "1", "--recording", "0"},
+		{"canvas", "export-subtitles", "--course", "1"},
+		{"canvas", "export-subtitles", "--course", "1", "--recordings", "0", "--confirm-save"},
+		{"canvas", "export-subtitles", "--course", "1", "--recordings", "1,abc", "--confirm-save"},
+		{"canvas", "download-course"},
+		{"canvas", "download-course", "--course", "0", "--confirm-save"},
+		{"canvas", "download-course", "--course", "1", "--confirm-save", "--path", "secret-marker"},
 	})
 }
 

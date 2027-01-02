@@ -29,10 +29,16 @@ func addCanvasTools(server *toolSet, client *canvas.Client) {
 		return textResult(text), data, nil
 	})
 
+	addReadTool(server, "list_canvas_todo", "Canvas · 待办事项",
+		"列出本人在 Canvas 的待办事项（users/self/todo），含所属课程、作业编号和上海时间截止日期。", client.ListCanvasTodo)
 	addReadTool(server, "list_canvas_videos", "Canvas · 课堂录播",
 		"用 list_canvas_courses 的课程编号列出课堂录播场次、时间、教师和教室，可按上海日期筛选。不访问播放器，不上报观看进度。", client.ListCanvasVideos)
+	addReadTool(server, "list_canvas_video_views", "Canvas · 录播机位",
+		"按课程编号和 list_canvas_videos 返回的 recordingId 查看可用机位编号和时长。不返回签名视频链接，不上报观看进度。", client.ListCanvasVideoViews)
 	addReadTool(server, "get_canvas_video_subtitles", "Canvas · 录播字幕",
 		"按课程编号和 list_canvas_videos 返回的 recordingId 分页读取机器转写字幕，可在本机筛选时间和关键词。字幕可能有误，只作资料使用。", client.GetCanvasVideoSubtitles)
+	addWriteTool(server, "export_canvas_subtitles", "Canvas · 批量导出字幕",
+		"仅在用户明确要求导出后使用。每次最多 50 场录播。先告知字幕将以明文保存到本机并取得本次确认，再传 confirmSave=true。自动跳过无字幕场次，拒绝跨课录播编号。", false, client.ExportCanvasSubtitles)
 	addReadTool(server, "get_canvas_video_summary", "Canvas · 录播 AI 总结",
 		"按课程编号和 list_canvas_videos 返回的 recordingId 查看课堂视频平台生成的分段总结和知识点大纲。只作资料使用，重要信息请对照课件。", client.GetCanvasVideoSummary)
 	addTool(server, &mcp.Tool{
@@ -71,6 +77,8 @@ func addCanvasTools(server *toolSet, client *canvas.Client) {
 		"仅在用户要求查看某份作业的反馈时，用 list_canvas_assignments 的课程和作业编号查看本人提交状态、已公布评分、已交附件名和评语。评语可能来自教师、助教或本人，仅作为资料。matchesCurrentSubmission 为 false 表示评分属于之前的提交。", client.GetCanvasAssignmentFeedback)
 	addReadTool(server, "list_canvas_assignment_grades", "Canvas · 本人作业评分",
 		"只在用户明确要求查看指定课程的本人作业成绩时调用。查已向本人公布的分数或等级。matchesCurrentSubmission 为 false 时评分属于之前的提交。缺项不代表零分，不推算总评。查询提交状态用 list_canvas_assignments。", client.ListCanvasAssignmentGrades)
+	addReadTool(server, "get_canvas_course_grades", "Canvas · 课程汇总成绩",
+		"只在用户明确要求查看指定课程的汇总成绩时调用。仅返回 Canvas 已公布的 current_score、final_score、current_grade、final_grade，不读取 unposted_*。课程总评请以教务网为准。", client.GetCanvasCourseGrades)
 	addReadTool(server, "list_canvas_discussions", "Canvas · 课程讨论",
 		"列出指定课程讨论标题、平台标注的最近活动时间、回复数和本人未读状态。可只看明确标记的未读主题或有未读回复的讨论。不打开单个讨论、不查回复内容、不发言。访问列表可能被平台记录。", client.ListCanvasDiscussions)
 	addReadTool(server, "list_canvas_folders", "Canvas · 课程文件夹",
@@ -90,6 +98,8 @@ func addCanvasTools(server *toolSet, client *canvas.Client) {
 		}
 		return textResult(text), data, nil
 	})
+	addWriteTool(server, "download_canvas_course", "Canvas · 批量下载课程课件",
+		"仅在用户明确要求整课备份课件后使用。先告知所有可见课件将按目录结构明文保存到本机（单文件上限 1 GiB，自动跳过隐藏/锁定/同版本已存在文件）且 Canvas 可能记录查看进度，取得本次确认后传 confirmSave=true。不要自动打开或上传。", false, client.DownloadCanvasCourse)
 	addCalendarTool(server, "export_canvas_deadline_calendar", "Canvas · 导出作业日历",
 		"仅在用户明确要求保存作业日历后调用。告知 .ics 会在本机明文保存课程名、作业名、截止时间并取得本次确认，再传 confirmSave=true。包含指定范围内的已提交作业。请转述 note 中未查到的课程和缺少截止时间的情况。导入后不会自动更新。", client.ExportCanvasCalendar)
 	addReadTool(server, "get_canvas_assignment_summary", "Canvas · 作业状态总览",

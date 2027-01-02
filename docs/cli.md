@@ -109,15 +109,19 @@ sjtu-mcp exams --semester 2026-2027-1    # 先核对已公布的考试，支持 
 sjtu-mcp exams --graduate --semester 2026-2027-1  # 研究生本人考试
 sjtu-mcp exams --semester 2026-2027-1 --export-ics  # 含明确起止时间的考试
 sjtu-mcp canvas courses               # Canvas 课程列表
+sjtu-mcp canvas todo                  # 本人 Canvas 待办事项
 sjtu-mcp canvas syllabus --course 123 # 查看对应课程的大纲和原页链接
 sjtu-mcp canvas groups --course 123   # 分组权重和舍弃规则，不推算总评
 sjtu-mcp canvas assignments --course 123   # 作业编号、要求摘要和提交状态
 sjtu-mcp canvas assignment --course 123 --assignment 456 --json  # 查看要求、评分标准和 linkedFiles
 sjtu-mcp canvas download --course 123 --assignment 456 --file 789 --confirm-save  # 确认后保存该作业链接的文件
 sjtu-mcp canvas grades --course 123 --query 期中  # 仅查本人已公布作业评分
+sjtu-mcp canvas course-grades --course 123  # 仅查已公布的课程汇总成绩
 sjtu-mcp canvas feedback --course 123 --assignment 456  # 本人提交和评语
 sjtu-mcp canvas videos --course 123   # 查录播编号
+sjtu-mcp canvas video-views --course 123 --recording 789  # 查可用机位与时长，不返回视频链接
 sjtu-mcp canvas subtitles --course 123 --recording 789 --query 线性变换
+sjtu-mcp canvas export-subtitles --course 123 --recordings 789,790 --confirm-save  # 批量导出字幕
 sjtu-mcp canvas video-summary --course 123 --recording 789
 sjtu-mcp canvas summary               # 按状态统计，不列出作业名和分数。可加 --course 123
 sjtu-mcp canvas deadlines --days 7    # 从上海今天起查 7 天内到期的作业
@@ -130,6 +134,7 @@ sjtu-mcp canvas announcements --course 123 --query 考试
 sjtu-mcp canvas folders --course 123 --query 复习
 sjtu-mcp canvas files --course 123 --folder 456  # 文件夹编号来自 folders
 sjtu-mcp canvas download --course 123 --file 789 --confirm-save  # 用 files 列出的编号，确认保存和进度影响
+sjtu-mcp canvas download-course --course 123 --confirm-save  # 确认后按目录批量下载可见课件
 sjtu-mcp canvas modules --course 123  # 用 courses 返回的课程编号查看章节
 sjtu-mcp canvas items --course 123 --module 456  # 章节编号来自 modules
 sjtu-mcp canvas events --course 123 --days 14  # 课程日历事件，不含作业
