@@ -57,6 +57,31 @@ func (m videoMillis) span() CanvasVideoSpan {
 	return CanvasVideoSpan{StartSec: start, EndSec: end, TimeLabel: videoTimestamp(start) + "-" + videoTimestamp(end)}
 }
 
+type transcriptCue struct {
+	videoMillis
+	Text string `json:"res"`
+}
+
+func (c *Client) transcript(ctx context.Context, jwt string, id int) ([]transcriptCue, error) {
+	var transcript struct {
+		After  []transcriptCue `json:"afterAssemblyList"`
+		Before []transcriptCue `json:"beforeAssemblyList"`
+	}
+	endpoint := fmt.Sprintf("v1/course/ai/translate/%d", id)
+	if err := c.videoGet(ctx, jwt, endpoint, url.Values{"useOriginal": {"false"}}, &transcript); err != nil {
+		return nil, err
+	}
+	cues := transcript.After
+	if len(cues) == 0 {
+		cues = transcript.Before
+	}
+	for _, seg := range cues {
+		if seg.Start < 0 || seg.End < seg.Start {
+			return nil, core.NewFailure(core.ErrResponse)
+		}
+	}
+	return cues, nil
+}
 func (c *Client) GetCanvasVideoSubtitles(ctx context.Context, q CanvasVideoSubtitlesQuery) (*CanvasVideoSubtitles, string, error) {
 	page, needle, err := shared.PageFilter(q.Query, q.Page)
 	limit, limitErr := shared.ValidateLimit(q.Limit, 40, 100)
@@ -64,30 +89,15 @@ func (c *Client) GetCanvasVideoSubtitles(ctx context.Context, q CanvasVideoSubti
 		return nil, "", core.NewFailure(core.ErrUsage)
 	}
 	out, err := withRecording(ctx, c, q.CanvasVideoQuery, func(jwt string) (*CanvasVideoSubtitles, error) {
-		type cue struct {
-			videoMillis
-			Text string `json:"res"`
-		}
-		var transcript struct {
-			After  []cue `json:"afterAssemblyList"`
-			Before []cue `json:"beforeAssemblyList"`
-		}
-		endpoint := fmt.Sprintf("v1/course/ai/translate/%d", q.Recording)
-		if err := c.videoGet(ctx, jwt, endpoint, url.Values{"useOriginal": {"false"}}, &transcript); err != nil {
-			return nil, err
-		}
-		cues := transcript.After
-		if len(cues) == 0 {
-			cues = transcript.Before
+		cues, e := c.transcript(ctx, jwt, q.Recording)
+		if e != nil {
+			return nil, e
 		}
 		result := &CanvasVideoSubtitles{CourseID: q.Course, RecordingID: q.Recording, Page: page, Items: []CanvasSubtitleSegment{}, Note: "字幕由课堂视频平台机器转写，专业术语与同音字请结合课件核对。"}
 		if len(cues) == 0 {
 			result.Note = "该场录播暂无可用的机器转写字幕。"
 		}
 		for _, seg := range cues {
-			if seg.Start < 0 || seg.End < seg.Start {
-				return nil, core.NewFailure(core.ErrResponse)
-			}
 			if q.StartSec != nil && seg.End/1000 < *q.StartSec || q.EndSec != nil && seg.Start/1000 > *q.EndSec {
 				continue
 			}
