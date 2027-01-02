@@ -25,6 +25,8 @@ for (const [target, platform] of Object.entries(platforms)) {
   const file = resolve("dist", `sjtu-mcp-v${version}-${target}`);
   if (platform === "win32-x64") {
     copyFileSync(file + ".exe", join(dir, "sjtu-mcp.exe"));
+  } else if (target.startsWith("darwin-")) {
+    execFileSync("tar", ["-xzf", file + ".tar.gz", "-C", dir, "SJTU-MCP.app"]);
   } else {
     execFileSync("tar", ["-xzf", file + ".tar.gz", "-C", dir, "sjtu-mcp"]);
     chmodSync(join(dir, "sjtu-mcp"), 0o755);
