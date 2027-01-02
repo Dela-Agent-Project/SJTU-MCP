@@ -135,7 +135,7 @@ func SanitizeAttachmentName(raw, fallback string) string {
 	return name
 }
 
-func LocalAttachmentFilename(filename string) string {
+func SafeAttachmentBase(filename string) string {
 	runes := []rune(filename)
 	if len(runes) > 70 {
 		runes = runes[len(runes)-70:]
@@ -149,7 +149,11 @@ func LocalAttachmentFilename(filename string) string {
 	if dangerousExtRe.MatchString(safe) {
 		suffix = ".download"
 	}
+	return safe + suffix
+}
+
+func LocalAttachmentFilename(filename string) string {
 	idBytes := make([]byte, 4)
 	_, _ = rand.Read(idBytes)
-	return hex.EncodeToString(idBytes) + "-" + safe + suffix
+	return hex.EncodeToString(idBytes) + "-" + SafeAttachmentBase(filename)
 }
