@@ -58,6 +58,10 @@ var canvasCommand = serviceCommand{
     查当前学生身份有效的课程最近发布的公告标题。默认含今天的 7 个上海自然日，可选 1 至 30 天
   canvas discussions --course 编号 [--unread] [--query 标题关键词] [--page 页码] [--limit 条数]
     查看讨论列表，加 --unread 只列未读主题或有未读回复的讨论。不打开单个主题
+  canvas discussion --course 编号 --topic 主题编号 [--page 页码] [--limit 条数]
+    分页读取单个讨论主题的正文和嵌套回复
+  canvas messages [--scope inbox|unread|sent|archived] [--conversation 会话编号] [--page 页码]
+    查看站内信列表或单条会话，保留未读状态。指定会话编号时不可与非默认 --scope 或 --page 同用
   canvas folders --course 编号 [--folder 父目录编号] [--query 路径关键词] [--page 页码] [--limit 条数]
     浏览指定课程的文件夹，指定父目录时只列直接子目录
   canvas files --course 编号 [--folder 目录编号] [--query 文件名] [--page 页码] [--limit 条数]
@@ -272,6 +276,56 @@ func runCanvas(ctx context.Context, client *canvas.Client, action string, rest [
 		} else {
 			data, text, err = client.GetCanvasVideoSummary(ctx, q)
 		}
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "discussion":
+		pf, err := parseStrictFlags(rest, map[string]bool{"course": true, "topic": true, "page": true, "limit": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		course, err := parsePosInt(pf.values["course"])
+		if err != nil {
+			return err
+		}
+		topic, err := parsePosInt(pf.values["topic"])
+		if err != nil {
+			return err
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		limit, err := intFlag(pf.values, "limit")
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetCanvasDiscussion(ctx, canvas.CanvasDiscussionQuery{Course: course, Topic: topic, Page: page, Limit: limit})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
+	case "messages":
+		pf, err := parseStrictFlags(rest, map[string]bool{"scope": true, "conversation": true, "page": true}, map[string]bool{"json": true})
+		if err != nil || len(pf.positionals) > 0 {
+			return core.NewFailure(core.ErrUsage)
+		}
+		if raw, ok := pf.values["scope"]; ok && raw == "" {
+			return core.NewFailure(core.ErrUsage)
+		}
+		var conversation int
+		if raw, ok := pf.values["conversation"]; ok {
+			conversation, err = parsePosInt(raw)
+			if err != nil {
+				return err
+			}
+		}
+		page, err := intFlag(pf.values, "page")
+		if err != nil {
+			return err
+		}
+		data, text, err := client.GetCanvasConversations(ctx, canvas.CanvasConversationsQuery{Scope: pf.values["scope"], Conversation: conversation, Page: page})
 		if err != nil {
 			return err
 		}

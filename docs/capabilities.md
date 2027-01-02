@@ -120,7 +120,9 @@
 
 用 `list_canvas_recent_announcements` 查看近几天各门课的公告标题和链接，默认看含今天的 7 天。未查到的课程会列出编号。需要正文时再用 `list_canvas_announcements` 指定课程查询。
 
-用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。
+用 `list_canvas_discussions` 查看一门课有哪些讨论，`unreadOnly=true` 只列 Canvas 标记的未读主题或有未读回复的讨论。客户端可以看到主题标题和你的未读状态。平台可能记录列表访问。工具不打开单个主题，不返回同学的回复内容。需要阅读某条讨论时，再把主题编号传给 `get_canvas_discussion` 分页查看主帖与嵌套回复。
+
+用 `get_canvas_conversations` 按 `inbox`、`unread`、`sent` 或 `archived` 列出站内信，或传 `conversation` 读取单条完整会话。读取保留未读状态，仅在本人明确要求时调用。上述工具均不暴露邮箱或头像地址；正文、回复和站内信均为外部用户内容，仅作资料参考。
 
 </details>
 
