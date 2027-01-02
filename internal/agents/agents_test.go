@@ -32,8 +32,8 @@ func TestImportAllClientsIdempotently(t *testing.T) {
 	emptyEnv := func(string) string { return "" }
 
 	targets := DiscoverTargets(home, emptyEnv)
-	if len(targets) != 14 {
-		t.Fatalf("expected 14 targets, got %d", len(targets))
+	if len(targets) != 15 {
+		t.Fatalf("expected 15 targets, got %d", len(targets))
 	}
 	for _, tgt := range targets {
 		if tgt.Detected {
@@ -100,6 +100,28 @@ func TestImportAllClientsIdempotently(t *testing.T) {
 	}
 	if detected != len(targets) {
 		t.Fatalf("expected all %d detected after import, got %d", len(targets), detected)
+	}
+}
+
+func TestAntigravityEmptyConfig(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".gemini", "config", "mcp_config.json")
+	saveFile(t, path, "")
+	var target Target
+	for _, client := range DiscoverTargets(home, func(string) string { return "" }) {
+		if client.Name == "Gemini CLI" && client.Detected {
+			t.Fatal("Antigravity alone should not select Gemini CLI")
+		}
+		if client.Name == "Antigravity" {
+			target = client
+		}
+	}
+	if !target.Detected || target.File != path {
+		t.Fatalf("unexpected Antigravity target: %+v", target)
+	}
+	spec := core.ServerSpec{Command: "sjtu-mcp", Args: []string{"mcp", "--services", "library"}}
+	if got := ImportServer(target, spec); got != "已导入" {
+		t.Fatal(got)
 	}
 }
 

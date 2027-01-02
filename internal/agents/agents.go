@@ -94,6 +94,11 @@ func DiscoverTargets(home string, env func(string) string) []Target {
 		appData = dir(env("XDG_CONFIG_HOME"), ".config")
 	}
 
+	geminiDir := filepath.Join(home, ".gemini")
+	antigravityDir := filepath.Join(geminiDir, "config")
+	hasAntigravity := pathExists(antigravityDir) || pathExists(filepath.Join(geminiDir, "antigravity")) ||
+		pathExists(filepath.Join(geminiDir, "antigravity-ide"))
+
 	raw := []Target{
 		{Name: "Codex", File: filepath.Join(dir(env("CODEX_HOME"), ".codex"), "config.toml")},
 		{Name: "Claude Code", File: claudeFile},
@@ -115,13 +120,22 @@ func DiscoverTargets(home string, env func(string) string) []Target {
 		Target{Name: "Trae CN", File: filepath.Join(appData, "Trae CN", "User", "mcp.json")},
 		Target{Name: "Trae", File: filepath.Join(appData, "Trae", "User", "mcp.json")},
 		Target{Name: "OpenCode", File: openFile},
-		Target{Name: "Gemini CLI", File: filepath.Join(home, ".gemini", "settings.json")},
+		Target{Name: "Gemini CLI", File: filepath.Join(geminiDir, "settings.json")},
+		Target{Name: "Antigravity", File: filepath.Join(antigravityDir, "mcp_config.json")},
 		Target{Name: "Cursor", File: filepath.Join(home, ".cursor", "mcp.json")},
 		Target{Name: "GitHub Copilot CLI", File: filepath.Join(dir(env("COPILOT_HOME"), ".copilot"), "mcp-config.json")},
 	)
 
 	for i := range raw {
 		t := &raw[i]
+		if t.Name == "Antigravity" {
+			t.Detected = hasAntigravity
+			continue
+		}
+		if t.Name == "Gemini CLI" && hasAntigravity {
+			t.Detected = pathExists(t.File)
+			continue
+		}
 		dirCheck := filepath.Dir(t.File)
 		if t.Name == "Claude Code" {
 			dirCheck = claudeDir
@@ -498,7 +512,8 @@ func editConfig(target Target, original *string, spec core.ServerSpec) (string, 
 	if isTOML {
 		text = ""
 	}
-	if original != nil {
+	// Antigravity creates an empty file before the first server is added.
+	if original != nil && (target.Name != "Antigravity" || strings.TrimSpace(*original) != "") {
 		text = *original
 	}
 

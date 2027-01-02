@@ -75,7 +75,9 @@ npx -y sjtu-mcp@latest mcp          # 供 Agent 启动 MCP 服务
 
 ### 支持的 Agent 与按需配置
 
-支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、Trae CN、Trae、OpenCode、Gemini CLI、Cursor 和 GitHub Copilot CLI。手动接入其他客户端可运行 `sjtu-mcp config` 获取 JSON 配置。
+支持 Codex、Claude Code、MiniMax Code、Dela、DeepSeek Harness、ZCode、WorkBuddy、Qoder（含 Qoder CN）、Trae CN、Trae、OpenCode、Gemini CLI、Antigravity、Cursor 和 GitHub Copilot CLI。手动接入其他客户端可运行 `sjtu-mcp config` 获取 JSON 配置。
+
+[Antigravity](https://antigravity.google/docs/mcp/) 桌面端、IDE 和 CLI 共用 `~/.gemini/config/mcp_config.json`。在「接入 Agent」中勾选 Antigravity 并写入配置即可。已安装 Antigravity CLI 时，可运行 `agy mcp list` 确认 `sjtu` 已启用。
 
 ```sh
 sjtu-mcp tools                                # 查看服务标识与工具数量

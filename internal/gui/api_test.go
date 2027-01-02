@@ -661,7 +661,7 @@ func runLiveWebViewSmoke() error {
 						agentIconsOK, _ = m["agentIconsOK"].(bool)
 						snippetHasMCP, _ = m["snippetHasMcp"].(bool)
 					}
-					if version != "" && serviceCards == len(core.ServiceIDs) && agentRows >= 14 && agentIconsOK {
+					if version != "" && serviceCards == len(core.ServiceIDs) && agentRows >= 15 && agentIconsOK {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
@@ -1016,7 +1016,7 @@ func runLiveWebViewSmoke() error {
 	if len(errs) > 0 {
 		return fmt.Errorf("JS console errors: %v", errs)
 	}
-	if !strings.Contains(version, core.Version) || serviceCards != len(core.ServiceIDs) || agentRows < 14 || !snippetHasMCP {
+	if !strings.Contains(version, core.Version) || serviceCards != len(core.ServiceIDs) || agentRows < 15 || !snippetHasMCP {
 		return fmt.Errorf("unexpected GUI hydration: version=%q serviceCards=%d agentRows=%d snippetHasMCP=%v",
 			version, serviceCards, agentRows, snippetHasMCP)
 	}

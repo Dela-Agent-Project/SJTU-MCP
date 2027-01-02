@@ -22,6 +22,7 @@ const AGENT_ICONS = {
   Trae: traeIcon,
   OpenCode: { src: "agents/opencode.svg", dark: "agents/opencode-dark.svg" },
   "Gemini CLI": { src: "agents/geminicli-color.svg" },
+  Antigravity: { src: "agents/antigravity-color.svg" },
   Cursor: { src: "agents/cursor.svg", tone: "mono" },
   "GitHub Copilot CLI": { src: "agents/githubcopilot.svg", tone: "mono" },
 };

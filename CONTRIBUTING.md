@@ -17,7 +17,7 @@ cmd/sjtu-mcp/       # 单二进制入口（自动区分 stdio MCP / 桌面 GUI /
 internal/
 ├── core/           # 本地安装、错误处理、凭据存储、教务网请求与 901 续期
 ├── services/       # 按服务标识分包，公开查询与账号服务分开提供依赖
-├── agents/         # 14 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
+├── agents/         # 15 款 AI 客户端自动探测与 JSON/JSONC/TOML/YAML 无损合并导入
 ├── mcpserver/      # 按服务注册 stdio 工具，使用官方 Go MCP SDK
 ├── webview/        # 教务网、第二课堂、交大问卷和传承交大的独立 jAccount 登录窗口与诊断
 ├── cli/            # 命令行参数解析、隐式密码输入与非交互子命令分发
