@@ -256,6 +256,7 @@
 | 类别与服务标识 | 能力 | MCP 工具 |
 | --- | --- | --- |
 | **图书馆** `library` | 查常规开放表、考试季与节假日通告、分馆在馆人数和统计时间 | `get_sjtu_library_hours`、`search_sjtu_library_notices`、`get_sjtu_library_counts` |
+| **借阅规则** `library` | 查询借阅资格、期限、续借和预约条款，如 `sjtu-mcp library borrowing --query 短期外借` | `get_sjtu_library_borrowing_rules` |
 | **电子数据库** `library` | 按中英文名、学科、资源和文献类型、语种组合查找。馆方标签完整匹配，其他词在名称中查找 | `search_sjtu_library_databases` |
 | **自习教室** `study` | 按教学楼或房间号筛选教室，查看标注座位数和上报人数。来源未注明统计时间，实际开放与空座请现场核对 | `list_sjtu_study_rooms` |
 

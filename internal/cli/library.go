@@ -14,6 +14,8 @@ var libraryCommand = serviceCommand{
 	name:    "library",
 	summary: "查馆藏、数据库、开放时间、通告和在馆人数（无需登录）",
 	help: `sjtu-mcp library  图书馆（无需登录）
+  library borrowing [--query 关键词]
+    查借阅、续借、预约等公开规则。在本机筛选完整条款。
   library hours
     各分馆常规开放时段。考试季、节假日或指定日期以最新通告为准
   library notices [--query 关键词] [--page 页码]
@@ -33,6 +35,16 @@ var libraryCommand = serviceCommand{
 func runLibrary(ctx context.Context, public shared.Public, action string, rest []string, out io.Writer) error {
 	client := &library.Client{Public: public}
 	switch action {
+	case "borrowing":
+		pf, err := parseQueryFlags(rest, "query")
+		if err != nil {
+			return err
+		}
+		data, text, err := client.LibraryBorrowing(ctx, library.BorrowingQuery{Query: pf.values["query"]})
+		if err != nil {
+			return err
+		}
+		return writeOut(out, pf.bools["json"], data, text)
 	case "hours", "counts":
 		pf, err := parseQueryFlags(rest)
 		if err != nil {

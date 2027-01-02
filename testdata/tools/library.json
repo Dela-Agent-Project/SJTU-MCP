@@ -108,6 +108,24 @@
       }
     },
     {
+      "name": "get_sjtu_library_borrowing_rules",
+      "title": "图书馆 · 借阅规则",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查看图书馆公布的借阅资格与权限、借还书、续借、预约和催还条款。可在本机筛选整节规则。只读公开规则，不读取本人借阅情况，不办理续借或预约。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "在本机按关键词筛选整节规则，如续借、预约、短期外借。留空查全部。",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "get_sjtu_library_counts",
       "title": "图书馆 · 在馆人数",
       "readOnly": true,
