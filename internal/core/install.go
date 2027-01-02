@@ -40,7 +40,7 @@ func (s *Store) InstallLocal() {
 			if runtime.GOOS == "windows" && strings.EqualFold(filepath.Ext(found), ".com") {
 				found = filepath.Join(filepath.Dir(found), AppName+".exe")
 			}
-			if !sameExecutable(found, s.localExecutable) {
+			if !matchingExecutable(found, s.localExecutable) {
 				s.InstallWarning = "终端中存在另一个 sjtu-mcp 命令，请检查 PATH 顺序。Agent 将使用本地安装路径。"
 			}
 		}
@@ -100,6 +100,29 @@ func sameExecutable(a, b string) bool {
 	}
 	y, err := os.Stat(b)
 	return err == nil && os.SameFile(x, y)
+}
+
+func matchingExecutable(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil || !x.Mode().IsRegular() {
+		return false
+	}
+	y, err := os.Stat(b)
+	if err != nil || !y.Mode().IsRegular() {
+		return false
+	}
+	if os.SameFile(x, y) {
+		return true
+	}
+	if x.Size() != y.Size() {
+		return false
+	}
+	da, err := executableDigest(a)
+	if err != nil {
+		return false
+	}
+	db, err := executableDigest(b)
+	return err == nil && da == db
 }
 
 func executableDigest(path string) (string, error) {

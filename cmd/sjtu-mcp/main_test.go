@@ -24,7 +24,7 @@ func buildTestBinary(t *testing.T) string {
 		name += ".exe"
 	}
 	out := filepath.Join(t.TempDir(), name)
-	args := []string{"build", "-o", out}
+	args := []string{"build", "-buildvcs=false", "-o", out}
 	if runtime.GOOS == "windows" {
 		args = append(args, "-ldflags=-H=windowsgui")
 	}

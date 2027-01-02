@@ -2,7 +2,7 @@ name: Check SJTU-MCP
 
 on:
   push:
-    branches: ['**'] # Tag pushes use release.yml and the result for the tagged commit.
+    branches: [main] # Tag pushes use release.yml and the result for the tagged commit.
   pull_request: # Exercise GitHub's proposed merge, including changes on the base branch.
   merge_group:
   workflow_dispatch: # Run the full suite for a standalone branch on demand.
@@ -11,16 +11,63 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  # Coalesce queued main pushes without interrupting an active main run; cancel outdated PR runs.
+  group: check-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.classify.outputs.tier }}
+      os: ${{ steps.classify.outputs.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Classify change scope
+        id: classify
+        shell: bash
+        run: |
+          set -euo pipefail
+          tier=full
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            mapfile -t files < <(git diff --name-only HEAD^1 HEAD)
+            if (( ${#files[@]} > 0 )); then
+              tier=docs
+              for f in "${files[@]}"; do
+                case "$f" in
+                  cmd/*|internal/core/*|internal/gui/*|internal/webview/*|internal/agents/*|locales/*|scripts/*|.github/*|mygo.json|go.mod|go.sum)
+                    tier=full
+                    break
+                    ;;
+                  *.md)
+                    ;;
+                  *)
+                    tier=service
+                    ;;
+                esac
+              done
+            fi
+          fi
+          if [[ "$tier" == "docs" ]]; then
+            os='["ubuntu-latest"]'
+          else
+            os='["ubuntu-latest","windows-latest","macos-latest"]'
+          fi
+          echo "Detected CI tier: $tier"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
   verify:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        # Branch pushes give fast feedback. PRs and main both test the complete matrix.
-        os: ${{ fromJSON(github.event_name == 'push' && github.ref != 'refs/heads/main' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        os: ${{ fromJSON(needs.changes.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -31,11 +78,12 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: (needs.changes.outputs.tier == 'service' && runner.os == 'Linux') || needs.changes.outputs.tier == 'full'
         with:
           node-version: 24
           package-manager-cache: false
       - name: Check formatting, modules and release scripts
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && needs.changes.outputs.tier != 'docs'
         shell: bash
         run: |
           unformatted=$(gofmt -l .)
@@ -52,23 +100,31 @@ jobs:
           node --check scripts/pack-npm.mjs
           node --check scripts/sjtu-mcp.cjs
           node --check scripts/mygo-updates.mjs
-          node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs scripts/release-catalog.test.mjs
+          node --check scripts/homebrew-formula.mjs
+          node --test scripts/r2-retention.test.mjs scripts/r2-upload.test.mjs scripts/release-catalog.test.mjs scripts/homebrew-formula.test.mjs
           for f in internal/gui/web/src/*.js internal/gui/web/src/*/*.js; do
             node --check "$f"
           done
 
+      - name: Check tool documentation catalog
+        if: needs.changes.outputs.tier == 'docs'
+        run: go test -count=1 -vet=all ./internal/cli -run '^TestReadmeMatchesToolCategories$'
+
       # TestBinaryCLIAndStdioMCP builds the CGO-free executable and runs it on each OS.
       - name: Vet, test and exercise the native binary
+        if: needs.changes.outputs.tier != 'docs'
         env:
-          SJTU_MCP_LIVE_WEBVIEW: ${{ runner.os == 'Windows' && '1' || '0' }}
+          SJTU_MCP_LIVE_WEBVIEW: ${{ runner.os == 'Windows' && needs.changes.outputs.tier == 'full' && '1' || '0' }}
         run: go test -count=1 -vet=all ./...
       - name: Exercise signed MyGo installation and rejection with a disposable key
+        if: needs.changes.outputs.tier == 'full'
         run: node scripts/test-updates.mjs
 
   # Only the Windows installer build is needed for the two installation tests.
   # A failure in an unrelated platform must not hide their results.
   build_installer:
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    needs: changes
+    if: needs.changes.outputs.tier == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
