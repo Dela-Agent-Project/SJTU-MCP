@@ -2,6 +2,110 @@
   "public": false,
   "tools": [
     {
+      "name": "get_jcourse_teacher",
+      "title": "选课社区 · 教师详情",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按选课社区教师编号读取教师信息。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "teacher": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "teacher"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_jcourse_announcements",
+      "title": "选课社区 · 社区公告",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查看选课社区的当前公告。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      }
+    },
+    {
+      "name": "write_jcourse",
+      "title": "选课社区 · 管理评价和记录",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": true,
+      "description": "发布、修改或删除点评，投票，修改关注状态，增删个人社区选课记录。不会改变教务选课。须本人本机确认，不得自动重试。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "set_notification、create_review、update_review、delete_review、vote、add_enrollment 或 delete_enrollment。",
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "course": {
+            "type": "integer"
+          },
+          "enrollment": {
+            "type": "integer"
+          },
+          "level": {
+            "description": "0 普通，1 关注，2 忽略。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "rating": {
+            "description": "星级 1–5。",
+            "type": "integer"
+          },
+          "review": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "string"
+          },
+          "semester": {
+            "type": "string"
+          },
+          "vote": {
+            "description": "1 赞同，0 取消，-1 反对。",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "list_my_jcourse_courses",
       "title": "选课社区 · 本人课程清单",
       "readOnly": true,

@@ -15,8 +15,12 @@ func Meta() shared.ServiceMeta {
 		Group:   "账号服务",
 		Name:    core.ServiceNames[core.ServiceJCourse],
 		Tags:    "课程评分 · 教师 · 点评 · 积分",
-		Summary: "查课程评价、本人历史点评及积分记录，API Key 加密保存在本机。",
+		Summary: "查课程、教师、点评和积分。发布评价、投票和修改个人记录须本人在本机确认。",
 		Tools: []shared.ToolMeta{
+			{Name: "get_jcourse_teacher", Description: "按选课社区教师编号读取教师信息。"},
+			{Name: "list_jcourse_announcements", Description: "查看选课社区的当前公告。"},
+			{Name: "write_jcourse", Description: "发布、修改或删除点评，投票，修改关注状态，增删个人社区选课记录。不会改变教务选课。须本人本机确认，不得自动重试。"},
+
 			{Name: "list_my_jcourse_courses", Description: "单独查看本人的社区选课记录、关注或忽略清单。"},
 			{Name: "list_my_jcourse_reviews", Description: "查本人发布的点评，可按关键词、学期和星级筛选。"},
 			{Name: "get_my_jcourse_points", Description: "查看选课社区积分余额和变动记录。"},

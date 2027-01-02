@@ -9,6 +9,10 @@ import (
 )
 
 func addJCourseTools(server *toolSet, client *jcourse.Client) {
+	addReadTool(server, "get_jcourse_teacher", "选课社区 · 教师详情", "按选课社区教师编号读取教师信息。", client.Teacher)
+	addReadTool(server, "list_jcourse_announcements", "选课社区 · 社区公告", "查看选课社区的当前公告。", client.Announcements)
+	addWriteTool(server, "write_jcourse", "选课社区 · 管理评价和记录", "发布、修改或删除点评，投票，修改关注状态，增删个人社区选课记录。不会改变教务选课。须本人本机确认，不得自动重试。", true, client.Write)
+
 	type jcourseCourseIn struct {
 		Course int `json:"course" jsonschema:"选课社区的课程 id，来自 search_jcourse_courses，与 Canvas 的编号不同"`
 	}
