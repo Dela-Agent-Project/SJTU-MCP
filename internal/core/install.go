@@ -115,7 +115,7 @@ func executableDigest(path string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
-func installedVersion(target string) (string, string, error) {
+func installedFileVersion(target string) (string, string, error) {
 	for _, path := range []string{target, target + ".version"} {
 		if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
 			return "", "", errUnmanagedBinary

@@ -17,7 +17,7 @@ var bundleInfo string
 // and existing Agent configurations, pointing into the replaceable bundle.
 const bundleCommand = "SJTU-MCP.app/Contents/MacOS/sjtu-mcp"
 
-func (s *Store) installBundle(source, target, version string) error {
+func (s *Store) installLegacyBundle(source, target, version string) error {
 	bin := filepath.Dir(target)
 	inside := filepath.Join(bin, bundleCommand)
 	writeInfo := func(exe string) error {
