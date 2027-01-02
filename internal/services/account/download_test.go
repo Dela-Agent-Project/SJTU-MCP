@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,3 +140,45 @@ func TestSaveStream(t *testing.T) {
 		}
 	}
 }
+
+func TestTransferCheckStatusAndUncertain(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		want core.FailureCode
+		msg  string
+	}{
+		{http.StatusOK, "", ""},
+		{http.StatusUnauthorized, core.ErrExpired, ""},
+		{http.StatusForbidden, core.ErrDenied, ""},
+		{http.StatusNotFound, core.ErrNotFound, ""},
+		{http.StatusConflict, core.ErrDenied, "冲突"},
+		{http.StatusTooManyRequests, core.ErrRateLimit, ""},
+		{http.StatusInternalServerError, core.ErrResponse, "不要自动重试"},
+		{http.StatusBadRequest, core.ErrResponse, ""},
+	} {
+		err := CheckStatus(tc.code)
+		if tc.want == "" {
+			if err != nil {
+				t.Fatalf("status %d: unexpected error %v", tc.code, err)
+			}
+			continue
+		}
+		if !core.IsFailureCode(err, tc.want) || (tc.msg != "" && !strings.Contains(err.Error(), tc.msg)) {
+			t.Fatalf("status %d: got %v, want code %s msg containing %q", tc.code, err, tc.want, tc.msg)
+		}
+	}
+
+	s := &Session{HTTP: &http.Client{Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, errors.New("connection reset")
+	})}}
+	if err := s.Request(t.Context(), http.MethodPost, "https://example.invalid/mutate", nil, nil, nil); !core.IsFailureCode(err, core.ErrResponse) || !strings.Contains(err.Error(), "不要自动重试") {
+		t.Fatalf("POST network error should be Uncertain, got %v", err)
+	}
+	if err := s.Request(t.Context(), http.MethodGet, "https://example.invalid/read", nil, nil, nil); !core.IsFailureCode(err, core.ErrNetwork) {
+		t.Fatalf("GET network error should be ErrNetwork, got %v", err)
+	}
+}
+
+type rtFunc func(*http.Request) (*http.Response, error)
+
+func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

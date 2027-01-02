@@ -83,7 +83,7 @@ var serviceCommands = []serviceCommand{
 	lecturesCommand, careerCommand, mapCommand, libraryCommand, studyCommand,
 	busCommand, diningCommand, sportsCommand, gatesCommand, softwareCommand,
 	mirrorsCommand, itCommand, hpcCommand, guidesCommand,
-	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand,
+	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand, panCommand,
 }
 
 func (cmd serviceCommand) dispatch(ctx context.Context, svc *services.Client, args []string, streams IO) error {
@@ -113,7 +113,7 @@ func HelpText() string {
   mcp                启动本地 MCP 服务，默认启用全部，可加 --services public
   search [关键词]    本地按分类、站名或用途搜校园网址，留空分组列出全部
 %s
-  login [服务]        默认登录教务网。教务网、第二课堂、交大问卷、传承交大使用 jAccount 窗口
+  login [服务]        默认登录教务网。教务网、第二课堂、交大问卷、传承交大、交大云盘使用 jAccount 窗口
   status [服务]       在线检查指定服务或全部服务
   timetable          查询本科生、研究生或教师本人的课表、每日空档和上课时间表
   exams              查本人考试安排（本科支持明文日历导出）
@@ -122,7 +122,7 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj
+需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj / pan
   sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
   sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
   sjtu-mcp login canvas
@@ -535,6 +535,8 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 			h = activityCommand.help
 		case core.ServiceShare:
 			h = shareCommand.help
+		case core.ServicePan:
+			h = panCommand.help
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]string{"help": h}, h)
 	}

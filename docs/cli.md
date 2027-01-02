@@ -18,7 +18,7 @@ sjtu-mcp config                       # 打印指向本机安装路径的 MCP JS
 sjtu-mcp doctor                       # 检查本地目录、系统钥匙串与原生 WebView 状态
 
 # 登录、状态与退出
-sjtu-mcp login [服务]                  # 默认教务网，可选 activity / wj / share / canvas / jcourse / shuiyuan / mail
+sjtu-mcp login [服务]                  # 默认教务网，可选 activity / wj / share / pan / canvas / jcourse / shuiyuan / mail
 sjtu-mcp login --role student         # 本科生，默认身份，也可写 --role undergraduate
 sjtu-mcp login --role graduate        # 研究生，此后课表和考试默认使用研究生平台
 sjtu-mcp login --role teacher         # 教师，验证教务主页
@@ -184,9 +184,14 @@ sjtu-mcp wj get --id 123
 sjtu-mcp wj review --id 123           # 核对题目、填写设置与版本
 sjtu-mcp wj publish --id 123 --revision 版本号
 sjtu-mcp wj stats --id 123            # 前 20 道基础选择题选项统计
+sjtu-mcp pan list --path /            # 浏览交大云盘根目录
+sjtu-mcp pan info --path /课程/讲义.pdf
+sjtu-mcp pan download --path /课程/讲义.pdf --confirm-save  # 流式下载，不限大小
+sjtu-mcp pan mkdir --path /课程/笔记
+sjtu-mcp pan upload --path /课程/作业.pdf --file ./作业.pdf [--overwrite]
 sjtu-mcp mail count --unread --flagged  # 只返回同时未读和星标的邮件数量
 sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、交大问卷、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、交大问卷、传承交大、交大云盘需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。

@@ -43,6 +43,7 @@ func TestJAccountLoginCLI(t *testing.T) {
 		{[]string{"login", "activity"}, core.ServiceActivity, ""},
 		{[]string{"login", "wj"}, core.ServiceWJ, ""},
 		{[]string{"login", "share"}, core.ServiceShare, ""},
+		{[]string{"login", "pan"}, core.ServicePan, ""},
 	} {
 		var stdout, stderr bytes.Buffer
 		var called core.Service
@@ -84,6 +85,7 @@ func TestInvalidTeachingLoginRole(t *testing.T) {
 		{"login", "activity", "--role=student"},
 		{"login", "wj", "--role=teacher"},
 		{"login", "share", "--role=teacher"},
+		{"login", "pan", "--role=teacher"},
 		{"login", "canvas", "--role=graduate"},
 		{"login", "--role=teacher", "--role=student"},
 	} {
