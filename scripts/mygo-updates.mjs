@@ -97,7 +97,11 @@ export function packUpdate(binary, output, version, target, base, key) {
     const reproducible = process.platform === "linux"
       ? ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner"]
       : [];
-    execFileSync("tar", [...reproducible, "-czf", archive, "-C", stage, ...entries]);
+    // MyGo requires exactly one top-level .app. macOS bsdtar otherwise
+    // adds AppleDouble siblings (._SJTU-MCP.app) for extended attributes.
+    execFileSync("tar", [...reproducible, "-czf", archive, "-C", stage, ...entries], {
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    });
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
