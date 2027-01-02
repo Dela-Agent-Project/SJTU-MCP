@@ -116,6 +116,8 @@ func FormatStatusLines(items []ServiceState) string {
 
 func (c *Client) checkToken(ctx context.Context, svc core.Service, token string) error {
 	switch svc {
+	case core.ServicePan:
+		return c.Pan().Check(ctx, token)
 	case core.ServiceCanvas:
 		return c.Canvas().CheckCanvas(ctx, token)
 	case core.ServiceJCourse:

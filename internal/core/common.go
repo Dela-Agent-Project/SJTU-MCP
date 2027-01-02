@@ -23,6 +23,7 @@ type Service string
 
 const (
 	ServiceTeaching Service = "teaching"
+	ServicePan      Service = "pan"
 	ServiceCanvas   Service = "canvas"
 	ServiceJCourse  Service = "jcourse"
 	ServiceShuiyuan Service = "shuiyuan"
@@ -36,6 +37,7 @@ const (
 var ServiceIDs = []Service{
 	ServiceTeaching,
 	ServiceCanvas,
+	ServicePan,
 	ServiceJCourse,
 	ServiceShuiyuan,
 	ServiceMail,
@@ -48,6 +50,7 @@ var ServiceIDs = []Service{
 var ServiceNames = map[Service]string{
 	ServiceTeaching: "教务系统",
 	ServiceCanvas:   "Canvas",
+	ServicePan:      "交大云盘",
 	ServiceJCourse:  "选课社区",
 	ServiceShuiyuan: "水源社区",
 	ServiceMail:     "交大邮箱",
@@ -59,7 +62,7 @@ var ServiceNames = map[Service]string{
 // UsesToken reports whether the service accepts a single site-specific token.
 func (svc Service) UsesToken() bool {
 	switch svc {
-	case ServiceCanvas, ServiceJCourse, ServiceShare, ServiceActivity, ServiceWJ:
+	case ServicePan, ServiceCanvas, ServiceJCourse, ServiceShare, ServiceActivity, ServiceWJ:
 		return true
 	}
 	return false

@@ -2,11 +2,13 @@ package gui
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -66,6 +68,7 @@ type UpdateInfo struct {
 
 // LoginProgressEvent streams progress for the active jAccount login.
 type LoginProgressEvent struct {
+	Image    string `json:"image,omitempty"`
 	Service  string `json:"service"`
 	Message  string `json:"message"`
 	Checking bool   `json:"checking"`
@@ -193,6 +196,23 @@ func (a *API) CheckOne(ctx context.Context, service string) (services.ServiceSta
 
 func (a *API) LoginJAccount(ctx context.Context, service, role string) (services.ServiceState, error) {
 	id, ok := core.ParseService(service)
+	if ok && role == "qr" && (id == core.ServicePan || id == core.ServiceCanvas) {
+		caller := mygo.CallerWindow(ctx)
+		if caller == nil {
+			return services.ServiceState{}, core.NewFailure(core.ErrUsage)
+		}
+		err := a.svc.QRLogin(ctx, id, false, func(path string) {
+			data, e := os.ReadFile(path)
+			if e != nil {
+				return
+			}
+			_ = loginProgressEvent.Emit(caller, LoginProgressEvent{Service: service, Message: "请在交我办扫码确认。请勿分享二维码。", Image: base64.StdEncoding.EncodeToString(data)})
+		})
+		if err != nil {
+			return services.ServiceState{}, core.SafeFailure(err)
+		}
+		return services.ServiceState{ID: id, State: "connected", Message: "已连接"}, nil
+	}
 	if !ok || !webview.SupportsJAccount(id) {
 		return services.ServiceState{}, core.NewFailure(core.ErrUsage)
 	}

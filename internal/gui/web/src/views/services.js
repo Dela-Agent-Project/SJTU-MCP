@@ -111,7 +111,13 @@ export function mountServices({ onJumpAgents }) {
   $("#public-services-list", host).addEventListener("click", handleListClick);
 
   api.onLoginProgress((ev) => {
-    if (!ev?.message || ev.service !== state.busyService || !Object.hasOwn(jAccountAccess, ev.service)) return;
+    if (!ev?.message || ev.service !== state.busyService) return;
+    if (ev.image && ["canvas", "pan"].includes(ev.service)) {
+      state.serviceMsg[ev.service] = { tone: "info", text: ev.message, image: ev.image };
+      renderServices();
+      return;
+    }
+    if (!Object.hasOwn(jAccountAccess, ev.service)) return;
     state.serviceMsg[ev.service] = { tone: "info", text: ev.message };
     if (state.openService === ev.service) {
       const box = $(`.editor[data-editor="${ev.service}"] .ed-msg`);
@@ -296,7 +302,7 @@ function renderEditor(svc, st, isPublic, role) {
   const mode = state.openServiceMode === "connect" ? "connect" : connected ? "manage" : "connect";
   const msg = state.serviceMsg[svc.id];
   const msgHTML = msg
-    ? `<div class="ed-msg ${esc(msg.tone || "")}">${msg.tone === "err" ? ICONS.alert : ""}<span>${esc(msg.text)}</span></div>`
+    ? `<div class="ed-msg ${esc(msg.tone || "")}">${msg.tone === "err" ? ICONS.alert : ""}<span>${esc(msg.text)}</span>${msg.image ? `<img width="196" height="196" alt="jAccount 扫码登录" src="data:image/png;base64,${esc(msg.image)}" />` : ""}</div>`
     : "";
   const busy = state.busyService === svc.id;
   const tools = renderTools(svc, "", mode === "connect");
@@ -368,12 +374,21 @@ function renderEditor(svc, st, isPublic, role) {
     `;
   }
 
+  const qrButton = `<button type="button" class="pill-btn primary" data-ed-action="login-jaccount" data-id="${esc(svc.id)}" data-role="qr" ${busy ? "disabled" : ""}>${busy ? "正在连接…" : "扫码连接"}</button>`;
+  if (svc.id === "pan") {
+    return `<div class="editor" data-editor="pan">
+      <div class="ed-row"><span class="ed-note">用交我办扫码。已接入的助手可以访问个人云盘文件。上传和新建目录须在本机确认。</span>${qrButton}</div>
+      ${msgHTML}${tools}
+    </div>`;
+  }
+
   if (Object.hasOwn(tokenEditors, svc.id)) {
     const { openURL, linkText, hint } = tokenEditors[svc.id];
     const draftVal = drafts[svc.id] || "";
 
     return `
       <form class="editor" data-editor="${esc(svc.id)}" data-token-form="${esc(svc.id)}">
+        ${svc.id === "canvas" ? `<div class="ed-row"><span class="ed-note">扫码会新签发个人长期令牌。断开连接仅清除本机凭据，撤销请到 Canvas 账号设置。</span>${qrButton}</div>` : ""}
         <div class="ed-row">
           <span class="ed-note">${hint}</span>
           <button type="button" class="pill-btn external" data-open-url="${esc(openURL)}" title="在默认浏览器${linkText}">${ICONS.externalArrow}<span>${linkText}</span></button>
@@ -586,9 +601,10 @@ function handleListSubmit(e) {
 }
 
 async function runJAccountLogin(id, role) {
-  if (state.busyService || !Object.hasOwn(jAccountAccess, id)) return;
+  const qr = role === "qr" && ["canvas", "pan"].includes(id);
+  if (state.busyService || (!qr && !Object.hasOwn(jAccountAccess, id))) return;
   state.busyService = id;
-  state.serviceMsg[id] = { tone: "info", text: "正在打开独立登录窗口…" };
+  state.serviceMsg[id] = { tone: "info", text: qr ? "正在获取二维码…" : "正在打开独立登录窗口…" };
   renderServices();
   try {
     const res = await api.loginJAccount(id, role);

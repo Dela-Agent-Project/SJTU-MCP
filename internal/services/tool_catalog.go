@@ -26,6 +26,7 @@ import (
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/mirrors"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/news"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/notices"
+	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/pan"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/share"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shared"
 	"github.com/Dela-Agent-Project/sjtu-mcp/internal/services/shuiyuan"
@@ -114,6 +115,7 @@ func AccountServices() []shared.ServiceMeta {
 	return []shared.ServiceMeta{
 		teaching.Meta(),
 		canvas.Meta(),
+		pan.Meta(),
 		jcourse.Meta(),
 		shuiyuan.Meta(),
 		mail.Meta(),

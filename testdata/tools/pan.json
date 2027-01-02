@@ -1,0 +1,168 @@
+{
+  "public": false,
+  "tools": [
+    {
+      "name": "list_pan_directory",
+      "title": "交大云盘 · 浏览目录",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "按路径列出本人交大云盘的文件与文件夹，根目录传 /。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "云盘绝对路径，根目录为 /。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_pan_info",
+      "title": "交大云盘 · 查询文件信息",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": true,
+      "description": "查看个人云盘指定路径的类型、大小和时间。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "云盘绝对路径，根目录为 /。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "download_pan_file",
+      "title": "交大云盘 · 下载文件",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "经本人同意传 confirmSave=true，将云盘文件明文保存到本机，不覆盖同名文件。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmSave": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "confirmSave"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "bytes"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "create_pan_directory",
+      "title": "交大云盘 · 新建目录",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "description": "在个人云盘新建目录，须本人在本机确认。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "云盘绝对路径，根目录为 /。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "upload_pan_file",
+      "title": "交大云盘 · 上传文件",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": true,
+      "description": "上传本人指定的本机文件至云盘，分块传输。替换同名文件须明确指定 overwrite。须本人本机确认，勿自动重试。",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "localPath": {
+            "description": "本人指定的本机普通文件绝对路径。",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "仅在明确要求替换时设为 true。",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "目标文件的完整云盘路径。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "localPath"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}
