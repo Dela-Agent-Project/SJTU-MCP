@@ -1,6 +1,6 @@
 // Run after the Go release job has produced dist/. Keep npm files out of dist/.
 import { execFileSync, execSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const [, , version, destination] = process.argv;
@@ -31,18 +31,32 @@ for (const [target, platform] of Object.entries(platforms)) {
   }
 }
 
+const repoSlug = "Dela-Agent-Project/SJTU-MCP";
+const blobBase = `https://github.com/${repoSlug}/blob/v${version}/`;
+const rawBase = `https://raw.githubusercontent.com/${repoSlug}/v${version}/`;
+const isRelative = (url) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(url);
+const resolveAsset = (base, url) => `${base}${url.replace(/^\.\//, "")}`;
+const rewriteReadme = (text) =>
+  text
+    .replace(/(!?\[[^\]]*\]\()([^)\s]+)(\))/g, (match, open, url, close) =>
+      isRelative(url) ? `${open}${resolveAsset(open.startsWith("!") ? rawBase : blobBase, url)}${close}` : match
+    )
+    .replace(/(<img\b[^>]*?\bsrc=["'])([^"']+)(["'])/gi, (match, open, url, close) =>
+      isRelative(url) ? `${open}${resolveAsset(rawBase, url)}${close}` : match
+    );
+
 const manifest = {
   name: "sjtu-mcp",
   version,
   description: "SJTU-MCP · 上海交通大学校园服务本地 MCP Server 与命令行工具（非官方）",
   license: "UNLICENSED",
   homepage: "https://sjtumcp.changyo.me",
-  repository: { type: "git", url: "git+https://github.com/Dela-Agent-Project/SJTU-MCP.git" },
+  repository: { type: "git", url: `git+https://github.com/${repoSlug}.git` },
   bin: { "sjtu-mcp": "sjtu-mcp.cjs" },
   files: ["sjtu-mcp.cjs", "bin"],
 };
 writeFileSync(join(pkg, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
-copyFileSync("README.md", join(pkg, "README.md"));
+writeFileSync(join(pkg, "README.md"), rewriteReadme(readFileSync("README.md", "utf8")));
 copyFileSync("scripts/sjtu-mcp.cjs", join(pkg, "sjtu-mcp.cjs"));
 chmodSync(join(pkg, "sjtu-mcp.cjs"), 0o755);
 execSync("npm pack --pack-destination ..", { cwd: pkg, stdio: "inherit" });
