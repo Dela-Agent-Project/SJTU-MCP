@@ -60,8 +60,8 @@ jobs:
             exit 1
           fi
           api="repos/$GITHUB_REPOSITORY/actions"
-          run=$(gh api "$api/workflows/check.yml/runs?event=push&branch=main&head_sha=$commit&per_page=1" \
-            --jq '.workflow_runs[0].id // empty')
+          run=$(gh api "$api/workflows/check.yml/runs?branch=main&head_sha=$commit&per_page=10" \
+            --jq '([.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and .conclusion != "cancelled")][0].id // [.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")][0].id) // empty')
           if [[ -z "$run" ]]; then
             echo "::error::No main push checks for $commit. Push the commit to main before releasing."
             exit 1
@@ -81,7 +81,7 @@ jobs:
   macos:
     name: Sign and notarize Intel and Apple Silicon apps
     needs: check
-    runs-on: macos-15
+    runs-on: macos-latest
     environment: macos-signing
     timeout-minutes: 60
     permissions:
