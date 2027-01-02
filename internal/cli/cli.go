@@ -83,12 +83,20 @@ var serviceCommands = []serviceCommand{
 	lecturesCommand, careerCommand, mapCommand, libraryCommand, studyCommand,
 	busCommand, diningCommand, sportsCommand, gatesCommand, softwareCommand,
 	mirrorsCommand, itCommand, hpcCommand, guidesCommand,
-	activityCommand, shareCommand, canvasCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand,
+	activityCommand, shareCommand, canvasCommand, panCommand, jcourseCommand, shuiyuanCommand, mailCommand, wjCommand,
 }
 
 func (cmd serviceCommand) dispatch(ctx context.Context, svc *services.Client, args []string, streams IO) error {
 	if len(args) == 0 || slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		return writeOut(streams.Stdout, slices.Contains(args, "--json"), map[string]string{"help": cmd.help}, cmd.help)
+	}
+	if args[0] == "write" {
+		switch cmd.name {
+		case "canvas":
+			return writeAction(ctx, streams, args[1:], svc.Canvas().Write)
+		case "jcourse":
+			return writeAction(ctx, streams, args[1:], svc.JCourse().Write)
+		}
 	}
 	return cmd.run(ctx, svc, args[0], args[1:], streams)
 }
@@ -122,10 +130,12 @@ func HelpText() string {
   doctor             检查本地目录、系统钥匙串和系统 WebView
   config             输出 MCP 客户端配置。用 --services jwc,canvas 限定启用的服务
 
-需登录的服务   teaching / share / activity / canvas / jcourse / shuiyuan / mail / wj
+需登录的服务   teaching / share / activity / canvas / pan / jcourse / shuiyuan / mail / wj
   sjtu-mcp login --role graduate  研究生登录，课表和考试默认查研究生平台
   sjtu-mcp login --role teacher   教师登录。默认 student（本科生），重新登录成功会替换原连接
-  sjtu-mcp login canvas
+  sjtu-mcp login canvas [--qr [--pan]]  扫码时申请个人长期令牌，可同时连接云盘
+  sjtu-mcp login pan
+  sjtu-mcp confirm 编号  本人核对后批准一次原样重试
   sjtu-mcp canvas courses --query 数学
   sjtu-mcp jcourse courses --query 数据结构
   sjtu-mcp shuiyuan search --query 图书馆
@@ -409,6 +419,14 @@ func dispatch(ctx context.Context, svc *services.Client, args []string, streams 
 		return 0, writeOut(streams.Stdout, pf.bools["json"], cfg, string(pretty))
 	case "doctor", "status", "logout":
 		return runAccountCommand(ctx, svc, args, streams)
+	case "confirm":
+		if len(args) != 2 {
+			return 1, core.NewFailure(core.ErrUsage)
+		}
+		if e := svc.Store.Confirm(ctx, args[1]); e != nil {
+			return 1, e
+		}
+		return 0, writeOut(streams.Stdout, false, nil, "已批准，请在三分钟内原样重试一次。")
 	case "login":
 		return 0, runLoginCommand(ctx, svc, args[1:], streams)
 	case "timetable":
@@ -504,7 +522,7 @@ func runAccountCommand(ctx context.Context, svc *services.Client, args []string,
 }
 
 func runLoginCommand(ctx context.Context, svc *services.Client, args []string, streams IO) error {
-	pf, err := parseStrictFlags(args, map[string]bool{"role": true}, map[string]bool{"json": true, "stdin": true, "help": true})
+	pf, err := parseStrictFlags(args, map[string]bool{"role": true}, map[string]bool{"json": true, "stdin": true, "help": true, "qr": true, "pan": true})
 	if err != nil || len(pf.positionals) > 1 {
 		return core.NewFailure(core.ErrUsage)
 	}
@@ -554,6 +572,27 @@ func runLoginCommand(ctx context.Context, svc *services.Client, args []string, s
 		}
 		return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "service": target},
 			fmt.Sprintf("已连接%s。运行 sjtu-mcp %s --help 查看命令。", core.ServiceNames[target], target))
+	}
+	if pf.bools["pan"] && (!pf.bools["qr"] || target != core.ServiceCanvas) {
+		return core.NewFailure(core.ErrUsage)
+	}
+	if target == core.ServicePan || pf.bools["qr"] {
+		if useStdin || target != core.ServicePan && target != core.ServiceCanvas {
+			return core.NewFailure(core.ErrUsage)
+		}
+		if target == core.ServiceCanvas {
+			fmt.Fprintln(streams.Stderr, "扫码确认将新签发 Canvas 个人长期令牌。可在 Canvas 账号设置撤销。")
+		}
+		err := svc.QRLogin(ctx, target, pf.bools["pan"], func(path string) {
+			fmt.Fprintln(streams.Stderr, "请本人打开下方临时图片，使用交我办扫码。请勿转发。", path)
+		})
+		if err != nil {
+			return err
+		}
+		if pf.bools["pan"] {
+			return writeOut(streams.Stdout, pf.bools["json"], map[string]any{"state": "connected", "services": []string{"canvas", "pan"}}, "已连接 Canvas 和交大云盘。")
+		}
+		return connected()
 	}
 	if !useStdin && webview.SupportsJAccount(target) {
 		if !pf.bools["json"] {

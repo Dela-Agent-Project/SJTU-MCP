@@ -179,4 +179,84 @@ sjtu-mcp mail count --subject 考试 --since 2026-12-01 --before 2027-01-01
 sjtu-mcp mail search --unread         # 查看未读邮件摘要，可加 --flagged 筛选星标
 ```
 
-每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、交大问卷、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
+每个服务都支持 `<服务> --help` 查看完整子命令和参数，例如 `sjtu-mcp mail --help`。查询命令统一支持 `--json` 输出结构化结果。教务网、第二课堂、交大问卷、传承交大需要分别登录，日常使用无需手动复制令牌。除教务网和云盘外，已有脚本仍可通过 `login <服务> --stdin` 从标准输入读入各站凭据。切勿传入 jAccount 密码。
+
+## 批量保存和互动
+
+### 连接账号
+
+在桌面「校园服务」选择 Canvas 或交大云盘，点击「扫码连接」。命令行会显示一张临时二维码图片的本机路径。打开图片，用交我办扫码，勿把二维码或凭据发给助手。二维码刷新后请打开最新的图片。
+
+```sh
+sjtu-mcp login canvas --qr          # 签发新的 Canvas 个人长期令牌
+sjtu-mcp login canvas --qr --pan    # 同一次登录再连接交大云盘
+sjtu-mcp login pan                  # 单独连接交大云盘
+sjtu-mcp status pan
+```
+
+已有 Canvas 令牌可沿用 `sjtu-mcp login canvas`。每次扫码连接 Canvas 都会申请新令牌。若不再使用，请到 [Canvas 账号设置](https://oc.sjtu.edu.cn/profile/settings) 撤销。退出仅清除本机凭据。选课社区继续使用独立 API Key。
+
+### 保存、索引与查询
+
+下列编号仅作示例。先用 `canvas courses` 和 `canvas videos --course 123` 获取自己的编号。仅保存本人有权使用的资料，文件默认明文保存在应用数据目录的 `downloads/` 下。查看或下载可能计入课程进度。
+
+```sh
+sjtu-mcp canvas video-views --course 123 --recording 456
+sjtu-mcp canvas video-download --course 123 --recording 456 --view 1 --confirm-save
+sjtu-mcp canvas export-subtitles --course 123 --recordings 456,457 --confirm-save
+sjtu-mcp canvas download-course --course 123 --confirm-save
+sjtu-mcp canvas index --course 123 --confirm-save
+sjtu-mcp canvas search --query 力学
+sjtu-mcp canvas messages --scope unread
+sjtu-mcp canvas messages --conversation 10
+sjtu-mcp canvas discussion --course 123 --topic 10
+sjtu-mcp canvas todo
+sjtu-mcp canvas total --course 123
+sjtu-mcp jcourse teacher --teacher 10
+sjtu-mcp jcourse announcements
+sjtu-mcp pan list --path /
+sjtu-mcp pan info --path /课程/笔记.pdf
+sjtu-mcp pan download --path /课程/笔记.pdf --confirm-save
+sjtu-mcp pan mkdir --path /课程
+sjtu-mcp pan upload --local-path /absolute/path/笔记.pdf --path /课程/笔记.pdf
+```
+
+- 批量保存返回 `files`（已保存路径）、`failed`（失败编号）、`skipped`（无字幕、不可见、锁定或已有同版本副本）。中断时已保存的文件会保留。整课下载单文件上限 1 GiB，录播和云盘各 16 GiB。云盘默认遇到同名文件报错，明确要覆盖时才加 `--overwrite`。
+- 对每门课单独运行 `index` 可建立或刷新标题索引。未开放的栏目列在 `unavailable` 中。索引只含课程名、条目标题、类型及定位信息，保存在应用数据目录的 `canvas-index-*` 下。换号或重新登录后重新建立索引，旧文件可手动删除。
+- 读取会话时请求保留未读状态。讨论回复的 `parent` 指向上级回复编号。Canvas 课程成绩为平台直接返回的值，正式成绩以教务网为准。
+
+### 本人确认后写入
+
+`canvas write --stdin` 和 `jcourse write --stdin` 从标准输入读取一个 JSON 对象。建议先在本机编辑文件，再重定向输入。不要把私信、作业内容写进命令行历史。
+
+```sh
+sjtu-mcp canvas write --stdin < action.json
+sjtu-mcp jcourse write --stdin < review.json
+```
+
+例如下列 `action.json` 会请求提交文件。已有作业提交记录时请核对上次提交时间。
+
+```json
+{"action":"submit","course":123,"assignment":456,"files":["/absolute/path/报告.pdf"]}
+```
+
+| Canvas 的 action | 字段 |
+| --- | --- |
+| submit | course、assignment，正文 body、链接 url、文件绝对路径数组 files 三选一，可加 comment。最多 20 个文件，每个 100 MiB |
+| comment | course、assignment、comment |
+| post | course、title、body。发布公告另传 announcement=true，须有相应权限 |
+| reply | course、topic、body。回复楼层时加 entry |
+| message | body，新会话传 recipients 用户编号数组与可选 title，回复传 conversation |
+| mark_read | conversation，或 course 和 topic |
+| calendar_create | context（如 user_123）、title、start，可加 end、location 和 body。时间使用带时区的 RFC 3339 |
+| calendar_delete | event，可加 body 说明取消原因 |
+
+| 选课社区的 action | 字段 |
+| --- | --- |
+| create_review / update_review | 新增传 course，修改传 review。均需 rating（1 至 5）、content，可加 semester 和 score |
+| delete_review | review |
+| vote | review、vote（1 赞同，0 取消，-1 反对） |
+| set_notification | course、level（0 普通，1 关注，2 忽略） |
+| add_enrollment / delete_enrollment | 添加传 course、semester，删除传社区记录编号 enrollment。只影响社区，部分课程可能不接受手动添加 |
+
+上传、建目录和以上写入均需要本机确认。macOS 短请求默认弹窗，其他情形优先使用交互终端。可设 `SJTU_MCP_CONFIRM_MODE=tty` 或 `code`。没有交互终端时，请本人在三分钟内运行提示中的 `sjtu-mcp confirm 编号`，核对后输入 `yes`，再在三分钟内原样重试一次。更换账号、文件内容或参数需重新确认。不要让助手代为确认。出现网络中断时先到原站检查，避免重复提交。

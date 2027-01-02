@@ -14,6 +14,17 @@ var canvasCommand = serviceCommand{
 	name:    "canvas",
 	summary: "查课程、作业、测验、课件和录播",
 	help: `sjtu-mcp login canvas  连接服务
+  canvas video-views --course 编号 --recording 编号
+  canvas video-download --course 编号 --recording 编号 --view 机位 --confirm-save
+  canvas export-subtitles --course 编号 --recordings 编号,编号 --confirm-save
+  canvas download-course --course 编号 --confirm-save
+  canvas index --course 编号 --confirm-save
+  canvas search --query 关键词 [--limit 条数]
+  canvas messages [--scope inbox|sent|unread|archived] [--page 页码] [--conversation 编号]
+  canvas discussion --course 编号 --topic 编号
+  canvas todo
+  canvas total --course 编号
+  canvas write --stdin  从标准输入读取 JSON，本机确认后执行。详见 docs/cli.md
   canvas courses [--query <值>] [--page <值>] [--limit <值>]
     列出本人可见的 Canvas 课程
   canvas videos --course 编号 [--date YYYY-MM-DD] [--page 页码] [--limit 条数]
@@ -73,6 +84,8 @@ var canvasCommand = serviceCommand{
 
 func runCanvas(ctx context.Context, client *canvas.Client, action string, rest []string, out io.Writer) error {
 	switch action {
+	case "video-views", "video-download", "export-subtitles", "download-course", "index", "search", "messages", "discussion", "todo", "total":
+		return canvasExtra(ctx, client, action, rest, out)
 	case "courses":
 		pf, page, err := parseListFlags(rest, "limit")
 		if err != nil {

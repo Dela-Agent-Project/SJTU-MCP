@@ -16,6 +16,9 @@ var jcourseCommand = serviceCommand{
 	name:    "jcourse",
 	summary: "查课程、点评和教师",
 	help: `sjtu-mcp login jcourse  连接服务
+  jcourse teacher --teacher 编号
+  jcourse announcements
+  jcourse write --stdin  标准输入读取 JSON，本机确认后执行。详见 docs/cli.md
   jcourse mine --kind enrolled|followed|ignored [--semester 学期] [--page 页码] [--limit 条数]
     查本人的社区选课记录、关注或忽略清单。仅 enrolled 支持指定学期
   jcourse points [--page 页码] [--limit 条数]
@@ -53,6 +56,22 @@ var creditNumber = regexp.MustCompile(`^\d+(\.\d+)?$`)
 
 func runJCourse(ctx context.Context, client *jcourse.Client, action string, rest []string, out io.Writer) error {
 	switch action {
+	case "teacher":
+		pf, e := parseQueryFlags(rest, "teacher")
+		if e != nil {
+			return e
+		}
+		id, e := intFlag(pf.values, "teacher")
+		if e != nil {
+			return e
+		}
+		return execute(ctx, out, pf, jcourse.TeacherQuery{Teacher: id}, client.Teacher)
+	case "announcements":
+		pf, e := parseQueryFlags(rest)
+		if e != nil {
+			return e
+		}
+		return execute(ctx, out, pf, struct{}{}, client.Announcements)
 	case "mine":
 		pf, err := parseQueryFlags(rest, "kind", "semester", "page", "limit")
 		if err != nil {
